@@ -19,7 +19,7 @@ class UserController extends Controller
     {
         return Inertia::render('dashboard/users', [
             'users' => User::with('coach')->orderBy('role')->orderBy('name')->get()->map(fn (User $u) => [
-                'id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'role' => $u->role,
+                'id' => $u->id, 'name' => $u->name, 'username' => $u->username, 'email' => $u->email, 'role' => $u->role,
                 'coach' => $u->coach?->slug, 'coachName' => $u->coach?->name,
             ]),
             'coaches' => Coach::orderBy('name')->get(['slug', 'name']),
@@ -62,6 +62,7 @@ class UserController extends Controller
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
+            'username' => ['nullable', 'string', 'min:3', 'max:60', 'alpha_dash', Rule::unique('users', 'username')->ignore($user?->id)],
             'email' => ['required', 'email', 'max:190', Rule::unique('users', 'email')->ignore($user?->id)],
             'password' => [$user ? 'nullable' : 'required', 'string', Password::min(8)],
             'role' => ['required', Rule::in(['admin', 'coach'])],

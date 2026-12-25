@@ -77,6 +77,7 @@ class DashboardAccessTest extends TestCase
         $this->assertDatabaseHas('coach_availabilities', ['coach_id' => $coach->coach_id, 'weekday' => 'mon']);
         $this->assertSame(1, Coach::find($coach->coach_id)->availabilities()->count());
     }
+
     public function test_coach_logs_in_with_the_same_form(): void
     {
         $coach = $this->coachUser('puch');
@@ -99,5 +100,21 @@ class DashboardAccessTest extends TestCase
 
         $this->post('/login', ['email' => $admin->email, 'password' => 'password'])->assertRedirect('/dashboard');
         $this->assertAuthenticatedAs($admin);
+    }
+
+    public function test_user_can_log_in_with_username(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin', 'username' => 'boss']);
+
+        $this->post('/login', ['email' => 'boss', 'password' => 'password'])->assertRedirect('/dashboard');
+        $this->assertAuthenticatedAs($admin);
+    }
+
+    public function test_wrong_username_is_refused(): void
+    {
+        User::factory()->create(['role' => 'admin', 'username' => 'boss']);
+
+        $this->post('/login', ['email' => 'nobody', 'password' => 'password'])->assertSessionHasErrors('email');
+        $this->assertGuest();
     }
 }

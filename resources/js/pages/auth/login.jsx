@@ -11,8 +11,8 @@ export default function Login() {
         <Link href="/" className="auth-logo" aria-label="Back to the website"><img src="/assets/images/logo.png" alt="Aquaholic Swim Club" /></Link>
         <h1>Log in</h1>
         <p>For Aquaholic admins and coaches.</p>
-        <label className="df"><span className="df-label">Email</span>
-          <input type="email" autoComplete="username" required autoFocus value={form.data.email} onChange={e => form.setData('email', e.target.value)} />
+        <label className="df"><span className="df-label">Username or email</span>
+          <input type="text" autoComplete="username" autoCapitalize="none" spellCheck="false" required autoFocus value={form.data.email} onChange={e => form.setData('email', e.target.value)} />
           {form.errors.email && <small className="df-error">{form.errors.email}</small>}
         </label>
         <label className="df"><span className="df-label">Password</span>

@@ -19,7 +19,7 @@ class DatabaseSeeder extends Seeder
         $email = env('ADMIN_EMAIL', 'admin@aquaholic.local');
         if (User::where('email', $email)->doesntExist()) {
             $password = env('ADMIN_PASSWORD') ?: Str::password(14, symbols: false);
-            User::create(['name' => 'Aquaholic Admin', 'email' => $email, 'password' => $password, 'role' => 'admin']);
+            User::create(['name' => 'Aquaholic Admin', 'username' => 'admin', 'email' => $email, 'password' => $password, 'role' => 'admin']);
             $this->command?->warn("Admin account: {$email} / {$password}  (change the password after signing in)");
         }
     }

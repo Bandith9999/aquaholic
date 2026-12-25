@@ -8,7 +8,7 @@ const fmtDate = d => {
   return isNaN(t) ? d : t.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 };
 const DateTag = ({ p, className }) => (p.date ? <time className={className} dateTime={p.date}>{fmtDate(p.date)}</time> : null);
-const Photo = ({ p, lazy }) => <img src={p.image || '/assets/images/logo.png'} alt={p.alt || ''} loading={lazy ? 'lazy' : undefined} />;
+const Photo = ({ p, lazy }) => <img src={p.image || '/assets/images/logo.png'} alt={p.alt || p.title || ''} loading={lazy ? 'lazy' : undefined} />;
 
 function ReadLink({ p, onOpen, className, children }) {
   return (
@@ -84,7 +84,7 @@ function NewsModal({ post, onClose }) {
   const ref = useRef(null);
   const [copy, setCopy] = useState('Copy link');
   const [shown, setShown] = useState(0);
-  const photos = post ? [{ image: post.image || '/assets/images/logo.png', caption: '', alt: post.alt || '' }, ...(post.gallery || [])] : [];
+  const photos = post ? [{ image: post.image || '/assets/images/logo.png', caption: '', alt: post.alt || post.title || '' }, ...(post.gallery || [])] : [];
   const photo = photos[Math.min(shown, photos.length - 1)];
   const step = by => setShown(i => (i + by + photos.length) % photos.length);
   useEffect(() => setShown(0), [post]);

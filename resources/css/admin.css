@@ -151,3 +151,11 @@
   .face-tool{flex-direction:column;align-items:flex-start}
 }
 
+
+/* News photos: one grid, first photo is the main one */
+.photo-grid .thumb-img{position:relative}
+.photo-grid .thumb-img img{display:block}
+.photo-grid .thumb.is-main{border-color:var(--outline);box-shadow:3px 3px 0 var(--outline)}
+.thumb-badge{position:absolute;left:8px;top:8px;padding:3px 10px;border-radius:999px;background:#8fdcff;border:2px solid var(--outline);font-size:.75rem;font-weight:800;color:var(--navy)}
+.thumb-actions{display:flex;gap:6px;flex-wrap:wrap}
+.thumb-actions .d-btn{flex:1 1 auto;justify-content:center}

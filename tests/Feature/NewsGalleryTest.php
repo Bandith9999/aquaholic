@@ -24,51 +24,80 @@ class NewsGalleryTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_admin_can_add_and_remove_extra_news_photos(): void
+    /**
+     * @param  array<string, mixed>  $extra
+     * @return array<string, mixed>
+     */
+    private function postFields(array $extra = []): array
+    {
+        return ['title' => 'Gala day', 'summary' => 'Our swimmers had a great day.', 'body' => 'First paragraph.', ...$extra];
+    }
+
+    public function test_admin_can_add_several_photos_and_the_first_is_the_main_one(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
 
-        $this->actingAs($admin)->post('/dashboard/news', [
-            'title' => 'Gala day',
-            'summary' => 'Our swimmers had a great day.',
-            'body' => "First paragraph.\n\nSecond paragraph.",
-            'new_gallery' => [
-                ['file' => UploadedFile::fake()->image('one.jpg'), 'caption' => 'Warm-up'],
-                ['file' => UploadedFile::fake()->image('two.jpg'), 'caption' => 'Medals'],
+        $this->actingAs($admin)->post('/dashboard/news', $this->postFields([
+            'photos' => [
+                ['file' => UploadedFile::fake()->image('one.jpg')],
+                ['file' => UploadedFile::fake()->image('two.jpg')],
+                ['file' => UploadedFile::fake()->image('three.jpg')],
             ],
-        ])->assertRedirect('/dashboard/news');
+        ]))->assertRedirect('/dashboard/news');
 
         $post = NewsPost::where('title', 'Gala day')->firstOrFail();
-        $this->createdFiles = collect($post->gallery)->pluck('image')->all();
+        $all = [$post->image, ...collect($post->gallery)->pluck('image')];
+        $this->createdFiles = $all;
 
-        $this->assertCount(2, $post->gallery);
-        $this->assertSame(['Warm-up', 'Medals'], collect($post->gallery)->pluck('caption')->all());
-        foreach ($post->gallery as $photo) {
-            $this->assertStringStartsWith('/uploads/news/gallery/', $photo['image']);
-            $this->assertFileExists(public_path(ltrim($photo['image'], '/')));
+        $this->assertCount(3, $all);
+        foreach ($all as $path) {
+            $this->assertStringStartsWith('/uploads/news/', $path);
+            $this->assertFileExists(public_path(ltrim($path, '/')));
         }
+    }
 
-        [$kept, $removed] = $post->gallery;
-        $this->actingAs($admin)->post('/dashboard/news/'.$post->id, [
+    public function test_admin_can_reorder_and_remove_photos(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $this->actingAs($admin)->post('/dashboard/news', $this->postFields([
+            'photos' => [
+                ['file' => UploadedFile::fake()->image('one.jpg')],
+                ['file' => UploadedFile::fake()->image('two.jpg')],
+                ['file' => UploadedFile::fake()->image('three.jpg')],
+            ],
+        ]));
+        $post = NewsPost::where('title', 'Gala day')->firstOrFail();
+        [$first, $second, $third] = [$post->image, ...collect($post->gallery)->pluck('image')];
+        $this->createdFiles = [$first, $second, $third];
+
+        $this->actingAs($admin)->post('/dashboard/news/'.$post->id, $this->postFields([
             '_method' => 'put',
-            'title' => 'Gala day',
-            'summary' => 'Our swimmers had a great day.',
-            'body' => 'First paragraph.',
-            'gallery' => [['image' => $kept['image'], 'caption' => 'Warm-up laps']],
-        ])->assertRedirect('/dashboard/news');
+            'photos' => [['image' => $third], ['image' => $first]],
+        ]))->assertRedirect('/dashboard/news');
 
         $post->refresh();
-        $this->assertSame([['image' => $kept['image'], 'caption' => 'Warm-up laps']], $post->gallery);
-        $this->assertFileDoesNotExist(public_path(ltrim($removed['image'], '/')));
-        $this->assertSame($post->gallery, $post->toPublicArray()['gallery']);
+        $this->assertSame($third, $post->image);
+        $this->assertSame([['image' => $first, 'caption' => '']], $post->gallery);
+        $this->assertFileDoesNotExist(public_path(ltrim($second, '/')));
+    }
+
+    public function test_photos_from_elsewhere_are_ignored(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $this->actingAs($admin)->post('/dashboard/news', $this->postFields([
+            'photos' => [['image' => '/uploads/coaches/someone-else.jpg']],
+        ]))->assertRedirect('/dashboard/news');
+
+        $post = NewsPost::where('title', 'Gala day')->firstOrFail();
+        $this->assertNull($post->image);
+        $this->assertSame([], $post->gallery);
     }
 
     public function test_coach_cannot_change_news(): void
     {
         $coach = User::factory()->create(['role' => 'coach']);
 
-        $this->actingAs($coach)->post('/dashboard/news', [
-            'title' => 'Not allowed', 'summary' => 'x', 'body' => 'x',
-        ])->assertForbidden();
+        $this->actingAs($coach)->post('/dashboard/news', $this->postFields())->assertForbidden();
     }
 }

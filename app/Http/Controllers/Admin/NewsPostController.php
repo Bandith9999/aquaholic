@@ -75,63 +75,53 @@ class NewsPostController extends Controller
             'date' => ['nullable', 'date_format:Y-m-d'],
             'summary' => ['required', 'string', 'max:500'],
             'body' => ['required', 'string', 'max:20000'], // paragraphs separated by a blank line
-            'alt' => ['nullable', 'string', 'max:160'],
-            'image_url' => ['nullable', 'url', 'max:500'],
-            'image_file' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:'.$maxKb],
-            'gallery' => ['nullable', 'array'], 'gallery.*.image' => ['required', 'string'], 'gallery.*.caption' => ['nullable', 'string', 'max:150'],
-            'new_gallery' => ['nullable', 'array', 'max:24'], 'new_gallery.*.file' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:'.$maxKb],
-            'new_gallery.*.caption' => ['nullable', 'string', 'max:150'],
+            'photos' => ['nullable', 'array', 'max:25'],
+            'photos.*.image' => ['nullable', 'string', 'max:500', 'required_without:photos.*.file'],
+            'photos.*.file' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:'.$maxKb],
             'is_published' => ['boolean'],
             'sort_order' => ['nullable', 'integer', 'min:0'],
         ]);
 
-        $image = $post->image;
-        if ($request->hasFile('image_file')) {
-            PublicUpload::delete($post->image);
-            $image = PublicUpload::store($request->file('image_file'), 'news', $data['title']);
-        } elseif (! empty($data['image_url']) && $data['image_url'] !== $post->image) {
-            PublicUpload::delete($post->image);
-            $image = $data['image_url'];
-        }
+        $photos = $this->savedPhotos($request, $post, $data);
 
         $post->fill([
-            'gallery' => $this->savedGallery($request, $post, $data),
             'title' => $data['title'],
             'slug' => ($data['slug'] ?? null) ?: ($post->slug ?: $this->uniqueSlug($data['title'])),
             'tag' => $data['tag'] ?? null,
             'published_on' => $data['date'] ?? null,
             'summary' => $data['summary'],
             'body' => array_values(array_filter(array_map('trim', preg_split('/\R\s*\R/', $data['body'])), 'strlen')),
-            'alt' => $data['alt'] ?? null,
-            'image' => $image,
+            'image' => $photos[0] ?? null,
+            'gallery' => array_map(fn (string $path) => ['image' => $path, 'caption' => ''], array_slice($photos, 1)),
             'is_published' => $request->boolean('is_published', true),
             'sort_order' => $data['sort_order'] ?? 0,
         ])->save();
     }
 
     /**
-     * Keep the listed photos the post already has, delete the removed ones, and add new uploads.
+     * The post's photos in the order sent: saved photos it already has are kept, new files are
+     * uploaded, and photos that were taken out are deleted. The first one is the main photo.
      *
      * @param  array<string, mixed>  $data
-     * @return list<array{image: string, caption: string}>
+     * @return list<string>
      */
-    private function savedGallery(Request $request, NewsPost $post, array $data): array
+    private function savedPhotos(Request $request, NewsPost $post, array $data): array
     {
-        $current = collect($post->gallery ?? []);
-        $keep = collect($data['gallery'] ?? [])
-            ->filter(fn (array $item) => $current->contains('image', $item['image']))
-            ->map(fn (array $item) => ['image' => $item['image'], 'caption' => trim($item['caption'] ?? '')])
-            ->values();
-        $current->pluck('image')->diff($keep->pluck('image'))->each(fn (string $path) => PublicUpload::delete($path));
+        $current = collect([$post->image, ...collect($post->gallery ?? [])->pluck('image')])->filter()->values();
+        $photos = [];
 
-        foreach ($request->file('new_gallery') ?? [] as $i => $upload) {
-            $keep->push([
-                'image' => PublicUpload::store($upload['file'], 'news/gallery', $data['title']),
-                'caption' => trim($data['new_gallery'][$i]['caption'] ?? ''),
-            ]);
+        foreach ($data['photos'] ?? [] as $i => $photo) {
+            $upload = $request->file("photos.$i.file");
+            if ($upload) {
+                $photos[] = PublicUpload::store($upload, 'news', $data['title']);
+            } elseif (! empty($photo['image']) && $current->contains($photo['image'])) {
+                $photos[] = $photo['image'];
+            }
         }
 
-        return $keep->all();
+        $current->diff($photos)->each(fn (string $path) => PublicUpload::delete($path));
+
+        return array_values(array_unique($photos));
     }
 
     private function uniqueSlug(string $title): string

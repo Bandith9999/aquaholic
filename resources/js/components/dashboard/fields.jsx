@@ -65,7 +65,6 @@ export function ImagePicker({ label, current, file, onFile, onRemove, removed, e
   );
 }
 
-/* Laravel paginator links */
 /* A list of photos with a caption or title each: saved ones (items) and new uploads (newItems). */
 export function ImageList({ name, label, items, newItems, textKey, onItems, onNew, errors }) {
   return (
@@ -98,6 +97,47 @@ export function ImageList({ name, label, items, newItems, textKey, onItems, onNe
   );
 }
 
+/* Photos in order: saved ones ({ image }) and new uploads ({ file }). The first is the main photo. */
+export function PhotoGrid({ label, photos, onChange, error }) {
+  const [previews, setPreviews] = useState(() => new Map());
+  useEffect(() => {
+    const next = new Map();
+    photos.forEach(p => { if (p.file) next.set(p.file, previews.get(p.file) || URL.createObjectURL(p.file)); });
+    previews.forEach((url, file) => { if (!next.has(file)) URL.revokeObjectURL(url); });
+    setPreviews(next);
+  }, [photos]); // eslint-disable-line react-hooks/exhaustive-deps
+  const src = p => (p.file ? previews.get(p.file) : p.image);
+  const makeMain = i => onChange([photos[i], ...photos.filter((_, j) => j !== i)]);
+  const remove = i => onChange(photos.filter((_, j) => j !== i));
+
+  return (
+    <div className="df">
+      {label && <span className="df-label">{label}</span>}
+      <div className="thumb-grid photo-grid">
+        {photos.map((p, i) => (
+          <div className={'thumb' + (i === 0 ? ' is-main' : '')} key={p.file ? 'new-' + i + p.file.name : p.image}>
+            <div className="thumb-img">
+              {src(p) && <img src={src(p)} alt="" />}
+              {i === 0 && <span className="thumb-badge">Main photo</span>}
+            </div>
+            <div className="thumb-actions">
+              {i > 0 && <button type="button" className="d-btn ghost small" onClick={() => makeMain(i)}>Make main</button>}
+              <button type="button" className="d-btn ghost small danger" onClick={() => remove(i)}>Remove</button>
+            </div>
+          </div>
+        ))}
+        <label className="thumb add">+ Add images
+          <input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden
+            onChange={e => { onChange([...photos, ...[...e.target.files].map(file => ({ file }))]); e.target.value = ''; }} />
+        </label>
+      </div>
+      <small className="df-hint">JPG, PNG or WebP, up to 8 MB each. The main photo shows on the news cards.</small>
+      {error && <small className="df-error">{error}</small>}
+    </div>
+  );
+}
+
+/* Laravel paginator links */
 export function Pager({ links }) {
   if (!links || links.length <= 3) return null;
   return (

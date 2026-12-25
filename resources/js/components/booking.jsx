@@ -1,0 +1,240 @@
+/* Book a lesson: lesson, calendar, time, coach, then a Telegram request (also saved for the club).
+   Weekly hours, confirmed bookings and time off come from the database. */
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { postJson, telegramUrl } from '@/lib/site';
+import { CheckIcon, ChevronLeft, ChevronRight } from '@/components/icons';
+import { CoachPhoto } from '@/components/coaches';
+
+const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const toMin = t => { const [h, m] = String(t).split(':').map(Number); return h * 60 + (m || 0); };
+const fromMin = m => pad(Math.floor(m / 60)) + ':' + pad(m % 60);
+const midnight = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const fmtDate = d => d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+const fmtLong = d => d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+const fmtShort = d => d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+const overlaps = (a1, a2, b1, b2) => a1 < b2 && b1 < a2;
+const swimmers = ratio => { const n = ratio.split(':')[1]; return '1 coach : ' + n + (ratio.endsWith(':1') ? ' swimmer' : ' swimmers'); };
+
+export default function Booking({ settings, lessons, lengths, coaches: allCoaches, availability, bookings, timeOff }) {
+  const S = { step: 30, daysAhead: 42, minNoticeHours: 12, ...settings };
+  const coaches = allCoaches.filter(c => availability[c.id]);
+  const today = useMemo(() => midnight(new Date()), []);
+  const lastDay = addDays(today, S.daysAhead);
+
+  const [lesson, setLesson] = useState(null);
+  const [len, setLen] = useState(null);
+  const [date, setDate] = useState(null);
+  const [time, setTime] = useState(null);
+  const [coach, setCoach] = useState(null);
+  const [month, setMonth] = useState(new Date(today.getFullYear(), today.getMonth(), 1));
+  const [done, setDone] = useState(null);
+  const formRef = useRef(null);
+  const doneRef = useRef(null);
+  const root = useRef(null);
+
+  /* start times free for a coach on a date, for a lesson of `length` minutes */
+  const freeStarts = (coachId, d, length) => {
+    const windows = (availability[coachId] || {})[DAYS[d.getDay()]] || [];
+    const key = ymd(d);
+    const busy = bookings.filter(b => b.coach === coachId && b.date === key).map(b => [toMin(b.start), toMin(b.start) + Number(b.length || 60)]);
+    const off = timeOff.filter(o => o.coach === coachId && o.date === key);
+    if (off.some(o => !o.from)) return [];
+    off.forEach(o => busy.push([toMin(o.from), toMin(o.to || '23:59')]));
+    const earliest = new Date(Date.now() + S.minNoticeHours * 3600e3);
+    const out = [];
+    windows.forEach(([a, b]) => {
+      for (let t = toMin(a); t + length <= toMin(b); t += S.step) {
+        if (busy.some(([x, y]) => overlaps(t, t + length, x, y))) continue;
+        if (new Date(d.getFullYear(), d.getMonth(), d.getDate(), Math.floor(t / 60), t % 60) < earliest) continue;
+        out.push(t);
+      }
+    });
+    return out;
+  };
+  const slotsFor = (d, length) => {
+    const map = new Map();
+    coaches.forEach(c => freeStarts(c.id, d, length).forEach(t => { if (!map.has(t)) map.set(t, []); map.get(t).push(c.id); }));
+    return new Map([...map.entries()].sort((a, b) => a[0] - b[0]));
+  };
+  const bookable = d => d >= today && d <= lastDay;
+
+  const lessonObj = lessons.find(l => l.id === lesson);
+  const price = lessonObj && len ? lessonObj.prices[len] : null;
+  const perSwimmer = lessonObj && lessonObj.ratio !== '1:1';
+  const coachName = id => (id === 'any' ? 'Any available coach' : (coaches.find(c => c.id === id) || {}).name || id);
+  const slots = date && len ? slotsFor(date, len) : new Map();
+  const ready = !!(lesson && len);
+  const complete = !!(lesson && len && date && time != null && coach);
+
+  /* steps: tick + chosen value; on small screens, glide to the next open step */
+  const steps = [
+    ['lesson', ready, ready ? lessonObj.name + ' ' + lessonObj.ratio + ' \u00b7 ' + len + ' min' : ''],
+    ['date', !!date, date ? fmtShort(date) : ''],
+    ['time', time != null, time != null ? fromMin(time) + '\u2013' + fromMin(time + len) : date ? fmtShort(date) : ''],
+    ['coach', !!coach, coach ? coachName(coach) : ''],
+  ];
+  const openStep = (steps.find(s => !s[1]) || [null])[0];
+  const lastOpen = useRef(undefined);
+  useEffect(() => {
+    if (lastOpen.current !== undefined && openStep !== lastOpen.current && innerWidth <= 1020) {
+      const target = root.current.querySelector(openStep ? '[data-step="' + openStep + '"]' : '.bk-details');
+      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    lastOpen.current = openStep;
+  }, [openStep]);
+  const stepClass = (key, locked) => 'bk-step' + (steps.find(s => s[0] === key)[1] ? ' is-done' : '') + (locked ? ' is-locked' : '');
+  const val = key => steps.find(s => s[0] === key)[2];
+
+  /* calendar cells */
+  const first = new Date(month.getFullYear(), month.getMonth(), 1);
+  const lead = (first.getDay() + 6) % 7; // weeks start on Monday
+  const daysIn = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+  const cells = [];
+  for (let i = 0; i < lead; i++) cells.push(<span key={'b' + i} className="bk-day is-blank" />);
+  for (let n = 1; n <= daysIn; n++) {
+    const d = new Date(month.getFullYear(), month.getMonth(), n);
+    const open = ready && bookable(d) && slotsFor(d, len).size > 0;
+    const selected = date && +d === +date;
+    cells.push(
+      <button key={n} type="button" disabled={!open}
+        className={'bk-day' + (open ? ' is-open' : '') + (+d === +today ? ' is-today' : '') + (selected ? ' is-selected' : '')}
+        aria-pressed={selected ? 'true' : undefined} aria-label={fmtLong(d) + (open ? ', times available' : ', no times')}
+        onClick={() => { setDate(d); setTime(null); setCoach(null); }}>{String(n)}</button>
+    );
+  }
+
+  const ids = time != null ? slots.get(time) || [] : [];
+  const coachChoices = ids.length > 1 ? ['any', ...ids] : ids;
+
+  const send = e => {
+    e.preventDefault();
+    const form = formRef.current;
+    if (!form.reportValidity()) return;
+    const ref = 'AQ-' + ymd(date).slice(2).replace(/-/g, '') + '-' + Math.random().toString(36).slice(2, 5).toUpperCase();
+    const f = new FormData(form);
+    const lines = [
+      'Hello Aquaholic! I would like to book a lesson.',
+      'Booking ref: ' + ref,
+      'Lesson: ' + lessonObj.name + ' ' + lessonObj.ratio + ', ' + len + ' min ($' + price + (perSwimmer ? ' per swimmer' : '') + ')',
+      'Date: ' + fmtDate(date),
+      'Time: ' + fromMin(time) + ' – ' + fromMin(time + len),
+      'Coach: ' + coachName(coach),
+    ];
+    for (const [k, v] of f.entries()) if (String(v).trim()) lines.push(k + ': ' + String(v).trim());
+    window.open(telegramUrl(lines.join('\n')), '_blank', 'noopener');
+    postJson('/bookings', {
+      ref, lesson_type: lesson, length: len, date: ymd(date), start: fromMin(time), coach: coach === 'any' ? null : coach,
+      name: f.get('Name'), contact: f.get('Contact'), swimmer_age: f.get('Swimmer age'), notes: f.get('Notes'),
+    }).catch(() => {});
+    setDone({ ref, when: fmtDate(date) + ', ' + fromMin(time) + ' with ' + coachName(coach) });
+  };
+  useEffect(() => { if (done) doneRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, [done]);
+
+  const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
+  const nextMonth = new Date(month.getFullYear(), month.getMonth() + 1, 1);
+
+  return (
+    <>
+      {(S.example || !coaches.length) && (
+        <p className="bk-example">{coaches.length ? 'Example schedule: times shown are samples until the club adds real coach hours.' : 'No coach schedules have been added yet.'}</p>
+      )}
+      <div className="booking" ref={root}>
+        <div className="bk-steps">
+          <section className={stepClass('lesson')} data-step="lesson">
+            <header className="bk-step-head"><span className="bk-num">1</span><h2>Choose your lesson</h2><span className="bk-val">{val('lesson')}</span></header>
+            <div className="bk-options" role="group" aria-label="Lesson type">
+              {lessons.map(l => (
+                <button key={l.id} className="bk-opt" type="button" aria-pressed={lesson === l.id} onClick={() => setLesson(l.id)}>
+                  <b>{l.name}</b><small>{swimmers(l.ratio)}</small>
+                </button>
+              ))}
+            </div>
+            <h3 className="bk-sub">Session length</h3>
+            <div className="bk-lengths" role="group" aria-label="Session length">
+              {lengths.map(n => (
+                <button key={n} className="bk-pill" type="button" aria-pressed={len === n} onClick={() => setLen(n)}>
+                  <span>{n + ' min'}</span>
+                  {lessonObj && <small>{'$' + lessonObj.prices[n] + (lessonObj.ratio === '1:1' ? '' : ' each')}</small>}
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section className={stepClass('date', !ready)} data-step="date">
+            <header className="bk-step-head"><span className="bk-num">2</span><h2>Pick a date</h2><span className="bk-val">{val('date')}</span></header>
+            <div className="bk-cal">
+              <div className="bk-cal-head">
+                <button className="bk-nav bk-prev" type="button" aria-label="Previous month" disabled={month <= monthStart}
+                  onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}><ChevronLeft /></button>
+                <b className="bk-month" aria-live="polite">{month.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</b>
+                <button className="bk-nav bk-next" type="button" aria-label="Next month" disabled={nextMonth > lastDay}
+                  onClick={() => setMonth(nextMonth)}><ChevronRight /></button>
+              </div>
+              <div className="bk-week" aria-hidden="true">{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => <span key={d}>{d}</span>)}</div>
+              <div className="bk-days">{cells}</div>
+              <p className="bk-legend"><i />Times available</p>
+            </div>
+          </section>
+
+          <section className={stepClass('time', !date)} data-step="time">
+            <header className="bk-step-head"><span className="bk-num">3</span><h2>Pick a time</h2><span className="bk-val bk-date-label">{date ? fmtLong(date) : 'Choose a date first'}</span></header>
+            <div className="bk-times" aria-live="polite">
+              {date && !slots.size && <p className="bk-empty">No free times on this day.</p>}
+              {date && [...slots.entries()].map(([t, cs]) => (
+                <button key={t} className="bk-time" type="button" aria-pressed={time === t} onClick={() => { setTime(t); setCoach(null); }}>
+                  <b>{fromMin(t)}</b><small>{cs.length + (cs.length === 1 ? ' coach' : ' coaches')}</small>
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section className={stepClass('coach', time == null)} data-step="coach">
+            <header className="bk-step-head"><span className="bk-num">4</span><h2>Choose a coach</h2><span className="bk-val">{val('coach')}</span></header>
+            <div className="bk-coaches">
+              {coachChoices.map(id => {
+                const c = coaches.find(x => x.id === id);
+                return (
+                  <button key={id} className="bk-coach" type="button" aria-pressed={coach === id} onClick={() => setCoach(id)}>
+                    {id === 'any'
+                      ? <><span className="bk-avatar is-any">{ids.length}</span><b>Any available coach</b><small>We choose for you</small></>
+                      : <><CoachPhoto as="span" c={c} className="bk-avatar" alt="" /><b>{c.name}</b><small>{c.role || 'Coach'}</small></>}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        </div>
+
+        <aside className="bk-side">
+          <form ref={formRef} className={'bk-card bk-details' + (complete ? '' : ' is-locked')} noValidate onSubmit={send}>
+            <h2>Your booking</h2>
+            <dl className="bk-summary">
+              <div><dt>Lesson</dt><dd>{lessonObj ? lessonObj.name + ' ' + lessonObj.ratio : '—'}</dd></div>
+              <div><dt>Length</dt><dd>{len ? len + ' minutes' : '—'}</dd></div>
+              <div><dt>Date</dt><dd>{date ? fmtDate(date) : '—'}</dd></div>
+              <div><dt>Time</dt><dd>{time != null ? fromMin(time) + ' – ' + fromMin(time + len) : '—'}</dd></div>
+              <div><dt>Coach</dt><dd>{coach ? coachName(coach) : '—'}</dd></div>
+              <div className="bk-total"><dt>Price</dt><dd>{price != null ? '$' + price + (perSwimmer ? ' per swimmer' : '') : '—'}</dd></div>
+            </dl>
+            <div className="bk-fields">
+              <div className="field"><label htmlFor="bkName">Your name <span className="req" aria-hidden="true">*</span></label><input id="bkName" name="Name" required autoComplete="name" /></div>
+              <div className="field"><label htmlFor="bkContact">Phone / Telegram <span className="req" aria-hidden="true">*</span></label><input id="bkContact" name="Contact" required autoComplete="tel" /></div>
+              <div className="field"><label htmlFor="bkAge">Swimmer's age</label><input id="bkAge" name="Swimmer age" placeholder="e.g. 7 years old" /></div>
+              <div className="field"><label htmlFor="bkNotes">Notes</label><textarea id="bkNotes" name="Notes" rows="3" placeholder="Level, goals or questions" /></div>
+            </div>
+            <button className="btn bk-send" type="submit" disabled={!complete}>Send booking request ↗</button>
+            <p className="bk-note">Your time is held once we confirm on Telegram.</p>
+          </form>
+          <div ref={doneRef} className="bk-card bk-done" hidden={!done} role="status">
+            <span className="bk-done-icon"><CheckIcon /></span><h2>Request ready</h2>
+            <p>Send the Telegram message to finish. We'll confirm your booking there.</p>
+            <dl className="bk-summary"><div><dt>Ref</dt><dd data-done="ref">{done?.ref}</dd></div><div><dt>When</dt><dd data-done="when">{done?.when}</dd></div></dl>
+          </div>
+        </aside>
+      </div>
+    </>
+  );
+}

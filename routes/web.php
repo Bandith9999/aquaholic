@@ -1,0 +1,70 @@
+<?php
+
+use App\Http\Controllers\Admin;
+use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Dashboard\CoachProfileController;
+use App\Http\Controllers\Dashboard\DashboardController;
+use App\Http\Controllers\Dashboard\ScheduleController;
+use App\Http\Controllers\Site\BookingRequestController;
+use App\Http\Controllers\Site\EnquiryController;
+use App\Http\Controllers\Site\PageController;
+use Illuminate\Support\Facades\Route;
+
+/*
+| Public website
+*/
+Route::controller(PageController::class)->group(function () {
+    Route::get('/', 'home')->name('home');
+    Route::get('/about', 'about')->name('about');
+    Route::get('/programmes', 'programmes')->name('programmes');
+    Route::get('/coaches', 'coaches')->name('coaches');
+    Route::get('/pricing', 'pricing')->name('pricing');
+    Route::get('/news', 'news')->name('news');
+    Route::get('/contact', 'contact')->name('contact');
+    Route::get('/book', 'book')->name('book');
+});
+
+Route::post('/enquiries', [EnquiryController::class, 'store'])->middleware('throttle:10,1')->name('enquiries.store');
+Route::post('/bookings', [BookingRequestController::class, 'store'])->middleware('throttle:10,1')->name('bookings.store');
+
+// old addresses from the HTML template keep working
+foreach ([
+    'index.html' => '/', 'about.html' => '/about', 'lessons.html' => '/programmes', 'approach.html' => '/programmes',
+    'coaches.html' => '/coaches', 'pricing.html' => '/pricing', 'news.html' => '/news', 'contact.html' => '/contact', 'book.html' => '/book',
+] as $old => $new) {
+    Route::permanentRedirect($old, $new);
+}
+
+/*
+| Sign in
+*/
+Route::middleware('guest')->group(function () {
+    Route::get('/login', [LoginController::class, 'create'])->name('login');
+    Route::post('/login', [LoginController::class, 'store'])->middleware('throttle:5,1');
+});
+Route::post('/logout', [LoginController::class, 'destroy'])->middleware('auth')->name('logout');
+
+/*
+| Dashboard: coaches edit their own profile and schedule; admins can edit everything
+*/
+Route::middleware('auth')->prefix('dashboard')->name('dashboard.')->group(function () {
+    Route::get('/', DashboardController::class)->name('index');
+
+    Route::get('/coaches/{coach}/profile', [CoachProfileController::class, 'edit'])->name('coaches.profile');
+    Route::post('/coaches/{coach}/profile', [CoachProfileController::class, 'update'])->name('coaches.profile.update');
+
+    Route::get('/coaches/{coach}/schedule', [ScheduleController::class, 'edit'])->name('coaches.schedule');
+    Route::put('/coaches/{coach}/schedule', [ScheduleController::class, 'update'])->name('coaches.schedule.update');
+    Route::post('/coaches/{coach}/time-off', [ScheduleController::class, 'storeTimeOff'])->name('coaches.time-off.store');
+    Route::delete('/coaches/{coach}/time-off/{timeOff}', [ScheduleController::class, 'destroyTimeOff'])->name('coaches.time-off.destroy');
+
+    Route::middleware('can:admin')->group(function () {
+        Route::resource('coaches', Admin\CoachController::class)->only(['index', 'store', 'destroy']);
+        Route::resource('users', Admin\UserController::class)->only(['index', 'store', 'update', 'destroy']);
+        Route::resource('bookings', Admin\BookingController::class)->only(['index', 'update', 'destroy']);
+        Route::resource('enquiries', Admin\EnquiryController::class)->only(['index', 'update', 'destroy']);
+        Route::resource('news', Admin\NewsPostController::class)->except(['show'])->parameters(['news' => 'newsPost']);
+        Route::get('/prices', [Admin\LessonTypeController::class, 'index'])->name('prices.index');
+        Route::put('/prices', [Admin\LessonTypeController::class, 'update'])->name('prices.update');
+    });
+});

@@ -1,0 +1,80 @@
+/* Small form building blocks for the dashboard. */
+import { Link } from '@inertiajs/react';
+import { useEffect, useState } from 'react';
+
+export function Field({ label, error, hint, children, className = '' }) {
+  return (
+    <label className={'df ' + className}>
+      <span className="df-label">{label}</span>
+      {children}
+      {hint && <small className="df-hint">{hint}</small>}
+      {error && <small className="df-error">{error}</small>}
+    </label>
+  );
+}
+
+export function TextInput({ form, name, ...rest }) {
+  return <input value={form.data[name] ?? ''} onChange={e => form.setData(name, e.target.value)} {...rest} />;
+}
+
+/* An editable list of short lines (experience, qualifications …) */
+export function ListEditor({ label, items, onChange, placeholder, error, multiline }) {
+  const set = (i, v) => onChange(items.map((x, j) => (j === i ? v : x)));
+  const remove = i => onChange(items.filter((_, j) => j !== i));
+  const Input = multiline ? 'textarea' : 'input';
+  return (
+    <div className="df">
+      <span className="df-label">{label}</span>
+      <div className="list-editor">
+        {items.map((v, i) => (
+          <div className="le-row" key={i}>
+            <Input value={v} placeholder={placeholder} rows={multiline ? 3 : undefined} onChange={e => set(i, e.target.value)} />
+            <button type="button" className="d-btn ghost small" aria-label="Remove" onClick={() => remove(i)}>Remove</button>
+          </div>
+        ))}
+        <button type="button" className="d-btn ghost small" onClick={() => onChange([...items, ''])}>+ Add</button>
+      </div>
+      {error && <small className="df-error">{error}</small>}
+    </div>
+  );
+}
+
+/* Choose an image file and preview it */
+export function ImagePicker({ label, current, file, onFile, onRemove, removed, error, wide }) {
+  const [preview, setPreview] = useState(null);
+  useEffect(() => {
+    if (!file) { setPreview(null); return; }
+    const u = URL.createObjectURL(file);
+    setPreview(u);
+    return () => URL.revokeObjectURL(u);
+  }, [file]);
+  const shown = preview || (removed ? null : current);
+  return (
+    <div className="df">
+      <span className="df-label">{label}</span>
+      <div className={'img-pick' + (wide ? ' wide' : '')}>
+        <div className="img-pick-frame">{shown ? <img src={shown} alt="" /> : <span>No image</span>}</div>
+        <div className="img-pick-actions">
+          <label className="d-btn ghost small">Choose image<input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={e => onFile(e.target.files[0] || null)} /></label>
+          {shown && onRemove && <button type="button" className="d-btn ghost small danger" onClick={onRemove}>Remove</button>}
+        </div>
+      </div>
+      <small className="df-hint">JPG, PNG or WebP, up to 8 MB.</small>
+      {error && <small className="df-error">{error}</small>}
+    </div>
+  );
+}
+
+/* Laravel paginator links */
+export function Pager({ links }) {
+  if (!links || links.length <= 3) return null;
+  return (
+    <nav className="pager" aria-label="Pages">
+      {links.map((l, i) => l.url
+        ? <Link key={i} href={l.url} preserveScroll className={l.active ? 'active' : undefined} dangerouslySetInnerHTML={{ __html: l.label }} />
+        : <span key={i} dangerouslySetInnerHTML={{ __html: l.label }} />)}
+    </nav>
+  );
+}
+
+export const fmtDay = d => new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });

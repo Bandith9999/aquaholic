@@ -239,6 +239,9 @@
 
     /* ---- Laravel app ---- */
     'Dashboard': 'ផ្ទាំងគ្រប់គ្រង',
+    'Log in': 'ចូលគណនី',
+    'Admin login': 'ចូលសម្រាប់អ្នកគ្រប់គ្រង',
+    'Coach login': 'ចូលសម្រាប់គ្រូបង្វឹក',
     'Your details are saved so our team can follow up.': 'ព័ត៌មានរបស់អ្នកត្រូវបានរក្សាទុក ដើម្បីឱ្យក្រុមការងាររបស់យើងទាក់ទងត្រឡប់មកវិញ',
     'Thank you. Your enquiry has been saved.': 'សូមអរគុណ។ សំណួររបស់អ្នកត្រូវបានរក្សាទុក',
     'Coach profiles will appear here soon.': 'ប្រវត្តិរូបគ្រូបង្វឹកនឹងបង្ហាញនៅទីនេះឆាប់ៗ',

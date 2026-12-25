@@ -12,20 +12,33 @@ use Inertia\Response;
 
 class LoginController extends Controller
 {
-    public function create(): Response
+    public function create(Request $request): Response
     {
-        return Inertia::render('auth/login');
+        return Inertia::render('auth/login', [
+            'as' => in_array($request->query('as'), ['admin', 'coach'], true) ? $request->query('as') : null,
+        ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
-        $credentials = $request->validate([
+        $request->validate([
+            'role' => ['required', 'in:admin,coach'],
             'email' => ['required', 'email'],
             'password' => ['required', 'string'],
         ]);
 
-        if (! Auth::attempt($credentials, $request->boolean('remember'))) {
+        if (! Auth::attempt($request->only('email', 'password'), $request->boolean('remember'))) {
             throw ValidationException::withMessages(['email' => 'These details do not match our records.']);
+        }
+
+        // The account must match the tab the person chose (Admin or Coach).
+        if (Auth::user()->role !== $request->input('role')) {
+            $actual = Auth::user()->role;
+            Auth::guard('web')->logout();
+
+            throw ValidationException::withMessages([
+                'email' => 'This is '.($actual === 'admin' ? 'an admin' : 'a coach').' account. Choose "'.ucfirst($actual).'" above to log in.',
+            ]);
         }
 
         $request->session()->regenerate();

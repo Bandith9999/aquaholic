@@ -18,3 +18,4 @@ export const ChevronLeft = () => <Svg width="2.2"><path d="M15 18l-6-6 6-6" /></
 export const ChevronRight = () => <Svg width="2.2"><path d="M9 18l6-6-6-6" /></Svg>;
 export const CheckIcon = () => <Svg width="2.2"><path d="M20 6 9 17l-5-5" /></Svg>;
 export const CloseIcon = () => <Svg><path d="M6 6l12 12M18 6 6 18" /></Svg>;
+export const UserIcon = () => <Svg><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></Svg>;

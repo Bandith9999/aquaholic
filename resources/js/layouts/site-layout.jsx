@@ -2,7 +2,7 @@ import { Link, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import { TELEGRAM_HI } from '@/lib/site';
 import { playSplashTap, prepareSplash, splashAt } from '@/lib/splash';
-import { FacebookIcon, InstagramIcon, PinIcon, ChatIcon, TelegramIcon, TikTokIcon } from '@/components/icons';
+import { FacebookIcon, InstagramIcon, PinIcon, ChatIcon, TelegramIcon, TikTokIcon, UserIcon } from '@/components/icons';
 
 const NAV = [
   ['/', 'Home'],
@@ -101,10 +101,13 @@ export default function SiteLayout({ children }) {
               const active = href === '/' ? path === '/' : path.startsWith(href);
               return <Link key={href} href={href} className={active ? 'active' : undefined} aria-current={active ? 'page' : undefined}>{label}</Link>;
             })}
-            {user && <Link href="/dashboard" className={path.startsWith('/dashboard') ? 'active' : undefined}>Dashboard</Link>}
+            <Link href={user ? '/dashboard' : '/login'} className="nav-login">{user ? 'Dashboard' : 'Log in'}</Link>
           </nav>
           <div className="nav-actions">
             <Link className="navcta" href="/book">Book a lesson</Link>
+            <Link className="account-btn" href={user ? '/dashboard' : '/login'} title={user ? 'Dashboard' : 'Log in for admins and coaches'}>
+              <UserIcon /><span>{user ? 'Dashboard' : 'Log in'}</span>
+            </Link>
             <div className="lang-switch" role="group" aria-label="Language" data-no-i18n>
               <button type="button" lang="en" aria-pressed={lang === 'en'} onClick={() => setLang('en')}>EN</button>
               <button type="button" lang="km" aria-pressed={lang === 'km'} onClick={() => setLang('km')}>ខ្មែរ</button>
@@ -151,7 +154,7 @@ export default function SiteLayout({ children }) {
             </div>
           </div>
         </div>
-        <div className="foot-bottom"><div className="container foot-bottom-inner"><span>© {new Date().getFullYear()} Aquaholic Swim Club. All rights reserved.</span><span>Swimming confidence starts here.</span></div></div>
+        <div className="foot-bottom"><div className="container foot-bottom-inner"><span>© {new Date().getFullYear()} Aquaholic Swim Club. All rights reserved.</span><span>Swimming confidence starts here.</span><span className="staff-links"><Link href="/login?as=admin">Admin login</Link><Link href="/login?as=coach">Coach login</Link></span></div></div>
       </footer>
 
       <nav ref={dock} className={'social-dock' + (scrolled ? ' show' : '') + (dockOpen ? ' open' : '')} aria-label="Aquaholic on social media"

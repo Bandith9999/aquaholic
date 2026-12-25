@@ -77,4 +77,26 @@ class DashboardAccessTest extends TestCase
         $this->assertDatabaseHas('coach_availabilities', ['coach_id' => $coach->coach_id, 'weekday' => 'mon']);
         $this->assertSame(1, Coach::find($coach->coach_id)->availabilities()->count());
     }
+    public function test_login_requires_the_matching_role(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin', 'email' => 'boss@example.com']);
+        $coach = $this->coachUser('puch');
+
+        $this->post('/login', ['role' => 'coach', 'email' => $admin->email, 'password' => 'password'])->assertSessionHasErrors('email');
+        $this->assertGuest();
+
+        $this->post('/login', ['role' => 'admin', 'email' => $coach->email, 'password' => 'password'])->assertSessionHasErrors('email');
+        $this->assertGuest();
+
+        $this->post('/login', ['role' => 'coach', 'email' => $coach->email, 'password' => 'password'])->assertRedirect('/dashboard');
+        $this->assertAuthenticatedAs($coach);
+    }
+
+    public function test_admin_can_log_in_from_the_admin_tab(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $this->post('/login', ['role' => 'admin', 'email' => $admin->email, 'password' => 'password'])->assertRedirect('/dashboard');
+        $this->assertAuthenticatedAs($admin);
+    }
 }

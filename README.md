@@ -32,3 +32,4 @@ Admins create coach accounts under Dashboard → Accounts. Sign in at `/login`.
 - `public/assets`: fixed images and the English/Khmer translation script (`assets/js/i18n.js`)
 - `public/uploads`: images uploaded from the dashboard. They are saved directly here, with no `storage:link`. Back this folder up, because it is not in git.
 - `config/aquaholic.php`: Telegram contact, booking rules, lesson lengths and package discounts
+- `config/site-content.php`: the editable sections and fields of each website page, with the original text as defaults. Admins change them under Dashboard → Website pages, in English and Khmer.

@@ -8,6 +8,7 @@ use App\Models\Coach;
 use App\Models\CoachTimeOff;
 use App\Models\LessonType;
 use App\Models\NewsPost;
+use App\Support\SiteContent;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -16,31 +17,31 @@ class PageController extends Controller
 {
     public function home(): Response
     {
-        return Inertia::render('home', [
+        return $this->page('home', [
             'news' => NewsPost::forSite()->limit(4)->get()->map->toPublicArray(),
         ]);
     }
 
     public function about(): Response
     {
-        return Inertia::render('about');
+        return $this->page('about');
     }
 
     public function programmes(): Response
     {
-        return Inertia::render('programmes');
+        return $this->page('programmes');
     }
 
     public function coaches(): Response
     {
-        return Inertia::render('coaches', [
+        return $this->page('coaches', [
             'coaches' => $this->activeCoaches()->map->toPublicArray(),
         ]);
     }
 
     public function pricing(): Response
     {
-        return Inertia::render('pricing', [
+        return $this->page('pricing', [
             'lessons' => LessonType::orderBy('sort_order')->get()->map->toPublicArray(),
             'lengths' => config('aquaholic.lengths'),
             'packageDiscounts' => config('aquaholic.package_discounts'),
@@ -49,14 +50,14 @@ class PageController extends Controller
 
     public function news(): Response
     {
-        return Inertia::render('news', [
+        return $this->page('news', [
             'posts' => NewsPost::forSite()->get()->map->toPublicArray(),
         ]);
     }
 
     public function contact(): Response
     {
-        return Inertia::render('contact');
+        return $this->page('contact');
     }
 
     public function book(): Response
@@ -73,7 +74,7 @@ class PageController extends Controller
 
         $slugs = $coaches->pluck('slug', 'id');
 
-        return Inertia::render('book', [
+        return $this->page('book', [
             'booking' => [
                 'settings' => [
                     'example' => $settings['example'],
@@ -107,5 +108,17 @@ class PageController extends Controller
     private function activeCoaches()
     {
         return Coach::where('is_active', true)->orderBy('sort_order')->orderBy('id')->get();
+    }
+
+    /**
+     * Render a public page with its editable content (config/site-content.php).
+     *
+     * @param  array<string, mixed>  $props
+     */
+    private function page(string $component, array $props = []): Response
+    {
+        $page = SiteContent::forSite($component);
+
+        return Inertia::render($component, [...$props, 'content' => $page['content'], 'translations' => $page['translations']]);
     }
 }

@@ -1,6 +1,6 @@
 import { Link, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
-import { TELEGRAM_HI } from '@/lib/site';
+import { setTelegramUser, telegramHi } from '@/lib/site';
 import { playSplashTap, prepareSplash, splashAt } from '@/lib/splash';
 import { FacebookIcon, InstagramIcon, PinIcon, ChatIcon, TelegramIcon, TikTokIcon } from '@/components/icons';
 
@@ -14,6 +14,8 @@ const NAV = [
   ['/contact', 'Contact'],
 ];
 
+const external = link => (link ? { target: '_blank', rel: 'noopener' } : {});
+
 function setLang(next) {
   if (next === window.AQUA_LANG) return;
   try { localStorage.setItem('aqua-lang', next); } catch (e) { /* private mode */ }
@@ -24,6 +26,14 @@ export default function SiteLayout({ children }) {
   const { url, props } = usePage();
   const path = url.split(/[?#]/)[0];
   const user = props.auth?.user;
+  const site = props.site?.content || {};
+  const contact = site.contact || {};
+  const social = site.social || {};
+  const footer = site.footer || {};
+  setTelegramUser(contact.telegram);
+  // Khmer typed in the dashboard, for the language switch (public/assets/js/i18n.js)
+  if (typeof window !== 'undefined' && window.AQUA_ADD_KM) window.AQUA_ADD_KM({ ...(props.site?.translations || {}), ...(props.translations || {}) });
+  useEffect(() => { window.AQUA_RETRANSLATE?.(); }, [url]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [showTop, setShowTop] = useState(false);
@@ -119,7 +129,7 @@ export default function SiteLayout({ children }) {
         <div className="container foot-grid">
           <div className="foot-brand">
             <Link href="/" aria-label="Aquaholic Swim Club home"><img className="foot-logo" src="/assets/images/logo.png" alt="Aquaholic Swim Club & Class" width="1774" height="887" loading="lazy" /></Link>
-            <p>More than swimming. A life skill.</p>
+            {footer.tagline && <p>{footer.tagline}</p>}
           </div>
           <div className="foot-col">
             <h4>Explore</h4>
@@ -140,25 +150,25 @@ export default function SiteLayout({ children }) {
           </div>
           <div className="foot-col">
             <h4>Get in touch</h4>
-            <div className="contact-line"><PinIcon /><span>Phnom Penh, Cambodia</span></div>
+            {contact.location && <div className="contact-line"><PinIcon /><span>{contact.location}</span></div>}
             <Link className="contact-line" href="/contact"><ChatIcon /><span>Send an enquiry</span></Link>
             <div className="socials">
-              <a href="#" aria-label="Aquaholic on Facebook"><FacebookIcon /></a>
-              <a href="#" aria-label="Aquaholic on Instagram"><InstagramIcon /></a>
-              <a href="#" aria-label="Aquaholic on TikTok"><TikTokIcon /></a>
-              <a href={TELEGRAM_HI} target="_blank" rel="noopener" aria-label="Aquaholic on Telegram"><TelegramIcon /></a>
+              <a href={social.facebook || '#'} {...external(social.facebook)} aria-label="Aquaholic on Facebook"><FacebookIcon /></a>
+              <a href={social.instagram || '#'} {...external(social.instagram)} aria-label="Aquaholic on Instagram"><InstagramIcon /></a>
+              <a href={social.tiktok || '#'} {...external(social.tiktok)} aria-label="Aquaholic on TikTok"><TikTokIcon /></a>
+              <a href={telegramHi()} target="_blank" rel="noopener" aria-label="Aquaholic on Telegram"><TelegramIcon /></a>
             </div>
           </div>
         </div>
-        <div className="foot-bottom"><div className="container foot-bottom-inner"><span>© {new Date().getFullYear()} Aquaholic Swim Club. All rights reserved.</span><span>Swimming confidence starts here.</span><span className="staff-links"><Link href={user ? '/dashboard' : '/login'}>{user ? 'Dashboard' : 'Log in'}</Link></span></div></div>
+        <div className="foot-bottom"><div className="container foot-bottom-inner"><span>© {new Date().getFullYear()} Aquaholic Swim Club. All rights reserved.</span>{footer.slogan && <span>{footer.slogan}</span>}<span className="staff-links"><Link href={user ? '/dashboard' : '/login'}>{user ? 'Dashboard' : 'Log in'}</Link></span></div></div>
       </footer>
 
       <nav ref={dock} className={'social-dock' + (scrolled ? ' show' : '') + (dockOpen ? ' open' : '')} aria-label="Aquaholic on social media"
         onPointerDown={e => { pointer.current = e.pointerType; }} onClick={onDockClick}>
-        <a className="sd-fb" data-label="Facebook" href="#" aria-label="Aquaholic on Facebook"><FacebookIcon /></a>
-        <a className="sd-ig" data-label="Instagram" href="#" aria-label="Aquaholic on Instagram"><InstagramIcon /></a>
-        <a className="sd-tt" data-label="TikTok" href="#" aria-label="Aquaholic on TikTok"><TikTokIcon /></a>
-        <a className="sd-tg" data-label="Telegram" href={TELEGRAM_HI} target="_blank" rel="noopener" aria-label="Aquaholic on Telegram"><TelegramIcon /></a>
+        <a className="sd-fb" data-label="Facebook" href={social.facebook || '#'} {...external(social.facebook)} aria-label="Aquaholic on Facebook"><FacebookIcon /></a>
+        <a className="sd-ig" data-label="Instagram" href={social.instagram || '#'} {...external(social.instagram)} aria-label="Aquaholic on Instagram"><InstagramIcon /></a>
+        <a className="sd-tt" data-label="TikTok" href={social.tiktok || '#'} {...external(social.tiktok)} aria-label="Aquaholic on TikTok"><TikTokIcon /></a>
+        <a className="sd-tg" data-label="Telegram" href={telegramHi()} target="_blank" rel="noopener" aria-label="Aquaholic on Telegram"><TelegramIcon /></a>
       </nav>
 
       <button ref={toTop} className={'to-top' + (showTop ? ' show' : '')} type="button" aria-label="Back to top" onClick={goTop}>

@@ -1,5 +1,6 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
+import { CalendarIcon, ClockIcon, GridIcon, InboxIcon, KeyIcon, LayoutIcon, NewspaperIcon, TagIcon, TeamIcon, UserIcon } from '@/components/icons';
 
 /* Signed-in area. Coaches see their own profile and schedule; admins see everything. */
 export default function DashboardLayout({ title, actions, children }) {
@@ -20,17 +21,29 @@ export default function DashboardLayout({ title, actions, children }) {
 
   const isAdmin = user.role === 'admin';
   const own = user.coach;
-  const links = [
-    ['/dashboard', 'Overview', true],
-    own && [`/dashboard/coaches/${own.slug}/profile`, 'My profile'],
-    own && [`/dashboard/coaches/${own.slug}/schedule`, 'My schedule'],
-    isAdmin && ['/dashboard/bookings', 'Bookings'],
-    isAdmin && ['/dashboard/enquiries', 'Enquiries'],
-    isAdmin && ['/dashboard/coaches', 'Coaches'],
-    isAdmin && ['/dashboard/news', 'News'],
-    isAdmin && ['/dashboard/prices', 'Prices'],
-    isAdmin && ['/dashboard/users', 'Accounts'],
-  ].filter(Boolean);
+  // [heading, [href, label, icon, exact]...]; a group without links is left out
+  const groups = [
+    [null, [['/dashboard', 'Overview', GridIcon, true]]],
+    ['My coaching', own ? [
+      [`/dashboard/coaches/${own.slug}/profile`, 'My profile', UserIcon],
+      [`/dashboard/coaches/${own.slug}/schedule`, 'My schedule', ClockIcon],
+    ] : []],
+    ['Bookings', isAdmin ? [
+      ['/dashboard/bookings', 'Bookings', CalendarIcon],
+      ['/dashboard/enquiries', 'Enquiries', InboxIcon],
+    ] : []],
+    ['Website', isAdmin ? [
+      ['/dashboard/website', 'Website pages', LayoutIcon],
+      ['/dashboard/news', 'News', NewspaperIcon],
+      ['/dashboard/coaches', 'Coaches', TeamIcon],
+      ['/dashboard/prices', 'Prices', TagIcon],
+    ] : []],
+    ['Settings', isAdmin ? [['/dashboard/users', 'Accounts', KeyIcon]] : []],
+  ].filter(([, links]) => links.length);
+  // the longest matching link is the active one (so My profile wins over Coaches)
+  const activeHref = groups.flatMap(([, links]) => links)
+    .filter(([href, , , exact]) => (exact ? path === href : path === href || path.startsWith(href + '/')))
+    .sort((a, b) => b[0].length - a[0].length)[0]?.[0];
 
   return (
     <div className="dash" data-no-i18n>
@@ -38,10 +51,15 @@ export default function DashboardLayout({ title, actions, children }) {
       <aside className={'dash-side' + (open ? ' open' : '')}>
         <Link href="/" className="dash-brand" aria-label="Back to the website"><img src="/assets/images/logo.png" alt="Aquaholic" /></Link>
         <nav className="dash-nav" aria-label="Dashboard">
-          {links.map(([href, label, exact]) => {
-            const active = exact ? path === href : path.startsWith(href);
-            return <Link key={href} href={href} className={active ? 'active' : undefined} aria-current={active ? 'page' : undefined}>{label}</Link>;
-          })}
+          {groups.map(([heading, links]) => (
+            <div className="dash-nav-group" key={heading || 'main'}>
+              {heading && <span className="dash-nav-heading">{heading}</span>}
+              {links.map(([href, label, Icon]) => {
+                const active = href === activeHref;
+                return <Link key={href} href={href} className={active ? 'active' : undefined} aria-current={active ? 'page' : undefined}><Icon /><span>{label}</span></Link>;
+              })}
+            </div>
+          ))}
         </nav>
         <div className="dash-user">
           <b>{user.name}</b>

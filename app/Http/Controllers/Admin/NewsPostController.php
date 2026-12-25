@@ -90,7 +90,7 @@ class NewsPostController extends Controller
             'tag' => $data['tag'] ?? null,
             'published_on' => $data['date'] ?? null,
             'summary' => $data['summary'],
-            'body' => array_values(array_filter(array_map('trim', preg_split('/\R\s*\R/', $data['body'])), 'strlen')),
+            'body' => array_values(array_filter(array_map('trim', preg_split('/\R\s*\R/u', $data['body'])), 'strlen')),
             'image' => $photos[0] ?? null,
             'gallery' => array_map(fn (string $path) => ['image' => $path, 'caption' => ''], array_slice($photos, 1)),
             'is_published' => $request->boolean('is_published', true),

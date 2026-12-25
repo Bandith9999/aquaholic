@@ -1,12 +1,13 @@
 import { Head } from '@inertiajs/react';
 import SiteLayout from '@/layouts/site-layout';
+import { PageHero } from '@/components/page-parts';
 import Booking from '@/components/booking';
 
-export default function Book({ booking }) {
+export default function Book({ booking, content }) {
   return (
     <>
       <Head title="Book a Lesson | Aquaholic Swim Club" />
-      <section className="page-hero"><div className="container"><div className="breadcrumbs">Aquaholic / Book a lesson</div><h1>Book a lesson.</h1><p>Pick a time and coach, then send your request.</p></div></section>
+      <PageHero crumb="Aquaholic / Book a lesson" content={content.hero} />
       <section className="section booking-sec"><div className="container">
         <Booking {...booking} />
       </div></section>

@@ -100,4 +100,15 @@ class NewsGalleryTest extends TestCase
 
         $this->actingAs($coach)->post('/dashboard/news', $this->postFields())->assertForbidden();
     }
+
+    public function test_khmer_story_text_is_kept_whole(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $first = 'ការហែលទឹកលើសពីកីឡា។ វាជាជំនាញជីវិត។';
+        $second = 'យើងជួយអ្នកហែលទឹកគ្រប់វ័យ។';
+
+        $this->actingAs($admin)->post('/dashboard/news', $this->postFields(['body' => $first."\n\n".$second]))->assertRedirect('/dashboard/news');
+
+        $this->assertSame([$first, $second], NewsPost::where('title', 'Gala day')->firstOrFail()->body);
+    }
 }

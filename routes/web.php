@@ -66,5 +66,8 @@ Route::middleware('auth')->prefix('dashboard')->name('dashboard.')->group(functi
         Route::resource('news', Admin\NewsPostController::class)->except(['show'])->parameters(['news' => 'newsPost']);
         Route::get('/prices', [Admin\LessonTypeController::class, 'index'])->name('prices.index');
         Route::put('/prices', [Admin\LessonTypeController::class, 'update'])->name('prices.update');
+        Route::get('/website', [Admin\SitePageController::class, 'index'])->name('website.index');
+        Route::get('/website/{page}', [Admin\SitePageController::class, 'edit'])->name('website.edit');
+        Route::put('/website/{page}', [Admin\SitePageController::class, 'update'])->name('website.update');
     });
 });

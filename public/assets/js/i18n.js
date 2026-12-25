@@ -465,9 +465,13 @@
     }]
   ];
 
+  // Khmer typed in the dashboard for editable page text (added by the React app); used before the list above
+  var EXTRA = {};
+
   function tr(text, el) {
     var k = text.replace(/\s+/g, ' ').trim();
     if (!k || !/[A-Za-z]/.test(k)) return null;
+    if (Object.prototype.hasOwnProperty.call(EXTRA, k)) return EXTRA[k];
     for (var i = 0; i < CONTEXT.length; i++) {
       var c = CONTEXT[i];
       if (el && el.closest && el.closest(c[0])) {
@@ -543,6 +547,17 @@
 
   // page titles are translated by the React app (resources/js/app.jsx)
   window.AQUA_TR = function (text) { return lang === 'km' ? tr(text) : null; };
+  // the dashboard shows the current Khmer for a text, whatever language is chosen
+  window.AQUA_KM_OF = function (text) { return text ? tr(text) : null; };
+  // editable page text: { english: khmer } from the dashboard
+  window.AQUA_ADD_KM = function (map) {
+    for (var en in map) {
+      if (!Object.prototype.hasOwnProperty.call(map, en)) continue;
+      var k = en.replace(/\s+/g, ' ').trim();
+      if (k && map[en]) EXTRA[k] = map[en];
+    }
+  };
+  window.AQUA_RETRANSLATE = function () { if (lang === 'km' && document.body) walk(document.body); };
 
   function start() {
     // the EN / ខ្មែរ switch is handled by the React layout (site-layout.jsx)

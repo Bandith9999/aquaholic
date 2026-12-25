@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\SiteContent;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -46,6 +47,7 @@ class HandleInertiaRequests extends Middleware
                     'coach' => $request->user()->coach?->only(['slug', 'name']),
                 ] : null,
             ],
+            'site' => fn () => $request->is('dashboard', 'dashboard/*', 'login') ? null : SiteContent::forSite('site'),
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
             ],

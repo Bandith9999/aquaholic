@@ -97,8 +97,9 @@ export function ImageList({ name, label, items, newItems, textKey, onItems, onNe
   );
 }
 
-/* Photos in order: saved ones ({ image }) and new uploads ({ file }). The first is the main photo. */
-export function PhotoGrid({ label, photos, onChange, error }) {
+/* Photos in order: saved ones ({ image }) and new uploads ({ file }). With mainLabel, the first is the main photo;
+   without it, photos can be moved to change their order (e.g. the home slideshow). */
+export function PhotoGrid({ label, photos, onChange, error, mainLabel = 'Main photo', hint = 'JPG, PNG or WebP, up to 8 MB each. The main photo shows on the news cards.' }) {
   const [previews, setPreviews] = useState(() => new Map());
   useEffect(() => {
     const next = new Map();
@@ -108,6 +109,7 @@ export function PhotoGrid({ label, photos, onChange, error }) {
   }, [photos]); // eslint-disable-line react-hooks/exhaustive-deps
   const src = p => (p.file ? previews.get(p.file) : p.image);
   const makeMain = i => onChange([photos[i], ...photos.filter((_, j) => j !== i)]);
+  const moveEarlier = i => onChange(photos.map((p, j) => (j === i - 1 ? photos[i] : j === i ? photos[i - 1] : p)));
   const remove = i => onChange(photos.filter((_, j) => j !== i));
 
   return (
@@ -115,13 +117,16 @@ export function PhotoGrid({ label, photos, onChange, error }) {
       {label && <span className="df-label">{label}</span>}
       <div className="thumb-grid photo-grid">
         {photos.map((p, i) => (
-          <div className={'thumb' + (i === 0 ? ' is-main' : '')} key={p.file ? 'new-' + i + p.file.name : p.image}>
+          <div className={'thumb' + (mainLabel && i === 0 ? ' is-main' : '')} key={p.file ? 'new-' + i + p.file.name : p.image + i}>
             <div className="thumb-img">
               {src(p) && <img src={src(p)} alt="" />}
-              {i === 0 && <span className="thumb-badge">Main photo</span>}
+              {mainLabel && i === 0 && <span className="thumb-badge">{mainLabel}</span>}
+              {!mainLabel && <span className="thumb-badge">{i + 1}</span>}
             </div>
             <div className="thumb-actions">
-              {i > 0 && <button type="button" className="d-btn ghost small" onClick={() => makeMain(i)}>Make main</button>}
+              {i > 0 && (mainLabel
+                ? <button type="button" className="d-btn ghost small" onClick={() => makeMain(i)}>Make main</button>
+                : <button type="button" className="d-btn ghost small" onClick={() => moveEarlier(i)} aria-label={'Move picture ' + (i + 1) + ' earlier'}>← Move</button>)}
               <button type="button" className="d-btn ghost small danger" onClick={() => remove(i)}>Remove</button>
             </div>
           </div>
@@ -131,7 +136,7 @@ export function PhotoGrid({ label, photos, onChange, error }) {
             onChange={e => { onChange([...photos, ...[...e.target.files].map(file => ({ file }))]); e.target.value = ''; }} />
         </label>
       </div>
-      <small className="df-hint">JPG, PNG or WebP, up to 8 MB each. The main photo shows on the news cards.</small>
+      {hint && <small className="df-hint">{hint}</small>}
       {error && <small className="df-error">{error}</small>}
     </div>
   );

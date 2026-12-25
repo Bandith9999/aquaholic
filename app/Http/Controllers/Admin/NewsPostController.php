@@ -59,6 +59,7 @@ class NewsPostController extends Controller
     public function destroy(NewsPost $newsPost): RedirectResponse
     {
         PublicUpload::delete($newsPost->image);
+        collect($newsPost->gallery ?? [])->pluck('image')->each(fn (string $path) => PublicUpload::delete($path));
         $newsPost->delete();
 
         return back()->with('success', 'News post deleted.');
@@ -66,6 +67,7 @@ class NewsPostController extends Controller
 
     private function save(Request $request, NewsPost $post): void
     {
+        $maxKb = config('aquaholic.uploads.max_kb');
         $data = $request->validate([
             'title' => ['required', 'string', 'max:160'],
             'slug' => ['nullable', 'string', 'max:80', 'alpha_dash', Rule::unique('news_posts', 'slug')->ignore($post->id)],
@@ -75,7 +77,10 @@ class NewsPostController extends Controller
             'body' => ['required', 'string', 'max:20000'], // paragraphs separated by a blank line
             'alt' => ['nullable', 'string', 'max:160'],
             'image_url' => ['nullable', 'url', 'max:500'],
-            'image_file' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:'.config('aquaholic.uploads.max_kb')],
+            'image_file' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:'.$maxKb],
+            'gallery' => ['nullable', 'array'], 'gallery.*.image' => ['required', 'string'], 'gallery.*.caption' => ['nullable', 'string', 'max:150'],
+            'new_gallery' => ['nullable', 'array', 'max:24'], 'new_gallery.*.file' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:'.$maxKb],
+            'new_gallery.*.caption' => ['nullable', 'string', 'max:150'],
             'is_published' => ['boolean'],
             'sort_order' => ['nullable', 'integer', 'min:0'],
         ]);
@@ -90,8 +95,9 @@ class NewsPostController extends Controller
         }
 
         $post->fill([
+            'gallery' => $this->savedGallery($request, $post, $data),
             'title' => $data['title'],
-            'slug' => $data['slug'] ?: ($post->slug ?: $this->uniqueSlug($data['title'])),
+            'slug' => ($data['slug'] ?? null) ?: ($post->slug ?: $this->uniqueSlug($data['title'])),
             'tag' => $data['tag'] ?? null,
             'published_on' => $data['date'] ?? null,
             'summary' => $data['summary'],
@@ -101,6 +107,31 @@ class NewsPostController extends Controller
             'is_published' => $request->boolean('is_published', true),
             'sort_order' => $data['sort_order'] ?? 0,
         ])->save();
+    }
+
+    /**
+     * Keep the listed photos the post already has, delete the removed ones, and add new uploads.
+     *
+     * @param  array<string, mixed>  $data
+     * @return list<array{image: string, caption: string}>
+     */
+    private function savedGallery(Request $request, NewsPost $post, array $data): array
+    {
+        $current = collect($post->gallery ?? []);
+        $keep = collect($data['gallery'] ?? [])
+            ->filter(fn (array $item) => $current->contains('image', $item['image']))
+            ->map(fn (array $item) => ['image' => $item['image'], 'caption' => trim($item['caption'] ?? '')])
+            ->values();
+        $current->pluck('image')->diff($keep->pluck('image'))->each(fn (string $path) => PublicUpload::delete($path));
+
+        foreach ($request->file('new_gallery') ?? [] as $i => $upload) {
+            $keep->push([
+                'image' => PublicUpload::store($upload['file'], 'news/gallery', $data['title']),
+                'caption' => trim($data['new_gallery'][$i]['caption'] ?? ''),
+            ]);
+        }
+
+        return $keep->all();
     }
 
     private function uniqueSlug(string $title): string

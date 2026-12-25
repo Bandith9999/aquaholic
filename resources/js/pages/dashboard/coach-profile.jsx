@@ -1,38 +1,6 @@
 import { useForm, usePage } from '@inertiajs/react';
 import DashboardLayout from '@/layouts/dashboard-layout';
-import { Field, ImagePicker, ListEditor } from '@/components/dashboard/fields';
-
-/* Each list on the profile: certificates (title) or gallery (caption). New ones are uploaded with the form. */
-function ImageList({ label, items, newItems, textKey, onItems, onNew, errors }) {
-  return (
-    <div className="df">
-      <span className="df-label">{label}</span>
-      <div className="thumb-grid">
-        {items.map((it, i) => (
-          <div className="thumb" key={it.image}>
-            <img src={it.image} alt="" />
-            <input value={it[textKey] || ''} placeholder={textKey === 'title' ? 'Certificate name' : 'Caption'}
-              onChange={e => onItems(items.map((x, j) => (j === i ? { ...x, [textKey]: e.target.value } : x)))} />
-            <button type="button" className="d-btn ghost small danger" onClick={() => onItems(items.filter((_, j) => j !== i))}>Remove</button>
-          </div>
-        ))}
-        {newItems.map((it, i) => (
-          <div className="thumb is-new" key={'n' + i}>
-            <img src={URL.createObjectURL(it.file)} alt="" />
-            <input value={it[textKey] || ''} placeholder={textKey === 'title' ? 'Certificate name' : 'Caption'}
-              onChange={e => onNew(newItems.map((x, j) => (j === i ? { ...x, [textKey]: e.target.value } : x)))} />
-            <button type="button" className="d-btn ghost small danger" onClick={() => onNew(newItems.filter((_, j) => j !== i))}>Remove</button>
-          </div>
-        ))}
-        <label className="thumb add">+ Add images
-          <input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden
-            onChange={e => { onNew([...newItems, ...[...e.target.files].map(file => ({ file, [textKey]: '' }))]); e.target.value = ''; }} />
-        </label>
-      </div>
-      {Object.entries(errors).filter(([k]) => k.startsWith('new_')).slice(0, 1).map(([k, v]) => <small key={k} className="df-error">{v}</small>)}
-    </div>
-  );
-}
+import { Field, ImageList, ImagePicker, ListEditor } from '@/components/dashboard/fields';
 
 export default function CoachProfile({ coach }) {
   const { auth } = usePage().props;
@@ -123,9 +91,9 @@ export default function CoachProfile({ coach }) {
 
       <div className="panel">
         <h2>Certificates and photos</h2>
-        <ImageList label="Certificates" textKey="title" items={d.certificates} newItems={d.new_certificates}
+        <ImageList name="certificates" label="Certificates" textKey="title" items={d.certificates} newItems={d.new_certificates}
           onItems={v => set('certificates', v)} onNew={v => set('new_certificates', v)} errors={form.errors} />
-        <ImageList label="In action (photos at lessons and events)" textKey="caption" items={d.gallery} newItems={d.new_gallery}
+        <ImageList name="gallery" label="In action (photos at lessons and events)" textKey="caption" items={d.gallery} newItems={d.new_gallery}
           onItems={v => set('gallery', v)} onNew={v => set('new_gallery', v)} errors={form.errors} />
       </div>
 

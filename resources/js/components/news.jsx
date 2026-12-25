@@ -83,6 +83,11 @@ function useNewsModal(posts) {
 function NewsModal({ post, onClose }) {
   const ref = useRef(null);
   const [copy, setCopy] = useState('Copy link');
+  const [shown, setShown] = useState(0);
+  const photos = post ? [{ image: post.image || '/assets/images/logo.png', caption: '', alt: post.alt || '' }, ...(post.gallery || [])] : [];
+  const photo = photos[Math.min(shown, photos.length - 1)];
+  const step = by => setShown(i => (i + by + photos.length) % photos.length);
+  useEffect(() => setShown(0), [post]);
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
@@ -100,10 +105,34 @@ function NewsModal({ post, onClose }) {
   const paras = post ? (Array.isArray(post.body) ? post.body : [post.body || post.summary || '']).filter(Boolean) : [];
   return (
     <dialog ref={ref} className="news-modal" aria-labelledby="newsModalTitle" onClose={closed}
-      onClick={e => { if (e.target === ref.current) ref.current.close(); }}>
+      onClick={e => { if (e.target === ref.current) ref.current.close(); }}
+      onKeyDown={e => {
+        if (photos.length < 2 || e.target.closest('input, textarea')) return;
+        if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); }
+        if (e.key === 'ArrowRight') { e.preventDefault(); step(1); }
+      }}>
       {post && <>
         <button className="news-close" type="button" aria-label="Close news" onClick={() => ref.current.close()}>×</button>
-        <div className="nm-media"><img className="nm-img" src={post.image || '/assets/images/logo.png'} alt={post.alt || ''} /></div>
+        <div className="nm-media">
+          <img className="nm-img" src={photo.image} alt={photo.alt ?? photo.caption ?? ''} />
+          {photos.length > 1 && <>
+            <button className="nm-nav nm-prev" type="button" aria-label="Previous photo" onClick={() => step(-1)}>‹</button>
+            <button className="nm-nav nm-next" type="button" aria-label="Next photo" onClick={() => step(1)}>›</button>
+            <span className="nm-count" aria-live="polite">{(shown + 1) + ' / ' + photos.length}</span>
+          </>}
+        </div>
+        {photos.length > 1 && (
+          <div className="nm-photos">
+            {photo.caption && <p className="nm-caption">{photo.caption}</p>}
+            <div className="nm-thumbs" role="group" aria-label="Photos">
+              {photos.map((ph, i) => (
+                <button key={ph.image + i} type="button" className="nm-thumb" aria-label={'Photo ' + (i + 1)} aria-pressed={i === shown} onClick={() => setShown(i)}>
+                  <img src={ph.image} alt="" loading="lazy" />
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         <div className="nm-content">
           <div className="nm-meta">{post.tag && <span className="tag nm-tag">{post.tag}</span>}<DateTag p={post} className="nm-date" /></div>
           <h3 id="newsModalTitle" className="nm-title">{post.title}</h3>

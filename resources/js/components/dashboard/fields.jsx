@@ -66,6 +66,38 @@ export function ImagePicker({ label, current, file, onFile, onRemove, removed, e
 }
 
 /* Laravel paginator links */
+/* A list of photos with a caption or title each: saved ones (items) and new uploads (newItems). */
+export function ImageList({ name, label, items, newItems, textKey, onItems, onNew, errors }) {
+  return (
+    <div className="df">
+      <span className="df-label">{label}</span>
+      <div className="thumb-grid">
+        {items.map((it, i) => (
+          <div className="thumb" key={it.image}>
+            <img src={it.image} alt="" />
+            <input value={it[textKey] || ''} placeholder={textKey === 'title' ? 'Certificate name' : 'Caption'}
+              onChange={e => onItems(items.map((x, j) => (j === i ? { ...x, [textKey]: e.target.value } : x)))} />
+            <button type="button" className="d-btn ghost small danger" onClick={() => onItems(items.filter((_, j) => j !== i))}>Remove</button>
+          </div>
+        ))}
+        {newItems.map((it, i) => (
+          <div className="thumb is-new" key={'n' + i}>
+            <img src={URL.createObjectURL(it.file)} alt="" />
+            <input value={it[textKey] || ''} placeholder={textKey === 'title' ? 'Certificate name' : 'Caption'}
+              onChange={e => onNew(newItems.map((x, j) => (j === i ? { ...x, [textKey]: e.target.value } : x)))} />
+            <button type="button" className="d-btn ghost small danger" onClick={() => onNew(newItems.filter((_, j) => j !== i))}>Remove</button>
+          </div>
+        ))}
+        <label className="thumb add">+ Add images
+          <input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden
+            onChange={e => { onNew([...newItems, ...[...e.target.files].map(file => ({ file, [textKey]: '' }))]); e.target.value = ''; }} />
+        </label>
+      </div>
+      {Object.entries(errors).filter(([k]) => k.startsWith('new_' + name)).slice(0, 1).map(([k, v]) => <small key={k} className="df-error">{v}</small>)}
+    </div>
+  );
+}
+
 export function Pager({ links }) {
   if (!links || links.length <= 3) return null;
   return (

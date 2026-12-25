@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
-#[Fillable(['slug', 'tag', 'published_on', 'image', 'alt', 'title', 'summary', 'body', 'is_published', 'sort_order'])]
+#[Fillable(['slug', 'tag', 'published_on', 'image', 'alt', 'gallery', 'title', 'summary', 'body', 'is_published', 'sort_order'])]
 class NewsPost extends Model
 {
     protected function casts(): array
@@ -14,6 +14,7 @@ class NewsPost extends Model
         return [
             'published_on' => 'date:Y-m-d',
             'body' => 'array',
+            'gallery' => 'array',
             'is_published' => 'boolean',
         ];
     }
@@ -36,6 +37,7 @@ class NewsPost extends Model
             'date' => $this->published_on?->format('Y-m-d') ?? '',
             'image' => $this->image,
             'alt' => $this->alt,
+            'gallery' => $this->gallery ?? [],
             'title' => $this->title,
             'summary' => $this->summary,
             'body' => $this->body ?? [],

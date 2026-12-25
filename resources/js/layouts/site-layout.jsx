@@ -154,7 +154,7 @@ export default function SiteLayout({ children }) {
             </div>
           </div>
         </div>
-        <div className="foot-bottom"><div className="container foot-bottom-inner"><span>© {new Date().getFullYear()} Aquaholic Swim Club. All rights reserved.</span><span>Swimming confidence starts here.</span><span className="staff-links"><Link href="/login?as=admin">Admin login</Link><Link href="/login?as=coach">Coach login</Link></span></div></div>
+        <div className="foot-bottom"><div className="container foot-bottom-inner"><span>© {new Date().getFullYear()} Aquaholic Swim Club. All rights reserved.</span><span>Swimming confidence starts here.</span><span className="staff-links"><Link href={user ? '/dashboard' : '/login'}>{user ? 'Dashboard' : 'Log in'}</Link></span></div></div>
       </footer>
 
       <nav ref={dock} className={'social-dock' + (scrolled ? ' show' : '') + (dockOpen ? ' open' : '')} aria-label="Aquaholic on social media"

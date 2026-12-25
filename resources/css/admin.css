@@ -151,9 +151,3 @@
   .face-tool{flex-direction:column;align-items:flex-start}
 }
 
-/* Login: choose Admin or Coach */
-.role-switch{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:4px;margin:0 0 18px;border:2.5px solid var(--outline);border-radius:999px;background:#fff}
-.role-switch button{height:38px;border:0;border-radius:999px;background:none;font-family:inherit;font-size:.95rem;font-weight:800;line-height:1;color:var(--navy);cursor:pointer;transition:background .2s}
-.role-switch button:hover{background:#eef9ff}
-.role-switch button[aria-pressed="true"]{background:#8fdcff}
-.role-switch button:focus-visible{outline:3px solid var(--sky);outline-offset:1px}

@@ -88,20 +88,18 @@ Route::middleware('auth:web')->prefix('dashboard')->name('dashboard.')->group(fu
     Route::put('/bookings/{booking}', [Admin\BookingController::class, 'update'])->name('bookings.update');
     Route::put('/bookings/{booking}/schedule', [Admin\BookingController::class, 'reschedule'])->name('bookings.reschedule');
     Route::put('/bookings/{booking}/location', [Admin\BookingController::class, 'updateLocation'])->name('bookings.location');
-    Route::put('/bookings/{booking}/swimmer', [Admin\BookingController::class, 'updateSwimmer'])->name('bookings.swimmer');
     Route::post('/bookings/{booking}/report', [BookingReportController::class, 'update'])->name('bookings.report');
     Route::get('/bookings/{booking}/report/{name}', [BookingReportController::class, 'photo'])->name('bookings.report.photo');
-
-    // user accounts and their swimmers: a coach manages those they have lessons with (SwimmerPolicy)
-    Route::get('/customers', [Admin\CustomerController::class, 'index'])->name('customers.index');
-    Route::get('/customers/{customer}', [Admin\CustomerController::class, 'show'])->name('customers.show');
-    Route::resource('swimmers', SwimmerController::class)->only(['store', 'update', 'destroy']);
-    Route::put('/swimmers/{swimmer}/step', [SwimmerController::class, 'step'])->name('swimmers.step');
-    Route::get('/swimmers', fn () => redirect()->route('dashboard.customers.index')); // old address
 
     Route::middleware('can:admin')->group(function () {
         Route::resource('coaches', Admin\CoachController::class)->only(['index', 'store', 'destroy']);
         Route::resource('users', Admin\UserController::class)->only(['index', 'store', 'update', 'destroy']);
+        // user accounts and their swimmers; a coach moves a swimmer's step in the lesson report
+        Route::resource('customers', Admin\CustomerController::class)->only(['index', 'show']);
+        Route::resource('swimmers', SwimmerController::class)->only(['store', 'update', 'destroy']);
+        Route::put('/swimmers/{swimmer}/step', [SwimmerController::class, 'step'])->name('swimmers.step');
+        Route::get('/swimmers', fn () => redirect()->route('dashboard.customers.index')); // old address
+        Route::put('/bookings/{booking}/swimmer', [Admin\BookingController::class, 'updateSwimmer'])->name('bookings.swimmer');
         Route::put('/customers/{customer}/status', [Admin\CustomerController::class, 'updateStatus'])->name('customers.status');
         Route::resource('bookings', Admin\BookingController::class)->only(['index', 'destroy']);
         Route::resource('enquiries', Admin\EnquiryController::class)->only(['index', 'update', 'destroy']);

@@ -32,11 +32,11 @@ class Customer extends Authenticatable
     }
 
     /**
-     * By the account's or a swimmer's name, phone, Telegram or (for admins) email.
+     * By the account's or a swimmer's name, phone, Telegram or email.
      * A phone number is found however it is written: 012 345 678, 012345678 or +855 12 345 678.
      */
     #[Scope]
-    protected function search(Builder $query, string $text, bool $withEmail = false): void
+    protected function search(Builder $query, string $text): void
     {
         $like = '%'.$text.'%';
         $phone = preg_match('/^[\d\s+().-]+$/', $text) ? preg_replace('/^(855|0+)/', '', preg_replace('/\D/', '', $text)) : '';
@@ -44,7 +44,7 @@ class Customer extends Authenticatable
         $query->where(fn (Builder $q) => $q->where('name', 'like', $like)
             ->orWhere('contact', 'like', $like)
             ->orWhereHas('swimmers', fn (Builder $s) => $s->where('name', 'like', $like))
-            ->when($withEmail, fn (Builder $e) => $e->orWhere('email', 'like', $like))
+            ->orWhere('email', 'like', $like)
             ->when(strlen($phone) >= 3, fn (Builder $p) => $p->orWhereRaw(
                 "replace(replace(replace(replace(replace(contact, ' ', ''), '-', ''), '.', ''), '(', ''), ')', '') like ?", ['%'.$phone.'%'],
             )));

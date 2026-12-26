@@ -10,7 +10,7 @@ const SHOW = [['all', 'All'], ['with', 'With swimmers'], ['without', 'No swimmer
 
 const MOST = 5; // swimmers listed in a row; the account shows them all
 
-function Row({ c, isAdmin }) {
+function Row({ c }) {
   const href = `${PATH}/${c.id}`;
   const shown = c.swimmers.slice(0, MOST);
   return (
@@ -19,15 +19,14 @@ function Row({ c, isAdmin }) {
       <td>{c.contact || '—'}</td>
       <td>{shown.length ? <ol className="ua-swimmers">{shown.map((name, i) => <li key={i}>{name}</li>)}</ol> : <span className="muted">None yet</span>}
         {c.swimmers.length > MOST && <span className="muted">+{c.swimmers.length - MOST} more</span>}</td>
-      {isAdmin && <><td>{c.bookings}</td><td className="nowrap">{fmtDate(c.joined)}</td></>}
+      <td>{c.bookings}</td><td className="nowrap">{fmtDate(c.joined)}</td>
       <td className="right ua-go" aria-hidden="true">›</td>
     </tr>
   );
 }
 
 export default function Customers({ customers, filters, counts, levels, providers }) {
-  const { props, url } = usePage();
-  const isAdmin = props.auth.user.role === 'admin';
+  const { url } = usePage();
   const [search, setSearch] = useState(filters.search);
   const typed = useRef(false);
   const isFiltered = filters.search || filters.show !== 'all' || filters.level;
@@ -47,7 +46,7 @@ export default function Customers({ customers, filters, counts, levels, provider
   return (
     <>
       <div className="ua-tools">
-        <input type="search" className="ua-search" aria-label="Search" placeholder={isAdmin ? 'Search name, swimmer, phone or email' : 'Search name, swimmer or phone'} autoComplete="off" maxLength={100}
+        <input type="search" className="ua-search" aria-label="Search" placeholder="Search name, swimmer, phone or email" autoComplete="off" maxLength={100}
           value={search} onChange={e => { typed.current = true; setSearch(e.target.value); }} />
         <div className="tabs" role="group" aria-label="Show">{SHOW.filter(([key]) => key !== 'disabled' || counts.disabled > 0 || filters.show === key).map(([key, label]) => (
           <button key={key} type="button" className={filters.show === key ? 'active' : undefined} aria-pressed={filters.show === key} onClick={() => go({ show: key })}>{label} ({counts[key]})</button>
@@ -60,11 +59,11 @@ export default function Customers({ customers, filters, counts, levels, provider
       <div className="panel">
         {customers.data.length ? (
           <table className="d-table ua-table">
-            <thead><tr><th>Account</th><th>Phone / Telegram</th><th>Swimmers</th>{isAdmin && <><th>Lessons</th><th>Joined</th></>}<th /></tr></thead>
-            <tbody>{customers.data.map(c => <Row key={c.id} c={c} isAdmin={isAdmin} />)}</tbody>
+            <thead><tr><th>Account</th><th>Phone / Telegram</th><th>Swimmers</th><th>Lessons</th><th>Joined</th><th /></tr></thead>
+            <tbody>{customers.data.map(c => <Row key={c.id} c={c} />)}</tbody>
           </table>
         ) : isFiltered ? <p className="muted">Nothing found. <button type="button" className="d-btn ghost small" onClick={clear}>Clear search and filters</button></p>
-          : <p className="muted">{isAdmin ? 'No one has signed up yet.' : 'Users you have lessons with show here once they sign up.'}</p>}
+          : <p className="muted">No one has signed up yet.</p>}
         <Pager links={customers.links} />
       </div>
       {providers.filter(p => !p.isReady).map(p => (

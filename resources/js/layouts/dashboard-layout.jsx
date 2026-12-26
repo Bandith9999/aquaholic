@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { NotificationMenu, ProfileMenu } from '@/components/dashboard/header-menus';
 import { CalendarIcon, ClockIcon, GridIcon, InboxIcon, KeyIcon, LayoutIcon, ListIcon, NewspaperIcon, TagIcon, TeamIcon, UserIcon } from '@/components/icons';
 
-/* Signed-in area. Coaches see their own profile and schedule; admins see everything. */
+/* Signed-in area. Coaches see their own lessons, hours and profile; admins see everything. */
 export default function DashboardLayout({ title, actions, children }) {
   const { url, props } = usePage();
   const user = props.auth.user;
@@ -22,15 +22,14 @@ export default function DashboardLayout({ title, actions, children }) {
 
   const isAdmin = user.role === 'admin';
   const own = user.coach;
+  const myProfile = own && [`/dashboard/coaches/${own.slug}/profile`, 'My profile', UserIcon];
+  const mySchedule = own && [`/dashboard/coaches/${own.slug}/schedule`, 'My schedule', ClockIcon];
   // [heading, [href, label, icon, exact]...]; a group without links is left out
   const groups = [
     [null, [['/dashboard', 'Overview', GridIcon, true]]],
-    ['My coaching', own ? [
-      ...(isAdmin ? [] : [['/dashboard/calendar', 'My calendar', CalendarIcon]]),
-      [`/dashboard/coaches/${own.slug}/profile`, 'My profile', UserIcon],
-      [`/dashboard/coaches/${own.slug}/schedule`, 'My schedule', ClockIcon],
-      ...(isAdmin ? [] : [['/dashboard/customers', 'User accounts', TeamIcon]]),
-    ] : []],
+    ['My lessons', own && !isAdmin ? [['/dashboard/calendar', 'My calendar', CalendarIcon], mySchedule] : []],
+    ['My page', own && !isAdmin ? [myProfile] : []],
+    ['My coaching', own && isAdmin ? [myProfile, mySchedule] : []],
     ['Bookings', isAdmin ? [
       ['/dashboard/calendar', 'Calendar', CalendarIcon],
       ['/dashboard/bookings', 'Bookings', ListIcon],

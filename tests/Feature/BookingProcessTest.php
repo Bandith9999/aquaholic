@@ -204,6 +204,30 @@ class BookingProcessTest extends TestCase
         $this->assertStringEndsWith('assign='.$waiting->id, $this->admin->notifications()->sole()->data['url']);
     }
 
+    public function test_a_coachs_overview_counts_and_lists_their_own_lessons(): void
+    {
+        $this->travelTo('2030-01-15 11:00:00'); // Tuesday 18:00 in Phnom Penh
+        $puch = User::factory()->create(['role' => 'coach', 'coach_id' => Coach::where('slug', 'puch')->value('id')]);
+        $this->booking('REQUEST', ['date' => '2030-01-20']);
+        $this->booking('OLD REQUEST', ['date' => '2030-01-02']);
+        $this->booking('ENDED', ['status' => 'confirmed']);
+        $this->booking('TONIGHT', ['status' => 'confirmed', 'start_time' => '19:00']);
+        $this->booking('DONE', ['status' => 'done', 'date' => '2030-01-14']);
+        $this->booking('LAST MONTH', ['status' => 'done', 'date' => '2029-12-31']);
+        $this->booking('NEXT WEEK', ['status' => 'confirmed', 'date' => '2030-01-21']);
+        $this->booking('CANCELLED', ['status' => 'cancelled']);
+        $this->booking('IMRA', ['status' => 'confirmed'], coach: 'imra');
+
+        $lists = ['requests' => ['REQUEST'], 'today' => ['ENDED', 'TONIGHT'], 'week' => ['DONE', 'ENDED', 'TONIGHT'], 'finish' => ['ENDED'], 'month' => ['DONE'],
+            'nonsense' => ['ENDED', 'TONIGHT', 'REQUEST', 'NEXT WEEK']];
+        foreach ($lists as $show => $refs) {
+            $this->actingAs($puch)->get('/dashboard?show='.$show)->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('coachStats', fn ($stats) => $stats->all() === ['requests' => 1, 'today' => 2, 'week' => 3, 'finish' => 1, 'month' => 1])
+                ->where('lessons', fn ($rows) => $rows->pluck('ref')->all() === $refs)->missing('stats'));
+        }
+        $this->actingAs($this->admin)->get('/dashboard')->assertInertia(fn (AssertableInertia $page) => $page->has('stats')->missing('coachStats'));
+    }
+
     public function test_requests_sharing_a_group_lesson_are_not_a_conflict(): void
     {
         $first = $this->booking('A', lesson: 'group');

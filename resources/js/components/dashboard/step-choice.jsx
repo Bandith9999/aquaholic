@@ -3,7 +3,7 @@ import { Link, usePage } from '@inertiajs/react';
 
 /* swimmers: the lesson's swimmer, or everyone on the account to choose from. moveTo: the chosen step, '' to stay. */
 export function StepChoice({ swimmers, isLinked, swimmerId, onSwimmer, moveTo, onMove, customerId }) {
-  const levels = usePage().props.swimLevels;
+  const { swimLevels: levels, auth } = usePage().props;
   const swimmer = swimmers.find(s => s.id === swimmerId);
   const now = levels.indexOf(swimmer?.level);
   const shown = moveTo ? levels.indexOf(moveTo) : now;
@@ -22,7 +22,7 @@ export function StepChoice({ swimmers, isLinked, swimmerId, onSwimmer, moveTo, o
             <label key={s.id}><input type="radio" name="swimmer" checked={swimmerId === s.id} onChange={() => onSwimmer(s.id)} /><span>{s.name}</span></label>
           ))}</div>
         </fieldset>
-      ) : <p className="st-none">This account has no swimmers yet. <Link href={`/dashboard/customers/${customerId}`}>Add one</Link></p>)}
+      ) : <p className="st-none">This account has no swimmers yet. {auth.user.role === 'admin' ? <Link href={`/dashboard/customers/${customerId}`}>Add one</Link> : 'Ask an admin to add them.'}</p>)}
 
       {swimmer && (
         <fieldset className="bd-choice">

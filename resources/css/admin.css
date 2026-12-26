@@ -17,6 +17,7 @@
 .dash-top h1{min-width:0;font-size:1.6rem;margin:0;flex:1;color:var(--navy)}
 .dash-actions{display:flex;justify-content:flex-end;gap:10px}
 .dash-intro{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px 24px}
+.dash-intro .dash-actions{margin-left:auto}
 /* page buttons: under the header on the right, beside the page's intro text */
 .dash-content.has-actions{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}
 .has-actions>*{grid-column:1/-1}
@@ -491,3 +492,20 @@ html body .cal-avatar{flex:none;width:40px;height:40px;border-radius:50%;border:
 .bd-two{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
 .bd-tip{margin:0 0 16px;color:var(--muted);font-size:.9rem}
 @media(max-width:480px){.bd-two{grid-template-columns:1fr}}
+
+/* number cards on a coach's overview; clicking one lists its lessons */
+.stat-card.active{background:#c8efff}
+.stat-card.is-todo b{color:#b45309}
+@media(max-width:480px){.stat-grid{gap:12px}.stat-card{padding:14px}}
+
+/* overview lessons on a phone: one block per lesson, so the buttons are always in reach */
+@media(max-width:640px){
+  .ov-table thead,.ov-table .is-empty{display:none}
+  .ov-table,.ov-table tbody,.ov-table tr,.ov-table td{display:block}
+  .ov-table tr{padding:14px 0;border-bottom:1px solid var(--line)}
+  .ov-table tr:last-child{border-bottom:0}
+  .ov-table td{padding:2px 0;border:0;text-align:left}
+  .ov-table td:first-child{font-weight:800;color:var(--navy)}
+  .ov-table td:last-child{padding-top:10px}
+}
+.d-table .badge{white-space:nowrap}

@@ -225,8 +225,7 @@ class CustomerAccountTest extends TestCase
             'start_time' => '16:00', 'length' => 60, 'customer_name' => 'Dara', 'contact' => '012345678']);
         $url = "/dashboard/customers/{$customer->id}/status";
         $coach = User::factory()->create(['role' => 'coach']);
-        $this->actingAs($coach)->get('/dashboard/customers')->assertInertia(fn (AssertableInertia $page) => $page->has('customers.data', 0));
-        $this->put($url, ['disabled' => true])->assertForbidden();
+        $this->actingAs($coach)->put($url, ['disabled' => true])->assertForbidden();
         $this->actingAs(User::factory()->create(['role' => 'admin']))->put($url, ['disabled' => true])->assertSessionHasNoErrors();
         $this->get('/dashboard/customers?show=disabled')->assertInertia(fn (AssertableInertia $page) => $page
             ->has('customers.data', 1)->where('customers.data.0.isDisabled', true)->where('customers.data.0.bookings', 1)

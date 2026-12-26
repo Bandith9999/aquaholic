@@ -112,15 +112,12 @@ class SwimmerTest extends TestCase
         $lesson('E', ['date' => '2030-01-03', 'status' => 'cancelled']);
         $url = "/dashboard/customers/{$this->customer->id}";
 
-        // their own lessons in full; of another coach's only finished ones, without contact and photos
-        $this->actingAs($puch)->get($url)->assertInertia(fn (AssertableInertia $page) => $page->has('sessions', 3)
-            ->where('sessions.1.reportNote', 'Floats alone.')->where('sessions.1.canReport', true)->has('sessions.1.reportPhotos', 1)
-            ->where('sessions.2.reportNote', 'Kicks well.')->where('sessions.2.canReport', false)->has('sessions.2.reportPhotos', 0)->missing('sessions.2.contact'));
         $this->actingAs(User::factory()->create(['role' => 'admin']))->get($url)->assertInertia(fn (AssertableInertia $page) => $page
-            ->has('sessions', 4)->where('sessions.0.status', 'confirmed')->where('sessions.0.swimmer', $swimmer->id));
+            ->has('sessions', 4)->where('sessions.0.status', 'confirmed')->where('sessions.0.swimmerId', $swimmer->id)
+            ->where('sessions.2.reportNote', 'Floats alone.')->has('sessions.2.reportPhotos', 1)->where('sessions.3.reportNote', 'Kicks well.'));
     }
 
-    public function test_a_coach_moves_the_step_after_finishing_the_latest_session(): void
+    public function test_a_coach_moves_the_step_in_the_report_and_an_admin_on_the_account_page(): void
     {
         $swimmer = Swimmer::factory()->for($this->customer)->create(['start_level' => Swimmer::LEVELS[0], 'current_level' => Swimmer::LEVELS[0]]);
         $puch = $this->coachWithLessonFor($this->customer);
@@ -129,9 +126,8 @@ class SwimmerTest extends TestCase
         $url = "/dashboard/swimmers/{$swimmer->id}/step";
         $level = fn () => $swimmer->refresh()->current_level;
 
-        $this->actingAs($puch)->put($url, ['level' => Swimmer::LEVELS[1]])->assertSessionHasErrors('level');
         $this->travelTo('2030-01-16');
-        $this->put($url, ['level' => Swimmer::LEVELS[1]])->assertSessionHasErrors('level');
+        $this->actingAs($puch)->put($url, ['level' => Swimmer::LEVELS[1]])->assertForbidden();
         $this->assertSame(Swimmer::LEVELS[0], $level());
 
         // while marking it as done or in the report afterwards, one step at a time
@@ -144,17 +140,13 @@ class SwimmerTest extends TestCase
         $this->post("/dashboard/bookings/{$lesson->id}/report", ['move_to' => Swimmer::LEVELS[1]]);
         $this->assertSame(Swimmer::LEVELS[1], $level());
 
-        // or on the account page, one step at a time, both ways
+        // on the account page, one step at a time, both ways
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
         $this->put($url, ['level' => Swimmer::LEVELS[3]])->assertSessionHasErrors('level');
         $this->put($url, ['level' => Swimmer::LEVELS[2]])->assertSessionHasNoErrors();
         $this->assertSame(Swimmer::LEVELS[2], $level());
         $this->put($url, ['level' => Swimmer::LEVELS[1]])->assertSessionHasNoErrors();
         $this->assertSame([Swimmer::LEVELS[1], Swimmer::LEVELS[0]], [$level(), $swimmer->start_level]);
-
-        $other = User::factory()->create(['role' => 'coach', 'coach_id' => Coach::where('slug', 'imra')->value('id')]);
-        $this->actingAs($other)->put($url, ['level' => Swimmer::LEVELS[2]])->assertForbidden();
-        $this->actingAs(User::factory()->create(['role' => 'admin']))->put($url, ['level' => Swimmer::LEVELS[2]])->assertSessionHasNoErrors();
-        $this->assertSame(Swimmer::LEVELS[2], $level());
     }
 
     public function test_the_report_can_say_who_swam_when_nobody_was_chosen(): void
@@ -168,38 +160,35 @@ class SwimmerTest extends TestCase
         $url = "/dashboard/bookings/{$lesson->id}/report";
 
         $this->post($url, ['swimmer' => $stranger->id])->assertSessionHasErrors('swimmer');
-        $this->get("/dashboard/customers/{$this->customer->id}")->assertInertia(fn (AssertableInertia $page) => $page
-            ->has('sessions.0.swimmers', 1)->where('sessions.0.swimmers.0.id', $swimmer->id)->has('swimLevels', 4));
+        $this->get('/dashboard/calendar?date=2030-01-15')->assertInertia(fn (AssertableInertia $page) => $page
+            ->has('bookings.0.swimmers', 1)->where('bookings.0.swimmers.0.id', $swimmer->id)->has('swimLevels', 4));
         $this->post($url, ['swimmer' => $swimmer->id, 'move_to' => Swimmer::LEVELS[0]])->assertSessionHasNoErrors();
 
         $this->assertSame($swimmer->id, $lesson->refresh()->swimmer_id);
         $this->assertSame([Swimmer::LEVELS[0], Swimmer::LEVELS[0]], [$swimmer->refresh()->start_level, $swimmer->current_level]);
     }
 
-    public function test_staff_link_a_lesson_to_one_of_the_users_swimmers(): void
+    public function test_admin_links_a_lesson_to_one_of_the_users_swimmers(): void
     {
         $swimmer = Swimmer::factory()->for($this->customer)->create();
         $stranger = Swimmer::factory()->create();
         $puch = $this->coachWithLessonFor($this->customer);
         $lesson = Booking::sole();
 
-        $this->actingAs($puch)->put("/dashboard/bookings/{$lesson->id}/swimmer", ['swimmer' => $stranger->id])->assertSessionHasErrors('swimmer');
+        $this->actingAs($puch)->put("/dashboard/bookings/{$lesson->id}/swimmer", ['swimmer' => $swimmer->id])->assertForbidden();
+        $this->actingAs(User::factory()->create(['role' => 'admin']))->put("/dashboard/bookings/{$lesson->id}/swimmer", ['swimmer' => $stranger->id])->assertSessionHasErrors('swimmer');
         $this->put("/dashboard/bookings/{$lesson->id}/swimmer", ['swimmer' => $swimmer->id])->assertSessionHasNoErrors();
         $this->assertSame($swimmer->id, $lesson->refresh()->swimmer_id);
-
-        $other = User::factory()->create(['role' => 'coach', 'coach_id' => Coach::where('slug', 'imra')->value('id')]);
-        $this->actingAs($other)->put("/dashboard/bookings/{$lesson->id}/swimmer", ['swimmer' => $swimmer->id])->assertForbidden();
     }
 
-    public function test_a_lesson_staff_book_for_a_swimmer_goes_on_their_record(): void
+    public function test_a_lesson_an_admin_books_for_a_swimmer_goes_on_their_record(): void
     {
         $swimmer = Swimmer::factory()->for($this->customer)->create(['name' => 'Nita']);
-        $stranger = Swimmer::factory()->create();
         $data = ['name' => 'Nita', 'contact' => '012 999 888', 'lesson_type' => 'private', 'length' => 60, 'date' => '2030-01-16', 'start' => '16:00', 'status' => 'confirmed'];
         $this->actingAs($this->coachWithLessonFor($this->customer));
 
-        $this->post('/dashboard/bookings', [...$data, 'swimmer' => $stranger->id])->assertForbidden();
-        $this->post('/dashboard/bookings', [...$data, 'swimmer' => $swimmer->id])->assertSessionHasNoErrors();
+        $this->post('/dashboard/bookings', [...$data, 'swimmer' => $swimmer->id])->assertSessionHasErrors('swimmer');
+        $this->actingAs(User::factory()->create(['role' => 'admin']))->post('/dashboard/bookings', [...$data, 'coach' => 'puch', 'swimmer' => $swimmer->id])->assertSessionHasNoErrors();
 
         $lesson = $swimmer->customer->bookings()->where('swimmer_id', $swimmer->id)->sole();
         $this->assertSame(['Nita', $this->customer->name], [$lesson->swimmerName(), $lesson->customer_name]);
@@ -241,24 +230,17 @@ class SwimmerTest extends TestCase
         ];
     }
 
-    public function test_coach_manages_only_swimmers_of_users_they_teach(): void
+    public function test_coaches_cannot_open_user_accounts_or_change_swimmers(): void
     {
-        $stranger = Swimmer::factory()->create();
-        $this->actingAs($this->coachWithLessonFor($this->customer));
+        $swimmer = Swimmer::factory()->for($this->customer)->create();
+        $this->actingAs($this->coachWithLessonFor($this->customer)); // not even of a user they teach
 
-        $this->post('/dashboard/swimmers', ['is_owner' => false, 'customer' => $this->customer->id, 'name' => 'Nita'])->assertSessionHasNoErrors();
-        $this->get('/dashboard/swimmers')->assertRedirect('/dashboard/customers');
-        $this->get('/dashboard/customers')->assertInertia(fn (AssertableInertia $page) => $page
-            ->has('customers.data', 1)->where('customers.data.0.id', $this->customer->id)->where('customers.data.0.swimmers', ['Nita'])
-            ->missing('customers.data.0.email')->has('providers', 0));
-        $this->get("/dashboard/customers/{$this->customer->id}")->assertInertia(fn (AssertableInertia $page) => $page
-            ->where('customer.swimmers.0.name', 'Nita')->missing('customer.email'));
-        $this->get("/dashboard/customers/{$stranger->customer_id}")->assertForbidden();
-        // an email they cannot see cannot be found by searching either
-        $this->get('/dashboard/customers?search='.urlencode($this->customer->email))->assertInertia(fn (AssertableInertia $page) => $page->has('customers.data', 0));
-        $this->post('/dashboard/swimmers', ['is_owner' => false, 'customer' => $stranger->customer_id, 'name' => 'X'])->assertForbidden();
-        $this->put("/dashboard/swimmers/{$stranger->id}", ['is_owner' => false, 'name' => 'X'])->assertForbidden();
-        $this->delete('/dashboard/swimmers/'.$this->customer->swimmers()->value('id'))->assertForbidden();
+        $this->get('/dashboard/customers')->assertForbidden();
+        $this->get("/dashboard/customers/{$this->customer->id}")->assertForbidden();
+        $this->post('/dashboard/swimmers', ['is_owner' => false, 'customer' => $this->customer->id, 'name' => 'Nita'])->assertForbidden();
+        $this->put("/dashboard/swimmers/{$swimmer->id}", ['is_owner' => false, 'name' => 'X'])->assertForbidden();
+        $this->delete("/dashboard/swimmers/{$swimmer->id}")->assertForbidden();
+        $this->actingAs(User::factory()->create(['role' => 'admin']))->get('/dashboard/swimmers')->assertRedirect('/dashboard/customers');
     }
 
     public function test_booking_for_a_swimmer_shows_their_name_to_staff(): void

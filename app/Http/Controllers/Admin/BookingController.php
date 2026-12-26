@@ -82,14 +82,11 @@ class BookingController extends Controller
             'location' => ['nullable', 'string', 'max:1000'],
             'notes' => ['nullable', 'string', 'max:3000'],
             'status' => ['required', Rule::in(['pending', 'confirmed'])],
-            'swimmer' => ['nullable', 'integer', Rule::exists('swimmers', 'id')],
+            'swimmer' => [Rule::prohibitedIf(! $isAdmin), 'nullable', 'integer', Rule::exists('swimmers', 'id')],
         ], ['coach.required' => 'Choose a coach before confirming.']);
 
         // from a user account's page: the lesson goes on that swimmer's record
         $swimmer = isset($data['swimmer']) ? Swimmer::with('customer')->findOrFail($data['swimmer']) : null;
-        if ($swimmer) {
-            Gate::authorize('update', $swimmer);
-        }
 
         $coach = $isAdmin ? Coach::where('slug', $data['coach'] ?? null)->first() : $request->user()->coach;
         $booking = new Booking([
@@ -205,7 +202,6 @@ class BookingController extends Controller
     /** Which of the user's swimmers the lesson was for, so it shows on their record. */
     public function updateSwimmer(Request $request, Booking $booking): RedirectResponse
     {
-        Gate::authorize('viewReport', $booking);
         $data = $request->validate(['swimmer' => ['required', 'integer', Rule::exists('swimmers', 'id')->where('customer_id', $booking->customer_id)]]);
         $booking->update(['swimmer_id' => $data['swimmer']]);
 

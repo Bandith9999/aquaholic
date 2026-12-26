@@ -57,13 +57,23 @@ class Notify
         }
     }
 
+    /** A coach wrote or changed a note. With a user account it waits for an admin, and the notice opens that note. */
+    public static function coachNote(Booking $booking): void
+    {
+        if ($booking->noteStatus() === 'waiting') {
+            self::send(self::admins(), 'new', 'Coach note to approve', $booking, '/dashboard/bookings?status=notes&note='.$booking->id);
+        } else {
+            self::send(self::admins(), 'done', 'New coach note', $booking);
+        }
+    }
+
     public static function enquiryReceived(Enquiry $enquiry): void
     {
         Notification::send(self::admins(), new DashboardNotice('enquiry', 'New enquiry', $enquiry->name, '/dashboard/enquiries'));
     }
 
     /** @param  Collection<int, User>  $users */
-    private static function send(Collection $users, string $kind, string $title, Booking $booking): void
+    private static function send(Collection $users, string $kind, string $title, Booking $booking, ?string $url = null): void
     {
         $body = $booking->swimmerName().', '.$booking->date->format('D j M').' at '.substr($booking->start_time, 0, 5);
         if ($booking->status === 'cancelled') {
@@ -71,7 +81,7 @@ class Notify
         } elseif ($booking->status === 'done' && $booking->report_note) {
             $body .= '. '.Str::limit($booking->report_note, 80);
         }
-        Notification::send($users, new DashboardNotice($kind, $title, $body, '/dashboard/calendar?date='.$booking->date->format('Y-m-d')));
+        Notification::send($users, new DashboardNotice($kind, $title, $body, $url ?? '/dashboard/calendar?date='.$booking->date->format('Y-m-d')));
     }
 
     /** @return Collection<int, User> */

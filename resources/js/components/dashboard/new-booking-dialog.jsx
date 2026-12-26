@@ -1,14 +1,15 @@
-/* Add a lesson by hand, e.g. after a phone call. Admins choose the coach; a coach books for themselves. */
+/* Add a lesson by hand, e.g. after a phone call. Admins choose the coach; a coach books for themselves.
+   swimmer, contact: filled in when booking from a user account. */
 import { useForm, usePage } from '@inertiajs/react';
 import { useEffect, useRef } from 'react';
 import { CloseIcon } from '@/components/icons';
 import { Field, TextInput } from '@/components/dashboard/fields';
 
-export function NewBookingDialog({ lessonTypes, lengths, coaches = [], coach = '', date = '', onClose }) {
+export function NewBookingDialog({ lessonTypes, lengths, coaches = [], coach = '', date = '', swimmer, contact = '', onClose }) {
   const isAdmin = usePage().props.auth.user.role === 'admin';
   const ref = useRef(null);
   const form = useForm({
-    name: '', contact: '', swimmer_age: '', lesson_type: lessonTypes[0]?.slug ?? '', length: lengths[0], date, start: '',
+    name: swimmer?.name || '', contact: contact || '', swimmer_age: String(swimmer?.age ?? ''), swimmer: swimmer?.id ?? null, lesson_type: lessonTypes[0]?.slug ?? '', length: lengths[0], date, start: '',
     coach: isAdmin ? coach : '', location: '', notes: '', status: 'confirmed',
   });
   const { data, setData, errors } = form;
@@ -23,7 +24,7 @@ export function NewBookingDialog({ lessonTypes, lengths, coaches = [], coach = '
           <button type="button" className="bd-close" aria-label="Close" onClick={onClose}><CloseIcon /></button>
         </header>
         <div className="df-grid">
-          <Field label="Swimmer's name" error={errors.name}><TextInput form={form} name="name" required maxLength={120} autoFocus /></Field>
+          <Field label="Swimmer's name" error={errors.name}><TextInput form={form} name="name" required maxLength={120} autoFocus={!swimmer} readOnly={!!swimmer} /></Field>
           <Field label="Phone / Telegram" error={errors.contact}><TextInput form={form} name="contact" required maxLength={120} /></Field>
           <Field label="Lesson" error={errors.lesson_type}>
             <select value={data.lesson_type} onChange={e => setData('lesson_type', e.target.value)} required>

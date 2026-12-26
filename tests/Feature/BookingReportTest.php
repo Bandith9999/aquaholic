@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Booking;
 use App\Models\Coach;
+use App\Models\Customer;
 use App\Models\LessonType;
 use App\Models\User;
 use Database\Seeders\SiteSeeder;
@@ -56,7 +57,7 @@ class BookingReportTest extends TestCase
         $this->assertSame(['done', 'Swam 25 m without help.', $this->puch->id], [$lesson->status, $lesson->report_note, $lesson->handled_by_id]);
         $this->assertCount(2, $lesson->report_photos);
         Storage::disk('local')->assertExists($lesson->reportFolder().'/'.$lesson->report_photos[0]);
-        $this->assertSame(['Lesson done'], $this->admin->notifications()->get()->pluck('data.title')->all());
+        $this->assertSame(['New coach note'], $this->admin->notifications()->get()->pluck('data.title')->all());
         $this->get('/dashboard/calendar?date=2030-01-15')->assertInertia(fn (AssertableInertia $page) => $page
             ->where('bookings.0.status', 'done')->where('bookings.0.reportNote', 'Swam 25 m without help.')->has('bookings.0.reportPhotos', 2));
     }
@@ -98,10 +99,67 @@ class BookingReportTest extends TestCase
         $this->assertSame([$second], $lesson->refresh()->report_photos);
         Storage::disk('local')->assertMissing($lesson->reportFolder().'/'.$first);
         Storage::disk('local')->assertExists($lesson->reportFolder().'/'.$second);
-        $this->assertCount(0, $this->admin->notifications()->get()); // editing is not announced
+        $this->assertSame(['New coach note'], $this->admin->notifications()->get()->pluck('data.title')->all()); // changing photos is not announced
 
         $this->actingAs($this->admin)->delete("/dashboard/bookings/{$lesson->id}");
         Storage::disk('local')->assertMissing($lesson->reportFolder().'/'.$second);
+    }
+
+    /** What the user reads under this lesson on their own page. */
+    private function noteForUser(Customer $customer): ?string
+    {
+        $this->app['auth']->guard('customer')->setUser($customer);
+        $note = $this->get('/account')->viewData('page')['props']['bookings'][0]['note'];
+        $this->app['auth']->shouldUse('web');
+
+        return $note;
+    }
+
+    public function test_the_user_sees_a_coachs_note_only_after_an_admin_approves_it(): void
+    {
+        config(['inertia.ssr.enabled' => false]);
+        $customer = Customer::factory()->create();
+        $lesson = $this->lesson();
+        $lesson->update(['customer_id' => $customer->id]);
+        $url = "/dashboard/bookings/{$lesson->id}/report";
+
+        // the coach can't approve, not even by asking for it
+        $this->actingAs($this->puch)->post($url, ['note' => 'Good lessn.', 'approve' => 1])->assertSessionHasNoErrors();
+        $this->assertNull($this->noteForUser($customer));
+        $notice = $this->admin->notifications()->sole();
+        $this->assertSame(['Coach note to approve', "/dashboard/bookings?status=notes&note={$lesson->id}"], [$notice->data['title'], $notice->data['url']]);
+        $this->actingAs($this->admin)->get($notice->data['url'])->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('openNote', $lesson->id)->has('bookings.data', 1)->where('bookings.data.0.noteStatus', 'waiting')->where('notesWaiting', 1));
+
+        // saving a correction does not send it; approving does
+        $this->post($url, ['note' => 'Good lesson.', 'approve' => 0]);
+        $this->assertNull($this->noteForUser($customer));
+        $this->actingAs($this->admin)->post($url, ['note' => 'Good lesson!', 'approve' => 1])->assertSessionHas('success', 'Note approved. The parent can see it now.');
+        $this->assertSame('Good lesson!', $this->noteForUser($customer));
+        $this->actingAs($this->admin)->get('/dashboard/bookings?status=notes')->assertInertia(fn (AssertableInertia $page) => $page->has('bookings.data', 0));
+
+        // a coach's later change waits again, saving without a change does not
+        $this->actingAs($this->puch)->post($url, ['note' => 'Good lesson!']);
+        $this->assertSame('Good lesson!', $this->noteForUser($customer));
+        $this->actingAs($this->puch)->post($url, ['note' => 'Changed']);
+        $this->assertNull($this->noteForUser($customer));
+        $this->assertCount(2, $this->admin->notifications()->get());
+
+        // an admin can take an approved note back
+        $this->actingAs($this->admin)->post($url, ['note' => 'Changed', 'approve' => 1]);
+        $this->assertSame('Changed', $this->noteForUser($customer));
+        $this->actingAs($this->admin)->post($url, ['note' => 'Changed', 'approve' => 0]);
+        $this->assertNull($this->noteForUser($customer));
+    }
+
+    public function test_a_note_without_a_user_account_does_not_wait_for_approval(): void
+    {
+        $lesson = $this->lesson();
+
+        $this->actingAs($this->puch)->post("/dashboard/bookings/{$lesson->id}/report", ['note' => 'Fine.']);
+
+        $this->assertNull($lesson->refresh()->noteStatus());
+        $this->assertSame(0, Booking::noteWaiting()->count());
     }
 
     public function test_only_admins_and_the_lessons_coach_can_report_or_see_photos(): void

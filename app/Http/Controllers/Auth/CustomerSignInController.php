@@ -69,9 +69,11 @@ class CustomerSignInController extends Controller
         }
 
         $username = $claims['preferred_username'] ?? null;
+        $photo = $claims['picture'] ?? null;
         $customer = Customer::firstOrNew(['provider' => $provider, 'provider_id' => (string) $claims['sub']]);
         $customer->fill([
             'name' => Str::limit(trim($claims['name'] ?? '') ?: ($username ?: 'Swimmer'), 117),
+            'photo' => is_string($photo) && str_starts_with($photo, 'https://') && strlen($photo) <= 1000 ? $photo : null,
             'email' => ($claims['email_verified'] ?? false) ? ($claims['email'] ?? null) : null,
             'contact' => $customer->contact ?? ($provider === 'telegram' && $username ? '@'.$username : null),
             'last_login_at' => now(),

@@ -1,9 +1,10 @@
 /* One booking in a pop-up. Admins assign a coach, confirm, cancel, reopen and delete; coaches confirm or cancel their own.
-   Both can mark a lesson as done after it ends, with an optional report. */
+   Both can mark a lesson as done after it ends, with an optional report. The parent sees the note once an admin approves it. */
 import { router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import { CloseIcon } from '@/components/icons';
 import { Field, fmtDay, PhotoGrid } from '@/components/dashboard/fields';
+import { StepChoice } from '@/components/dashboard/step-choice';
 import { Place } from '@/components/dashboard/place';
 
 const WHO = [['swimmer', 'Swimmer'], ['coach', 'Coach'], ['club', 'Club']];
@@ -12,10 +13,14 @@ const REASONS = {
   coach: ['Sick', 'Not available', 'Emergency'],
   club: ['Pool closed', 'Bad weather', 'No coach available', 'Duplicate booking'],
 };
+/* ready sentences for the note: tap to add, tap again to take out */
+const NOTES = ['Good lesson today.', 'Practised floating and breathing.', 'Practised kicking and arm strokes.', 'More confident in the water.', 'Needs more practice with breathing.', 'A little tired today, so we kept it easy.', 'Ready for the next step.'];
 const TITLES = { view: 'Booking', confirm: 'Assign and confirm', cancel: 'Cancel booking', location: 'Lesson location', report: 'Lesson report' };
 
 export const whoLabel = who => WHO.find(([k]) => k === who)?.[1];
 export const statusLabel = status => (status === 'pending' ? 'To confirm' : status);
+/* where a coach's note is on its way to the parent; nothing when there is no note or no user account */
+export const NoteStatus = ({ status }) => status && <span className={'badge note-status ' + (status === 'approved' ? 'confirmed' : 'pending')}>{status === 'approved' ? 'Parent can see it' : 'Waiting for admin approval'}</span>;
 /* a confirmed lesson that is over, so it can be marked as done */
 export const canFinish = b => b.status === 'confirmed' && new Date(b.endsAt) <= new Date();
 export const endTime = (start, length) => {
@@ -35,52 +40,61 @@ export function BookingDialog({ booking: b, coaches = [], step: firstStep = 'vie
   const [reason, setReason] = useState('');
   const [note, setNote] = useState(b.reportNote || '');
   const [photos, setPhotos] = useState(() => b.reportPhotos.map(image => ({ image })));
+  const [swimmerId, setSwimmerId] = useState(b.swimmerId ?? null);
+  const [moveTo, setMoveTo] = useState('');
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
   useEffect(() => { ref.current.showModal(); }, []);
 
   const options = { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false), onError: setErrors, onSuccess: onClose };
   const save = data => { setErrors({}); router.put(`/dashboard/bookings/${b.id}`, data, options); };
+  const toggleNote = text => setNote(n => (n.includes(text) ? n.replace(text, '').replace(/ {2,}/g, ' ').trim() : (n.trim() + ' ' + text).trim()));
+  // approve: only counts for admins
+  const sendReport = approve => { setErrors({}); router.post(`/dashboard/bookings/${b.id}/report`, { note, photos, approve: approve ? 1 : 0, swimmer: swimmerId ?? '', move_to: moveTo }, { ...options, forceFormData: true }); };
   const submit = e => {
     e.preventDefault();
     if (step === 'confirm') save({ status: 'confirmed', coach: coach || null });
     if (step === 'location') { setErrors({}); router.put(`/dashboard/bookings/${b.id}/location`, { location }, options); }
-    if (step === 'report') { setErrors({}); router.post(`/dashboard/bookings/${b.id}/report`, { note, photos }, { ...options, forceFormData: true }); }
+    if (step === 'report') sendReport(isApproved);
     if (step === 'cancel') save({ status: 'cancelled', cancelled_by: who || null, cancel_reason: reason });
   };
   const remove = () => { if (confirm(`Delete booking ${b.ref}? This can't be undone.`)) router.delete(`/dashboard/bookings/${b.id}`, options); };
   const back = () => { setErrors({}); if (firstStep === 'view') setStep('view'); else onClose(); };
   const isConfirmed = b.status === 'confirmed';
   const isDone = b.status === 'done';
+  const isApproved = b.noteStatus === 'approved';
+  const canApprove = isAdmin && b.customerId && note.trim() !== '';
+  const reportHint = !b.customerId ? null : !isAdmin ? 'An admin checks the note before the parent sees it.' : isApproved ? 'The parent can see this note.' : 'The parent sees this note after you approve it.';
   const isOpen = isConfirmed || b.status === 'pending';
   const finish = canFinish(b);
 
   return (
-    <dialog ref={ref} className="bd" aria-labelledby="bd-title" onClose={onClose} onClick={e => { if (e.target === ref.current) onClose(); }}>
+    <dialog ref={ref} className={'bd' + (step === 'report' ? ' is-report' : '')} aria-labelledby="bd-title" onClose={onClose} onClick={e => { if (e.target === ref.current) onClose(); }}>
       <form className="bd-body" onSubmit={submit}>
         <header className="bd-head">
           <h2 id="bd-title">{step === 'confirm' && isConfirmed ? 'Change coach' : step === 'report' && !isDone ? 'Mark as done' : TITLES[step]}</h2>
           <button type="button" className="bd-close" aria-label="Close" onClick={onClose}><CloseIcon /></button>
         </header>
 
-        <div className="bd-when"><b>{fmtDay(b.date)}</b><span>{b.start} – {endTime(b.start, b.length)}</span><span className={'badge ' + b.status}>{statusLabel(b.status)}</span></div>
-        <dl className="bd-list">
+        <div className="bd-when"><b>{fmtDay(b.date)}</b><span>{b.start} – {endTime(b.start, b.length)}</span><span className={'badge ' + b.status}>{statusLabel(b.status)}</span>
+          {step === 'report' && <small>{b.customer}{b.age && `, age ${b.age}`} · {b.lesson}</small>}</div>
+        {step !== 'report' && <dl className="bd-list">
           <div><dt>Swimmer</dt><dd>{b.customer}{b.age && `, age ${b.age}`}</dd></div>
-          {step !== 'report' && b.bookedBy && <div><dt>Booked by</dt><dd>{b.bookedBy}</dd></div>}
-          {step !== 'report' && b.contact && <div><dt>Contact</dt><dd>{b.contact}</dd></div>}
+          {b.bookedBy && <div><dt>Booked by</dt><dd>{b.bookedBy}</dd></div>}
+          {b.contact && <div><dt>Contact</dt><dd>{b.contact}</dd></div>}
           <div><dt>Lesson</dt><dd>{b.lesson} · {b.length} min</dd></div>
-          {step !== 'confirm' && step !== 'report' && <div><dt>Coach</dt><dd>{b.coachName || 'Any available coach'}</dd></div>}
-          {step !== 'location' && step !== 'report' && <div><dt>Location</dt><dd><Place location={b.location} empty={<span className="bd-unset">Not set</span>} />
+          {step !== 'confirm' && <div><dt>Coach</dt><dd>{b.coachName || 'Any available coach'}</dd></div>}
+          {step !== 'location' && <div><dt>Location</dt><dd><Place location={b.location} empty={<span className="bd-unset">Not set</span>} />
             {step === 'view' && isOpen && <button type="button" className="bd-edit" onClick={() => setStep('location')}>{b.location ? 'Change' : 'Add'}</button>}</dd></div>}
-          {step !== 'report' && b.notes && <div><dt>Notes</dt><dd className="bd-notes">{b.notes}</dd></div>}
+          {b.notes && <div><dt>Notes</dt><dd className="bd-notes">{b.notes}</dd></div>}
           {b.status === 'cancelled' && <div><dt>Cancelled by</dt><dd>{whoLabel(b.cancelledBy) || 'Not recorded'}</dd></div>}
           {b.cancelReason && <div><dt>Reason</dt><dd>{b.cancelReason}</dd></div>}
-          {step !== 'report' && b.reportNote && <div><dt>Report</dt><dd className="bd-notes">{b.reportNote}</dd></div>}
-          {step !== 'report' && b.reportPhotos.length > 0 && <div><dt>Photos</dt><dd className="bd-photos">{b.reportPhotos.map((src, i) => (
+          {b.reportNote && <div><dt>Report</dt><dd className="bd-notes">{b.reportNote}{b.noteStatus && <><br /><NoteStatus status={b.noteStatus} /></>}</dd></div>}
+          {b.reportPhotos.length > 0 && <div><dt>Photos</dt><dd className="bd-photos">{b.reportPhotos.map((src, i) => (
             <a key={src} href={src} target="_blank" rel="noopener"><img src={src} alt={'Report photo ' + (i + 1)} /></a>))}</dd></div>}
-          {step !== 'report' && b.handledBy && <div><dt>Updated by</dt><dd>{b.handledBy}, {fmtMoment(b.handledAt)}</dd></div>}
-          {step !== 'report' && <div><dt>Ref</dt><dd>{b.ref}</dd></div>}
-        </dl>
+          {b.handledBy && <div><dt>Updated by</dt><dd>{b.handledBy}, {fmtMoment(b.handledAt)}</dd></div>}
+          <div><dt>Ref</dt><dd>{b.ref}</dd></div>
+        </dl>}
 
         {step === 'confirm' && (
           <Field label="Coach" error={errors.coach} hint={isConfirmed ? null : 'Assign only: the coach confirms it. Confirm booking: you confirm it for the coach.'}>
@@ -99,10 +113,13 @@ export function BookingDialog({ booking: b, coaches = [], step: firstStep = 'vie
 
         {step === 'report' && (
           <>
-            <Field label="Report note (optional)" error={errors.note}>
-              <textarea rows="4" value={note} onChange={e => setNote(e.target.value)} maxLength={3000} placeholder="How did the lesson go?" autoFocus />
+            {b.customerId && <StepChoice swimmers={b.swimmers} isLinked={!!b.swimmerId} customerId={b.customerId} swimmerId={swimmerId} onSwimmer={id => { setSwimmerId(id); setMoveTo(''); }} moveTo={moveTo} onMove={setMoveTo} />}
+            {(errors.swimmer || errors.move_to) && <small className="df-error">{errors.swimmer || errors.move_to}</small>}
+            <Field label="Coach's note (optional)" error={errors.note} hint={reportHint}>
+              <textarea rows="3" value={note} onChange={e => setNote(e.target.value)} maxLength={3000} placeholder="Tap a sentence below or write your own" />
             </Field>
-            <PhotoGrid label="Photos (optional)" photos={photos} onChange={setPhotos} mainLabel="" hint="Up to 6 photos, 8 MB each"
+            <div className="bd-pills bd-reasons" role="group" aria-label="Ready sentences">{NOTES.map(text => <button key={text} type="button" aria-pressed={note.includes(text)} onClick={() => toggleNote(text)}>{text}</button>)}</div>
+            <PhotoGrid label="Photos (optional)" photos={photos} onChange={setPhotos} mainLabel="" hint="Up to 6 photos, 8 MB each. Only staff see them."
               error={Object.entries(errors).find(([k]) => k.startsWith('photos'))?.[1]} />
           </>
         )}
@@ -135,7 +152,7 @@ export function BookingDialog({ booking: b, coaches = [], step: firstStep = 'vie
             </>}
             {step === 'view' && isDone && <>
               {isAdmin && <button type="button" className="d-btn ghost" disabled={busy || !b.coach} onClick={() => save({ status: 'confirmed', coach: b.coach })}>Not done</button>}
-              <button type="button" className="d-btn" onClick={() => setStep('report')}>{b.reportNote || b.reportPhotos.length ? 'Edit report' : 'Add report'}</button>
+              <button type="button" className="d-btn" onClick={() => setStep('report')}>{isAdmin && b.noteStatus === 'waiting' ? 'Review note' : b.reportNote || b.reportPhotos.length ? 'Edit report' : 'Add report'}</button>
             </>}
             {step === 'view' && isOpen && <>
               <button type="button" className="d-btn ghost danger" onClick={() => setStep('cancel')}>Cancel booking</button>
@@ -147,7 +164,9 @@ export function BookingDialog({ booking: b, coaches = [], step: firstStep = 'vie
             {step === 'confirm' && !isConfirmed && <button type="button" className="d-btn ghost" disabled={busy || !coach} onClick={() => save({ status: 'pending', coach })}>Assign only</button>}
             {step === 'confirm' && <button type="submit" className="d-btn" disabled={busy}>{isConfirmed ? 'Save coach' : 'Confirm booking'}</button>}
             {step === 'location' && <button type="submit" className="d-btn" disabled={busy}>Save location</button>}
-            {step === 'report' && <button type="submit" className="d-btn" disabled={busy}>{busy ? 'Saving…' : isDone ? 'Save report' : 'Mark as done'}</button>}
+            {step === 'report' && canApprove && isApproved && <button type="button" className="d-btn ghost" disabled={busy} onClick={() => sendReport(false)}>Hide from parent</button>}
+            {step === 'report' && <button type="submit" className={'d-btn' + (canApprove && !isApproved ? ' ghost' : '')} disabled={busy}>{busy ? 'Saving…' : !isAdmin && b.customerId && note.trim() && note !== b.reportNote ? 'Send to admin' : isDone ? 'Save report' : 'Mark as done'}</button>}
+            {step === 'report' && canApprove && !isApproved && <button type="button" className="d-btn" disabled={busy} onClick={() => sendReport(true)}>Approve for parent</button>}
             {step === 'cancel' && <button type="submit" className="d-btn ghost danger" disabled={busy}>Cancel booking</button>}
           </footer>
         )}

@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Validation\Rule;
 
 /** Someone a user account books lessons for: the account owner or their child. Only admins and coaches add them. */
@@ -29,6 +30,31 @@ class Swimmer extends Model
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
+    }
+
+    public function bookings(): HasMany
+    {
+        return $this->hasMany(Booking::class);
+    }
+
+    /** The step they are at now, or null when nobody has set one. */
+    public function level(): ?string
+    {
+        return $this->current_level ?? $this->start_level;
+    }
+
+    /** The step this many places from the one they are at, or null when there is none. */
+    public function levelAfter(int $places = 1): ?string
+    {
+        $now = array_search($this->level(), self::LEVELS, true);
+
+        return self::LEVELS[($now === false ? -1 : $now) + $places] ?? null;
+    }
+
+    /** Moves to a step and remembers the first one as where they started. */
+    public function moveTo(string $level): void
+    {
+        $this->update(['start_level' => $this->start_level ?? $level, 'current_level' => $level]);
     }
 
     /**

@@ -17,6 +17,7 @@ function Lessons({ title, items }) {
           <div><b data-no-i18n>{b.swimmer}</b><span>{b.lesson + ' · ' + b.length + ' min'}</span></div>
           <div><b>{b.coach || 'Any available coach'}</b>{b.location && <span><Place location={b.location} /></span>}</div>
           <span className={'badge ' + b.status}>{STATUS[b.status]}</span>
+          {b.note && <div className="acc-note"><span>Coach's note</span><p data-no-i18n>{b.note}</p></div>}
         </li>
       ))}</ul>
     </>

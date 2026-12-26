@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
@@ -11,7 +13,7 @@ use Illuminate\Support\Str;
 /** A booking request from the website. Only confirmed bookings block a coach's time. */
 #[Fillable(['ref', 'lesson_type_id', 'coach_id', 'customer_id', 'swimmer_id', 'date', 'start_time', 'length', 'location', 'status',
     'cancelled_by', 'cancel_reason', 'handled_by_id', 'handled_at',
-    'customer_name', 'contact', 'swimmer_age', 'notes', 'report_note', 'report_photos'])]
+    'customer_name', 'contact', 'swimmer_age', 'notes', 'report_note', 'report_photos', 'report_approved_at'])]
 class Booking extends Model
 {
     public const STATUSES = ['pending', 'confirmed', 'done', 'cancelled'];
@@ -23,7 +25,7 @@ class Booking extends Model
 
     protected function casts(): array
     {
-        return ['date' => 'date:Y-m-d', 'handled_at' => 'datetime', 'report_photos' => 'array'];
+        return ['date' => 'date:Y-m-d', 'handled_at' => 'datetime', 'report_photos' => 'array', 'report_approved_at' => 'datetime'];
     }
 
     public function coach(): BelongsTo
@@ -79,6 +81,23 @@ class Booking extends Model
         return Carbon::parse($this->date->format('Y-m-d').' '.$this->start_time, self::TIMEZONE)->addMinutes($this->length);
     }
 
+    /** Coach notes an admin has to approve before the user sees them. Lessons without a user account have nobody to send to. */
+    #[Scope]
+    protected function noteWaiting(Builder $query): void
+    {
+        $query->where('status', 'done')->whereNotNull('customer_id')->whereNotNull('report_note')->whereNull('report_approved_at');
+    }
+
+    /** 'waiting' for an admin, 'approved' so the user sees it, or null when there is no note for a user. */
+    public function noteStatus(): ?string
+    {
+        if ($this->status !== 'done' || $this->customer_id === null || $this->report_note === null) {
+            return null;
+        }
+
+        return $this->report_approved_at ? 'approved' : 'waiting';
+    }
+
     /** Where the report photos are kept on the private disk. */
     public function reportFolder(): string
     {
@@ -126,8 +145,12 @@ class Booking extends Model
             'location' => $this->location,
             'lesson' => $this->lessonType ? $this->lessonType->name.' '.$this->lessonType->ratio : '',
             'coach' => $this->coach?->slug, 'coachName' => $this->coach?->name,
+            // who swam, or everyone on the account while nobody is chosen
+            'swimmerId' => $this->swimmer_id, 'customerId' => $this->customer_id,
+            'swimmers' => collect($this->swimmer ? [$this->swimmer] : $this->customer?->swimmers)
+                ->map(fn (Swimmer $s) => ['id' => $s->id, 'name' => $s->name, 'level' => $s->level()])->values()->all(),
             'customer' => $this->swimmerName(), 'bookedBy' => $this->swimmer && ! $this->swimmer->is_owner ? $this->customer_name : null, 'contact' => $this->contact, 'age' => $this->swimmer_age, 'notes' => $this->notes,
-            'reportNote' => $this->report_note,
+            'reportNote' => $this->report_note, 'noteStatus' => $this->noteStatus(),
             'reportPhotos' => array_map(fn (string $name) => route('dashboard.bookings.report.photo', [$this->id, $name], false), $this->report_photos ?? []),
             ...($forAdmin ? [
                 'cancelledBy' => $this->cancelled_by, 'cancelReason' => $this->cancel_reason,

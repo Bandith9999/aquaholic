@@ -7,6 +7,7 @@ use App\Models\Booking;
 use App\Models\Coach;
 use App\Models\LessonType;
 use App\Models\SessionLength;
+use App\Models\Swimmer;
 use App\Support\Notify;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -24,8 +25,9 @@ class BookingController extends Controller
     {
         $status = $request->query('status', 'upcoming');
 
-        $bookings = Booking::with(['lessonType', 'coach', 'handledBy', 'swimmer'])
+        $bookings = Booking::with(['lessonType', 'coach', 'handledBy', 'swimmer', 'customer.swimmers'])
             ->when($status === 'upcoming', fn ($q) => $q->whereIn('status', ['pending', 'confirmed'])->whereDate('date', '>=', today()))
+            ->when($status === 'notes', fn ($q) => $q->noteWaiting())
             ->when(in_array($status, Booking::STATUSES, true), fn ($q) => $q->where('status', $status))
             ->orderBy('date', $status === 'upcoming' ? 'asc' : 'desc')->orderBy('start_time')
             ->paginate(25)->withQueryString()
@@ -34,6 +36,8 @@ class BookingController extends Controller
         return Inertia::render('dashboard/bookings', [
             'bookings' => $bookings,
             'status' => $status,
+            'openNote' => $request->integer('note') ?: null, // from a notification
+            'notesWaiting' => Booking::noteWaiting()->count(),
             'coaches' => Coach::orderBy('name')->get(['slug', 'name']),
             ...LessonType::bookingChoices(),
         ]);
@@ -56,10 +60,19 @@ class BookingController extends Controller
             'location' => ['nullable', 'string', 'max:1000'],
             'notes' => ['nullable', 'string', 'max:3000'],
             'status' => ['required', Rule::in(['pending', 'confirmed'])],
+            'swimmer' => ['nullable', 'integer', Rule::exists('swimmers', 'id')],
         ], ['coach.required' => 'Choose a coach before confirming.']);
+
+        // from a user account's page: the lesson goes on that swimmer's record
+        $swimmer = isset($data['swimmer']) ? Swimmer::with('customer')->findOrFail($data['swimmer']) : null;
+        if ($swimmer) {
+            Gate::authorize('update', $swimmer);
+        }
 
         $coach = $isAdmin ? Coach::where('slug', $data['coach'] ?? null)->first() : $request->user()->coach;
         $booking = new Booking([
+            'customer_id' => $swimmer?->customer_id,
+            'swimmer_id' => $swimmer?->id,
             'ref' => Booking::newRef($data['date']),
             'lesson_type_id' => LessonType::where('slug', $data['lesson_type'])->value('id'),
             'coach_id' => $coach?->id,
@@ -70,7 +83,7 @@ class BookingController extends Controller
             'status' => $data['status'],
             'handled_by_id' => $request->user()->id,
             'handled_at' => now(),
-            'customer_name' => $data['name'],
+            'customer_name' => $swimmer->customer->name ?? $data['name'],
             'contact' => $data['contact'],
             'swimmer_age' => $data['swimmer_age'] ?? null,
             'notes' => $data['notes'] ?? null,
@@ -79,6 +92,9 @@ class BookingController extends Controller
             throw ValidationException::withMessages(['coach' => $clash]);
         }
         $booking->save();
+        if ($swimmer && ! $swimmer->customer->contact) {
+            $swimmer->customer->update(['contact' => $data['contact']]);
+        }
         Notify::bookingAdded($booking, $request->user());
 
         return back()->with('success', 'Booking '.$booking->ref.' added.');
@@ -136,6 +152,16 @@ class BookingController extends Controller
         $booking->update($request->validate(['location' => ['present', 'nullable', 'string', 'max:1000']]));
 
         return back()->with('success', 'Location saved.');
+    }
+
+    /** Which of the user's swimmers the lesson was for, so it shows on their record. */
+    public function updateSwimmer(Request $request, Booking $booking): RedirectResponse
+    {
+        Gate::authorize('viewReport', $booking);
+        $data = $request->validate(['swimmer' => ['required', 'integer', Rule::exists('swimmers', 'id')->where('customer_id', $booking->customer_id)]]);
+        $booking->update(['swimmer_id' => $data['swimmer']]);
+
+        return back()->with('success', 'Lesson added to the swimmer.');
     }
 
     public function destroy(Booking $booking): RedirectResponse

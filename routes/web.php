@@ -87,12 +87,15 @@ Route::middleware('auth:web')->prefix('dashboard')->name('dashboard.')->group(fu
     Route::post('/bookings', [Admin\BookingController::class, 'store'])->name('bookings.store');
     Route::put('/bookings/{booking}', [Admin\BookingController::class, 'update'])->name('bookings.update');
     Route::put('/bookings/{booking}/location', [Admin\BookingController::class, 'updateLocation'])->name('bookings.location');
+    Route::put('/bookings/{booking}/swimmer', [Admin\BookingController::class, 'updateSwimmer'])->name('bookings.swimmer');
     Route::post('/bookings/{booking}/report', [BookingReportController::class, 'update'])->name('bookings.report');
     Route::get('/bookings/{booking}/report/{name}', [BookingReportController::class, 'photo'])->name('bookings.report.photo');
 
     // user accounts and their swimmers: a coach manages those they have lessons with (SwimmerPolicy)
     Route::get('/customers', [Admin\CustomerController::class, 'index'])->name('customers.index');
+    Route::get('/customers/{customer}', [Admin\CustomerController::class, 'show'])->name('customers.show');
     Route::resource('swimmers', SwimmerController::class)->only(['store', 'update', 'destroy']);
+    Route::put('/swimmers/{swimmer}/step', [SwimmerController::class, 'step'])->name('swimmers.step');
     Route::get('/swimmers', fn () => redirect()->route('dashboard.customers.index')); // old address
 
     Route::middleware('can:admin')->group(function () {

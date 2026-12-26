@@ -27,6 +27,7 @@ class AccountController extends Controller
                     'start' => substr($b->start_time, 0, 5), 'length' => $b->length, 'endsAt' => $b->endsAt()->toIso8601String(),
                     'lesson' => $b->lessonType ? $b->lessonType->name.' '.$b->lessonType->ratio : '',
                     'coach' => $b->coach?->name, 'location' => $b->location,
+                    'note' => $b->noteStatus() === 'approved' ? $b->report_note : null,
                 ]),
         ]);
     }

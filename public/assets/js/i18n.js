@@ -258,6 +258,7 @@
     'Waiting for confirmation': 'រង់ចាំការបញ្ជាក់',
     'Confirmed': 'បានបញ្ជាក់',
     'Done': 'បានបញ្ចប់',
+    "Coach's note": 'កំណត់សម្គាល់ពីគ្រូបង្វឹក',
     'Cancelled': 'បានបោះបង់',
     'Open map': 'បើកផែនទី',
     'Sign in | Aquaholic Swim Club': 'ចូលគណនី | Aquaholic Swim Club',

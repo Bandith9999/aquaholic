@@ -131,6 +131,17 @@ class CustomerAccountTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_the_google_picture_is_saved_and_kept_up_to_date(): void
+    {
+        $this->signInWith('google', ['picture' => 'https://lh3.googleusercontent.com/a/one']);
+        $this->assertSame('https://lh3.googleusercontent.com/a/one', Customer::sole()->photo);
+        $this->actingAs(User::factory()->create(['role' => 'admin']))->get('/dashboard/customers')
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('customers.data.0.photo', 'https://lh3.googleusercontent.com/a/one'));
+
+        $this->signInWith('google', ['picture' => 'javascript:alert(1)']);
+        $this->assertNull(Customer::sole()->photo);
+    }
+
     public function test_only_providers_with_keys_are_offered(): void
     {
         config(['services.telegram.client_secret' => null]);

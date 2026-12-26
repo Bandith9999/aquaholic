@@ -1979,6 +1979,8 @@ html body .section.acc-sec{min-height:60vh;padding:64px 0 90px;background:#f2fbf
 .acc-list b,.acc-list div>span{display:block;overflow-wrap:anywhere}
 .acc-list div>span{color:var(--muted,#4b5d78);font-size:.92rem}
 .acc-list .badge{justify-self:end;text-transform:none}
+.acc-list .acc-note{grid-column:1/-1;padding:12px 16px;border-radius:12px;background:#eef9ff}
+.acc-note p{margin:2px 0 0;white-space:pre-line;overflow-wrap:anywhere}
 .acc-empty{margin:24px 0}
 @media(max-width:760px){.acc-list li{grid-template-columns:1fr 1fr}.acc-list .badge{justify-self:start;align-self:center}}
 html body .acc-page .tabs{margin-bottom:22px}

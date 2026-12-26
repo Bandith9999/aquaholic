@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Swimmer;
 use App\Support\SiteContent;
 use App\Support\SocialSignIn;
 use Illuminate\Http\Request;
@@ -57,6 +58,7 @@ class HandleInertiaRequests extends Middleware
                     'read' => $n->read_at !== null, 'at' => $n->created_at->toIso8601String(),
                 ]),
             ] : null,
+            'swimLevels' => fn () => $request->user('web') && $request->is('dashboard', 'dashboard/*') ? Swimmer::LEVELS : null,
             // the signed-in swimmer, and which sign-in buttons work (public pages only)
             'account' => fn () => $request->is('dashboard', 'dashboard/*', 'login') ? null : [
                 'customer' => $request->user('customer')?->only(['name', 'contact']),

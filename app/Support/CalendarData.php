@@ -39,6 +39,7 @@ class CalendarData
             ->whereDate('date', '>=', $range[0])->whereDate('date', '<=', $range[1])
             ->when(! $isAdmin || $selected, fn ($q) => $q->where('coach_id', $selected?->id ?? 0))
             ->orderBy('date')->orderBy('start_time')->get();
+        Booking::findConflicts($bookings);
 
         $timeOff = CoachTimeOff::with('coach')
             ->whereDate('date', '>=', $range[0])->whereDate('date', '<=', $range[1])

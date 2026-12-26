@@ -1,7 +1,7 @@
 /* Week or month of lessons, time off and usual hours. Used by the Calendar page and each coach's schedule page. */
 import { Link, usePage } from '@inertiajs/react';
 import { useState } from 'react';
-import { BookingDialog, canFinish, endTime, statusLabel } from '@/components/dashboard/booking-dialog';
+import { BookingDialog, canFinish, conflictLabel, endTime, statusLabel } from '@/components/dashboard/booking-dialog';
 import { CoachAvatar } from '@/components/dashboard/coach-avatar';
 import { NewBookingDialog } from '@/components/dashboard/new-booking-dialog';
 import { splitPlace } from '@/components/dashboard/place';
@@ -38,13 +38,14 @@ export function CalendarView({ path, ownCoach = false, view, date, today, from, 
     : fmt(from, { day: 'numeric', month: 'short' }) + ' – ' + fmt(to, { day: 'numeric', month: 'short', year: 'numeric' });
 
   const lesson = b => (
-    <button key={b.id} type="button" className={`cal-item ${colour(b.coach)} is-${b.status}`} onClick={() => setOpen(b)}
-      aria-label={`${b.start}, ${b.customer}, ${b.coachName || 'any coach'}, ${statusLabel(b.status).toLowerCase()}`}>
+    <button key={b.id} type="button" className={`cal-item ${colour(b.coach)} is-${b.status}` + (b.conflict ? ' is-conflict' : '')} onClick={() => setOpen(b)}
+      aria-label={`${b.start}, ${b.customer}, ${b.coachName || 'any coach'}, ${(conflictLabel(b) || statusLabel(b.status)).toLowerCase()}`}>
       <b>{b.start}{!month && ' – ' + endTime(b.start, b.length)}</b>
       <span>{b.customer}</span>
       {!month && <small>{b.lesson}{showCoach && ' · ' + (b.coachName || 'Any coach')}</small>}
       {!month && b.location && <small>{splitPlace(b.location).text || 'Map in details'}</small>}
-      {!month && b.status === 'pending' && <small className="cal-todo">To confirm</small>}
+      {!month && b.status === 'pending' && !b.conflict?.isTaken && <small className="cal-todo">To confirm</small>}
+      {!month && b.conflict && <small className="cal-clash">⚠ {conflictLabel(b)}</small>}
       {!month && canFinish(b) && <small className="cal-todo">Mark as done</small>}
       {!month && b.status === 'done' && <small className="cal-done">✓ Done</small>}
     </button>
@@ -101,7 +102,7 @@ export function CalendarView({ path, ownCoach = false, view, date, today, from, 
           );
         })}
       </div>
-      <p className="cal-key"><span><i className="is-confirmed" />Confirmed</span><span><i className="is-pending" />To confirm</span><span><i className="is-done" />Done</span><span><i className="is-off" />Time off</span></p>
+      <p className="cal-key"><span><i className="is-confirmed" />Confirmed</span><span><i className="is-pending" />To confirm</span><span><i className="is-conflict" />Conflict</span><span><i className="is-done" />Done</span><span><i className="is-off" />Time off</span></p>
 
       {adding && <NewBookingDialog {...{ lessonTypes, lengths, coaches }} coach={selected || ''} date={date < today ? today : date} onClose={() => setAdding(false)} />}
       {open && <BookingDialog booking={open} coaches={coaches} onClose={() => setOpen(null)} />}

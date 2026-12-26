@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 
 /** A swimmer or parent who signed up with Google or Telegram. Has no access to the dashboard. */
-#[Fillable(['provider', 'provider_id', 'name', 'photo', 'email', 'contact', 'last_login_at'])]
+#[Fillable(['provider', 'provider_id', 'name', 'photo', 'email', 'contact', 'last_login_at', 'disabled_at'])]
 #[Hidden(['remember_token'])]
 class Customer extends Authenticatable
 {
@@ -22,7 +22,7 @@ class Customer extends Authenticatable
     /** @return array<string, string> */
     protected function casts(): array
     {
-        return ['last_login_at' => 'datetime'];
+        return ['last_login_at' => 'datetime', 'disabled_at' => 'datetime'];
     }
 
     /** There is no password, but Laravel only keeps people signed in when this is a string. */

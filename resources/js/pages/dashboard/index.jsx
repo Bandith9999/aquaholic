@@ -2,7 +2,7 @@ import { Link, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import DashboardLayout from '@/layouts/dashboard-layout';
 import { Place } from '@/components/dashboard/place';
-import { BookingDialog, canFinish, statusLabel } from '@/components/dashboard/booking-dialog';
+import { BookingDialog, canFinish, ConflictBadge, statusLabel } from '@/components/dashboard/booking-dialog';
 import { fmtDay } from '@/components/dashboard/fields';
 
 export default function Overview({ coach, upcoming, coaches, stats }) {
@@ -45,7 +45,7 @@ export default function Overview({ coach, upcoming, coaches, stats }) {
             <thead><tr><th>When</th><th>Lesson</th><th>Location</th>{isAdmin && <th>Coach</th>}<th>Swimmer</th><th>Status</th><th /></tr></thead>
             <tbody>{upcoming.map(b => (
               <tr key={b.id}><td>{fmtDay(b.date)}, {b.start} · {b.length} min</td><td>{b.lesson}</td><td className="bk-place"><Place location={b.location} /></td>{isAdmin && <td>{b.coachName || 'Any coach'}</td>}<td>{b.customer}<br /><span className="muted">{b.contact}</span></td>
-                <td><span className={'badge ' + b.status}>{statusLabel(b.status)}</span></td>
+                <td><span className={'badge ' + b.status}>{statusLabel(b.status)}</span>{b.conflict && <><br /><ConflictBadge b={b} /></>}</td>
                 <td className="right"><button type="button" className={'d-btn small' + (b.status === 'pending' || canFinish(b) ? '' : ' ghost')} onClick={() => setOpen(b)}>{b.status === 'pending' ? 'Review' : canFinish(b) ? 'Finish' : 'Details'}</button></td></tr>
             ))}</tbody>
           </table>

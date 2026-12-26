@@ -71,6 +71,9 @@ class CustomerSignInController extends Controller
         $username = $claims['preferred_username'] ?? null;
         $photo = $claims['picture'] ?? null;
         $customer = Customer::firstOrNew(['provider' => $provider, 'provider_id' => (string) $claims['sub']]);
+        if ($customer->disabled_at) {
+            return redirect()->route('sign-in', ['next' => $next])->withErrors(['sign_in' => 'This account is disabled. Please contact Aquaholic.']);
+        }
         $customer->fill([
             'name' => Str::limit(trim($claims['name'] ?? '') ?: ($username ?: 'Swimmer'), 117),
             'photo' => is_string($photo) && str_starts_with($photo, 'https://') && strlen($photo) <= 1000 ? $photo : null,

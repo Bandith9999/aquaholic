@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
@@ -22,6 +23,14 @@ class Booking extends Model
     public const TIMEZONE = 'Asia/Phnom_Penh';
 
     public const CANCELLED_BY = ['swimmer', 'coach', 'club'];
+
+    /**
+     * Set by findConflicts() on a request that is at the same time as another lesson of its coach.
+     * isTaken: the coach confirmed the other one, so this request needs a new coach; free: who could take it.
+     *
+     * @var array{isTaken: bool, with: list<string>, free: list<string>}|null
+     */
+    public ?array $conflict = null;
 
     protected function casts(): array
     {
@@ -76,9 +85,14 @@ class Booking extends Model
         return self::minuteOfDay($this->start_time);
     }
 
+    public function startsAt(): Carbon
+    {
+        return Carbon::parse($this->date->format('Y-m-d').' '.$this->start_time, self::TIMEZONE);
+    }
+
     public function endsAt(): Carbon
     {
-        return Carbon::parse($this->date->format('Y-m-d').' '.$this->start_time, self::TIMEZONE)->addMinutes($this->length);
+        return $this->startsAt()->addMinutes($this->length);
     }
 
     /** Coach notes an admin has to approve before the user sees them. Lessons without a user account have nobody to send to. */
@@ -104,6 +118,61 @@ class Booking extends Model
         return 'booking-reports/'.$this->id;
     }
 
+    /** Whether one coach can't give both lessons. Swimmers sharing a group lesson do not overlap. */
+    public function overlaps(Booking $other): bool
+    {
+        $start = $this->startMinute();
+        $sameGroup = $other->lesson_type_id === $this->lesson_type_id && $this->lessonType->ratio !== '1:1'
+            && $other->startMinute() === $start && $other->length === $this->length;
+
+        return ! $sameGroup && $this->date->isSameDay($other->date)
+            && $other->startMinute() < $start + $this->length && $start < $other->startMinute() + $other->length;
+    }
+
+    /**
+     * Requests to the same coach that this confirmed lesson leaves without one.
+     *
+     * @return Collection<int, self>
+     */
+    public function displacedRequests(): Collection
+    {
+        if ($this->status !== 'confirmed' || $this->coach_id === null || $this->endsAt()->isPast()) {
+            return new Collection;
+        }
+
+        return self::with(['swimmer', 'coach'])->where('coach_id', $this->coach_id)->where('status', 'pending')
+            ->whereDate('date', $this->date)->whereKeyNot($this->id)->get()->filter(fn (Booking $other) => $this->overlaps($other))->values();
+    }
+
+    /**
+     * Marks the coming requests in the list that are at the same time as another lesson of their coach.
+     *
+     * @param  Collection<int, self>  $bookings
+     */
+    public static function findConflicts(Collection $bookings): void
+    {
+        $requests = $bookings->filter(fn (Booking $b) => $b->status === 'pending' && $b->coach_id !== null && ! $b->endsAt()->isPast());
+        if ($requests->isEmpty()) {
+            return;
+        }
+        $lessons = self::with('swimmer')->whereIn('coach_id', $requests->pluck('coach_id')->unique())->whereIn('status', ['pending', 'confirmed', 'done'])
+            ->whereDate('date', '>=', $requests->min('date'))->whereDate('date', '<=', $requests->max('date'))->orderBy('start_time')->get();
+
+        foreach ($requests as $request) {
+            $others = $lessons->filter(fn (Booking $b) => $b->coach_id === $request->coach_id && $b->id !== $request->id && $request->overlaps($b));
+            $taken = $others->where('status', '!=', 'pending');
+            if ($others->isEmpty()) {
+                continue;
+            }
+            $request->conflict = [
+                'isTaken' => $taken->isNotEmpty(),
+                'with' => ($taken->isNotEmpty() ? $taken : $others)->map(fn (Booking $b) => $b->swimmerName().', '.substr($b->start_time, 0, 5).' – '.$b->endsAt()->format('H:i'))->values()->all(),
+                'free' => $taken->isEmpty() ? [] : Coach::where('is_active', true)->whereKeyNot($request->coach_id)->get()
+                    ->filter(fn (Coach $coach) => $request->clashFor($coach) === null)->pluck('slug')->values()->all(),
+            ];
+        }
+    }
+
     /**
      * Why this coach can't take the lesson, or null when the time is free. Swimmers may share
      * a group lesson: same lesson type, start and length.
@@ -113,14 +182,8 @@ class Booking extends Model
         $start = $this->startMinute();
         $end = $start + $this->length;
 
-        $clash = self::with('lessonType')->where('coach_id', $coach->id)->whereIn('status', ['confirmed', 'done'])
-            ->whereDate('date', $this->date)->whereKeyNot($this->id)->get()
-            ->first(function (Booking $other) use ($start, $end) {
-                $sameGroup = $other->lesson_type_id === $this->lesson_type_id && $this->lessonType->ratio !== '1:1'
-                    && $other->startMinute() === $start && $other->length === $this->length;
-
-                return ! $sameGroup && $other->startMinute() < $end && $start < $other->startMinute() + $other->length;
-            });
+        $clash = self::with('swimmer')->where('coach_id', $coach->id)->whereIn('status', ['confirmed', 'done'])
+            ->whereDate('date', $this->date)->whereKeyNot($this->id)->get()->first(fn (Booking $other) => $this->overlaps($other));
         if ($clash) {
             return $coach->name.' already has a lesson at '.substr($clash->start_time, 0, 5).' ('.$clash->swimmerName().').';
         }
@@ -142,7 +205,7 @@ class Booking extends Model
             'id' => $this->id, 'ref' => $this->ref, 'status' => $this->status,
             'date' => $this->date->format('Y-m-d'), 'start' => substr($this->start_time, 0, 5), 'length' => $this->length,
             'endsAt' => $this->endsAt()->toIso8601String(),
-            'location' => $this->location,
+            'location' => $this->location, 'conflict' => $this->conflict,
             'lesson' => $this->lessonType ? $this->lessonType->name.' '.$this->lessonType->ratio : '',
             'coach' => $this->coach?->slug, 'coachName' => $this->coach?->name,
             // who swam, or everyone on the account while nobody is chosen

@@ -86,6 +86,7 @@ Route::middleware('auth:web')->prefix('dashboard')->name('dashboard.')->group(fu
     // coaches add, confirm, cancel and finish their own lessons (BookingPolicy)
     Route::post('/bookings', [Admin\BookingController::class, 'store'])->name('bookings.store');
     Route::put('/bookings/{booking}', [Admin\BookingController::class, 'update'])->name('bookings.update');
+    Route::put('/bookings/{booking}/schedule', [Admin\BookingController::class, 'reschedule'])->name('bookings.reschedule');
     Route::put('/bookings/{booking}/location', [Admin\BookingController::class, 'updateLocation'])->name('bookings.location');
     Route::put('/bookings/{booking}/swimmer', [Admin\BookingController::class, 'updateSwimmer'])->name('bookings.swimmer');
     Route::post('/bookings/{booking}/report', [BookingReportController::class, 'update'])->name('bookings.report');
@@ -101,7 +102,7 @@ Route::middleware('auth:web')->prefix('dashboard')->name('dashboard.')->group(fu
     Route::middleware('can:admin')->group(function () {
         Route::resource('coaches', Admin\CoachController::class)->only(['index', 'store', 'destroy']);
         Route::resource('users', Admin\UserController::class)->only(['index', 'store', 'update', 'destroy']);
-        Route::resource('customers', Admin\CustomerController::class)->only(['destroy']);
+        Route::put('/customers/{customer}/status', [Admin\CustomerController::class, 'updateStatus'])->name('customers.status');
         Route::resource('bookings', Admin\BookingController::class)->only(['index', 'destroy']);
         Route::resource('enquiries', Admin\EnquiryController::class)->only(['index', 'update', 'destroy']);
         Route::resource('news', Admin\NewsPostController::class)->except(['show'])->parameters(['news' => 'newsPost']);

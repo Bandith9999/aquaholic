@@ -3,6 +3,10 @@
 namespace App\Providers;
 
 use App\Models\User;
+use Illuminate\Auth\EloquentUserProvider;
+use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 
@@ -21,6 +25,10 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // a disabled user account is signed out everywhere at once and can't come back until it is enabled
+        Auth::provider('enabled-customers', fn (Application $app, array $config) => (new EloquentUserProvider($app['hash'], $config['model']))
+            ->withQuery(fn (Builder $query) => $query->whereNull('disabled_at')));
+
         // Admins are allowed everything.
         Gate::before(fn (User $user) => $user->isAdmin() ? true : null);
 

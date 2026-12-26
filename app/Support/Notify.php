@@ -7,6 +7,7 @@ use App\Models\Enquiry;
 use App\Models\User;
 use App\Notifications\DashboardNotice;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 
@@ -57,6 +58,29 @@ class Notify
         }
     }
 
+    /** Another day or time: the lesson's coach and the admins hear it, except the one who moved it. */
+    public static function bookingMoved(Booking $booking, User $actor, Carbon $previous): void
+    {
+        $people = self::coachUsers($booking->coach_id)->merge(self::admins())->except($actor->id);
+        self::send($people, 'new', 'Lesson moved to a new time', $booking, more: '. Was '.$previous->format('D j M \\a\\t H:i').'. Moved by '.$actor->name);
+    }
+
+    /**
+     * A coach's time is now taken, so their other requests at that time need a new coach. Every admin hears it,
+     * also the one who confirmed: it is something to do. The notice opens the request to assign.
+     *
+     * @return int how many requests need a new coach
+     */
+    public static function coachNeeded(Booking $confirmed): int
+    {
+        $requests = $confirmed->displacedRequests();
+        foreach ($requests as $request) {
+            self::send(self::admins(), 'cancelled', 'Choose a new coach: '.$request->coach->name.' is busy', $request, '/dashboard/bookings?status=pending&assign='.$request->id);
+        }
+
+        return $requests->count();
+    }
+
     /** A coach wrote or changed a note. With a user account it waits for an admin, and the notice opens that note. */
     public static function coachNote(Booking $booking): void
     {
@@ -73,9 +97,9 @@ class Notify
     }
 
     /** @param  Collection<int, User>  $users */
-    private static function send(Collection $users, string $kind, string $title, Booking $booking, ?string $url = null): void
+    private static function send(Collection $users, string $kind, string $title, Booking $booking, ?string $url = null, string $more = ''): void
     {
-        $body = $booking->swimmerName().', '.$booking->date->format('D j M').' at '.substr($booking->start_time, 0, 5);
+        $body = $booking->swimmerName().', '.$booking->date->format('D j M').' at '.substr($booking->start_time, 0, 5).$more;
         if ($booking->status === 'cancelled') {
             $body .= '. By '.$booking->cancelled_by.': '.$booking->cancel_reason;
         } elseif ($booking->status === 'done' && $booking->report_note) {

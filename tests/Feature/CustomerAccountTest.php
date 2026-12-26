@@ -217,20 +217,34 @@ class CustomerAccountTest extends TestCase
         $this->assertAuthenticated('web');
     }
 
-    public function test_admin_sees_and_deletes_accounts_but_bookings_stay(): void
+    public function test_admin_disables_and_enables_an_account(): void
     {
-        $customer = Customer::factory()->create();
+        $this->signInWith('google');
+        $customer = Customer::sole();
         $booking = Booking::create(['ref' => 'A', 'lesson_type_id' => LessonType::value('id'), 'customer_id' => $customer->id, 'date' => '2030-01-15',
             'start_time' => '16:00', 'length' => 60, 'customer_name' => 'Dara', 'contact' => '012345678']);
+        $url = "/dashboard/customers/{$customer->id}/status";
         $coach = User::factory()->create(['role' => 'coach']);
         $this->actingAs($coach)->get('/dashboard/customers')->assertInertia(fn (AssertableInertia $page) => $page->has('customers.data', 0));
-        $this->actingAs($coach)->delete("/dashboard/customers/{$customer->id}")->assertForbidden();
+        $this->put($url, ['disabled' => true])->assertForbidden();
+        $this->actingAs(User::factory()->create(['role' => 'admin']))->put($url, ['disabled' => true])->assertSessionHasNoErrors();
+        $this->get('/dashboard/customers?show=disabled')->assertInertia(fn (AssertableInertia $page) => $page
+            ->has('customers.data', 1)->where('customers.data.0.isDisabled', true)->where('customers.data.0.bookings', 1)
+            ->where('counts.disabled', 1)->where('providers.0.isReady', true));
 
-        $this->actingAs(User::factory()->create(['role' => 'admin']))->get('/dashboard/customers')->assertInertia(fn (AssertableInertia $page) => $page
-            ->where('customers.data.0.bookings', 1)->where('providers.0.isReady', true));
-        $this->delete("/dashboard/customers/{$customer->id}")->assertSessionHasNoErrors();
+        // signed out at once, and signing in again is refused
+        app('auth')->forgetGuards();
+        $this->get('/account')->assertRedirect('/sign-in');
+        app('auth')->shouldUse('web');
+        $this->postJson('/enquiries', [])->assertUnauthorized();
+        $this->signInWith('google', ['name' => 'New name'])->assertRedirect('/sign-in')->assertSessionHasErrors('sign_in');
+        $this->assertGuest('customer');
+        $this->assertSame([$customer->id, 'Dara'], [$booking->refresh()->customer_id, $customer->refresh()->name]);
 
-        $this->assertModelMissing($customer);
-        $this->assertNull($booking->refresh()->customer_id);
+        app('auth')->shouldUse('web');
+        $this->actingAs(User::where('role', 'admin')->sole())->put($url, ['disabled' => false])->assertSessionHasNoErrors();
+        app('auth')->forgetGuards();
+        $this->signInWith('google')->assertRedirect('/account');
+        $this->assertAuthenticated('customer');
     }
 }

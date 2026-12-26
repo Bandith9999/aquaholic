@@ -30,17 +30,39 @@ class BookingController extends Controller
             ->when($status === 'notes', fn ($q) => $q->noteWaiting())
             ->when(in_array($status, Booking::STATUSES, true), fn ($q) => $q->where('status', $status))
             ->orderBy('date', $status === 'upcoming' ? 'asc' : 'desc')->orderBy('start_time')
-            ->paginate(25)->withQueryString()
-            ->through(fn (Booking $b) => $b->toDashboardArray(forAdmin: true));
+            ->paginate(25)->withQueryString();
+        Booking::findConflicts($bookings->getCollection());
+        $bookings->through(fn (Booking $b) => $b->toDashboardArray(forAdmin: true));
 
         return Inertia::render('dashboard/bookings', [
             'bookings' => $bookings,
             'status' => $status,
+            'assign' => $this->toAssign($request->integer('assign')), // from a notification
             'openNote' => $request->integer('note') ?: null, // from a notification
             'notesWaiting' => Booking::noteWaiting()->count(),
             'coaches' => Coach::orderBy('name')->get(['slug', 'name']),
             ...LessonType::bookingChoices(),
         ]);
+    }
+
+    /** @return array<string, mixed>|null the request to choose a coach for, when it is still waiting */
+    private function toAssign(int $id): ?array
+    {
+        $found = Booking::with(['lessonType', 'coach', 'handledBy', 'swimmer', 'customer.swimmers'])->whereKey($id)->where('status', 'pending')->get();
+        Booking::findConflicts($found);
+
+        return $found->first()?->toDashboardArray(forAdmin: true);
+    }
+
+    /** What to add to the message when confirming left other requests without a coach. */
+    private function coachNeeded(Booking $booking, bool $isAdmin): string
+    {
+        $count = Notify::coachNeeded($booking);
+        if ($count === 0) {
+            return '';
+        }
+
+        return ' '.($count === 1 ? '1 other request' : $count.' other requests').' at this time '.($count === 1 ? 'needs' : 'need').' a new coach'.($isAdmin ? '.' : ': the admin has been told.');
     }
 
     /** Add a lesson by hand. Admins choose the coach; a coach books only for themselves. */
@@ -97,7 +119,7 @@ class BookingController extends Controller
         }
         Notify::bookingAdded($booking, $request->user());
 
-        return back()->with('success', 'Booking '.$booking->ref.' added.');
+        return back()->with('success', 'Booking '.$booking->ref.' added.'.$this->coachNeeded($booking, $isAdmin));
     }
 
     /**
@@ -142,7 +164,33 @@ class BookingController extends Controller
             default => 'reopened',
         };
 
-        return back()->with('success', 'Booking '.$booking->ref.' '.$done.'.');
+        return back()->with('success', 'Booking '.$booking->ref.' '.$done.'.'.$this->coachNeeded($booking, $isAdmin));
+    }
+
+    /** Move a lesson to another day or time. It keeps its coach and status; the others involved are told. */
+    public function reschedule(Request $request, Booking $booking): RedirectResponse
+    {
+        Gate::authorize('update', $booking);
+        if (! in_array($booking->status, ['pending', 'confirmed'], true)) {
+            throw ValidationException::withMessages(['date' => 'This lesson can no longer be moved.']);
+        }
+        $data = $request->validate(['date' => ['required', 'date_format:Y-m-d'], 'start' => ['required', 'date_format:H:i']]);
+
+        $previous = $booking->startsAt();
+        $booking->fill(['date' => $data['date'], 'start_time' => $data['start']]);
+        if ($booking->startsAt()->equalTo($previous)) {
+            throw ValidationException::withMessages(['date' => 'Choose another day or time.']);
+        }
+        if ($booking->startsAt()->isPast()) {
+            throw ValidationException::withMessages(['date' => 'This time has already passed.']);
+        }
+        if ($booking->coach && $clash = $booking->clashFor($booking->coach)) {
+            throw ValidationException::withMessages(['date' => $clash]);
+        }
+        $booking->fill(['handled_by_id' => $request->user()->id, 'handled_at' => now()])->save();
+        Notify::bookingMoved($booking, $request->user(), $previous);
+
+        return back()->with('success', 'Booking '.$booking->ref.' moved to '.$booking->startsAt()->format('D j M, H:i').'.'.$this->coachNeeded($booking, $request->user()->isAdmin()));
     }
 
     /** Where the lesson takes place, as text or a Google Maps link; empty clears it. */

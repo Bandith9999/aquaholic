@@ -6,7 +6,7 @@ import { UserAvatar } from '@/components/dashboard/user-avatar';
 import { LIST_URL, SIGN_UP } from '@/lib/user-accounts';
 
 const PATH = '/dashboard/customers';
-const SHOW = [['all', 'All'], ['with', 'With swimmers'], ['without', 'No swimmers yet']];
+const SHOW = [['all', 'All'], ['with', 'With swimmers'], ['without', 'No swimmers yet'], ['disabled', 'Disabled']];
 
 const MOST = 5; // swimmers listed in a row; the account shows them all
 
@@ -15,7 +15,7 @@ function Row({ c, isAdmin }) {
   const shown = c.swimmers.slice(0, MOST);
   return (
     <tr className="ua-row" onClick={e => { if (!e.target.closest('a')) router.visit(href); }}>
-      <td><div className="ua-name"><UserAvatar user={c} small /><div><Link href={href}>{c.name}</Link>{c.email && <><br /><span className="muted">{c.email}</span></>}</div></div></td>
+      <td><div className="ua-name"><UserAvatar user={c} small /><div><Link href={href}>{c.name}</Link>{c.isDisabled && <span className="badge cancelled ac-off">Disabled</span>}{c.email && <><br /><span className="muted">{c.email}</span></>}</div></div></td>
       <td>{c.contact || '—'}</td>
       <td>{shown.length ? <ol className="ua-swimmers">{shown.map((name, i) => <li key={i}>{name}</li>)}</ol> : <span className="muted">None yet</span>}
         {c.swimmers.length > MOST && <span className="muted">+{c.swimmers.length - MOST} more</span>}</td>
@@ -49,7 +49,7 @@ export default function Customers({ customers, filters, counts, levels, provider
       <div className="ua-tools">
         <input type="search" className="ua-search" aria-label="Search" placeholder={isAdmin ? 'Search name, swimmer, phone or email' : 'Search name, swimmer or phone'} autoComplete="off" maxLength={100}
           value={search} onChange={e => { typed.current = true; setSearch(e.target.value); }} />
-        <div className="tabs" role="group" aria-label="Show">{SHOW.map(([key, label]) => (
+        <div className="tabs" role="group" aria-label="Show">{SHOW.filter(([key]) => key !== 'disabled' || counts.disabled > 0 || filters.show === key).map(([key, label]) => (
           <button key={key} type="button" className={filters.show === key ? 'active' : undefined} aria-pressed={filters.show === key} onClick={() => go({ show: key })}>{label} ({counts[key]})</button>
         ))}</div>
         <select className="ua-level" aria-label="Progress" value={filters.level} onChange={e => go({ level: e.target.value })}>

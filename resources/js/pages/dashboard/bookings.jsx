@@ -2,7 +2,7 @@ import { Link } from '@inertiajs/react';
 import { useState } from 'react';
 import DashboardLayout from '@/layouts/dashboard-layout';
 import { Place } from '@/components/dashboard/place';
-import { BookingDialog, canFinish, NoteStatus, statusLabel, whoLabel } from '@/components/dashboard/booking-dialog';
+import { BookingDialog, canFinish, ConflictBadge, NoteStatus, statusLabel, whoLabel } from '@/components/dashboard/booking-dialog';
 import { NewBookingDialog } from '@/components/dashboard/new-booking-dialog';
 import { fmtDay, Pager } from '@/components/dashboard/fields';
 
@@ -17,11 +17,12 @@ function Row({ b, open }) {
       <td className="bk-place"><Place location={b.location} /></td>
       <td>
         <span className={'badge ' + b.status}>{statusLabel(b.status)}</span>
+        {b.conflict && <div className="bk-why"><ConflictBadge b={b} /></div>}
         {b.status === 'cancelled' && <div className="bk-why">{b.cancelledBy ? <><b>By {whoLabel(b.cancelledBy).toLowerCase()}:</b> {b.cancelReason}</> : 'No reason recorded'}</div>}
         {b.noteStatus === 'waiting' && <div className="bk-why is-note"><NoteStatus status={b.noteStatus} /><br />{b.reportNote}</div>}
       </td>
       <td className="right nowrap">
-        {b.status === 'pending' && <><button type="button" className="d-btn small" onClick={() => open(b, 'confirm')}>Confirm</button>{' '}</>}
+        {b.status === 'pending' && <><button type="button" className="d-btn small" onClick={() => open(b, 'confirm')}>{b.conflict?.isTaken ? 'Choose coach' : 'Confirm'}</button>{' '}</>}
         {b.noteStatus === 'waiting' && <><button type="button" className="d-btn small" onClick={() => open(b, 'report')}>Review note</button>{' '}</>}
         {canFinish(b) && <><button type="button" className="d-btn small" onClick={() => open(b, 'report')}>Mark as done</button>{' '}</>}
         {(b.status === 'pending' || b.status === 'confirmed') && <><button type="button" className="d-btn ghost small danger" onClick={() => open(b, 'cancel')}>Cancel</button>{' '}</>}
@@ -31,9 +32,10 @@ function Row({ b, open }) {
   );
 }
 
-export default function Bookings({ bookings, status, notesWaiting, openNote, coaches, lessonTypes, lengths }) {
+export default function Bookings({ bookings, status, notesWaiting, openNote, assign, coaches, lessonTypes, lengths }) {
   const [adding, setAdding] = useState(false);
   const [dialog, setDialog] = useState(() => {
+    if (assign) return { booking: assign, step: 'confirm' };
     const booking = bookings.data.find(b => b.id === openNote && b.noteStatus === 'waiting');
     return booking ? { booking, step: 'report' } : null;
   });

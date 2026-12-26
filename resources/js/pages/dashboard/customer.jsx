@@ -2,9 +2,10 @@ import { Link, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import DashboardLayout from '@/layouts/dashboard-layout';
 import { fmtDate, fmtDay } from '@/components/dashboard/fields';
-import { BookingDialog, NoteStatus, statusLabel } from '@/components/dashboard/booking-dialog';
+import { BookingDialog, ConflictBadge, NoteStatus, statusLabel } from '@/components/dashboard/booking-dialog';
 import { NewBookingDialog } from '@/components/dashboard/new-booking-dialog';
 import { UserAvatar } from '@/components/dashboard/user-avatar';
+import { ChevronLeft, ChevronRight } from '@/components/icons';
 import { SwimmerForm } from '@/components/swimmer-form';
 import { LIST_URL, SIGN_UP } from '@/lib/user-accounts';
 
@@ -34,8 +35,8 @@ function Progress({ swimmer, levels, canMove }) {
       </ol>
       {canMove ? (
         <div className="ac-move">
-          {now < levels.length - 1 && <button type="button" className="d-btn small" disabled={busy} onClick={() => move(now + 1)}>Move to step {now + 2} →</button>}
-          {now > 0 && <button type="button" className="d-btn ghost small" disabled={busy} onClick={() => move(now - 1)}>← Back to step {now}</button>}
+          {now > 0 && <button type="button" className="d-btn ghost" disabled={busy} onClick={() => move(now - 1)}><ChevronLeft />Back to step {now}</button>}
+          {now < levels.length - 1 && <button type="button" className="d-btn" disabled={busy} onClick={() => move(now + 1)}>Move to step {now + 2}<ChevronRight /></button>}
         </div>
       ) : <p className="muted ac-move">You can move the step after you mark the latest session as done.</p>}
       {error && <small className="df-error">{error}</small>}
@@ -77,7 +78,7 @@ function Record({ sessions, onReport, onView, renderExtra }) {
 }
 
 /* One user account: a tab for each swimmer with their progress and session record.
-   Only admins get the email, sign-up details and delete buttons. */
+   Only admins get the email, sign-up details, and the disable and delete buttons. */
 export default function Customer({ customer: c, sessions, levels, coaches, lessonTypes, lengths }) {
   const isAdmin = usePage().props.auth.user.role === 'admin';
   const [tab, setTab] = useState(c.swimmers[0]?.id ?? 'other'); // a swimmer's id, or 'other': lessons without a swimmer
@@ -100,7 +101,9 @@ export default function Customer({ customer: c, sessions, levels, coaches, lesso
   const formProps = { path: SWIMMERS, levels, customer: c.id, owner: c.name, ownerTaken: c.swimmers.some(s => s.is_owner), onDone: () => setForm(null) };
   const details = [c.contact, c.email, ...(isAdmin ? [SIGN_UP[c.provider], 'Joined ' + fmtDate(c.joined)] : [])].filter(Boolean);
   const removeSwimmer = () => { if (confirm(`Delete the swimmer ${swimmer.name}? Their lessons are kept.`)) router.delete(`${SWIMMERS}/${swimmer.id}`, { preserveScroll: true }); };
-  const removeAccount = () => { if (confirm(`Delete the account of ${c.name} and its swimmers? Their bookings are kept.`)) router.delete(`/dashboard/customers/${c.id}`); };
+  const setDisabled = disabled => {
+    if (!disabled || confirm(`Disable the account of ${c.name}? They can't sign in or book until you enable it again. Swimmers and lessons are kept.`)) router.put(`/dashboard/customers/${c.id}/status`, { disabled }, { preserveScroll: true });
+  };
   const assign = b => b.canReport && c.swimmers.length > 0 && (
     <select className="ac-assign" aria-label="Choose the swimmer for this lesson" value="" onChange={e => router.put(`/dashboard/bookings/${b.id}/swimmer`, { swimmer: e.target.value }, { preserveScroll: true })}>
       <option value="">Choose swimmer</option>
@@ -113,8 +116,8 @@ export default function Customer({ customer: c, sessions, levels, coaches, lesso
       <Link className="ua-back" href={listUrl}>← All user accounts</Link>
       <header className="ac-head">
         <UserAvatar user={c} />
-        <div><h2>{c.name}</h2><p className="muted sw-details">{details.map(d => <span key={d}>{d}</span>)}</p></div>
-        {isAdmin && <button type="button" className="ac-delete" onClick={removeAccount}>Delete account</button>}
+        <div><h2>{c.name}{c.isDisabled && <span className="badge cancelled ac-off">Disabled</span>}</h2><p className="muted sw-details">{details.map(d => <span key={d}>{d}</span>)}</p></div>
+        {isAdmin && <button type="button" className={'d-btn small ' + (c.isDisabled ? '' : 'ghost danger')} onClick={() => setDisabled(!c.isDisabled)}>{c.isDisabled ? 'Enable account' : 'Disable account'}</button>}
       </header>
 
       <div className="tabs ac-tabs" role="group" aria-label="Swimmers">
@@ -150,7 +153,7 @@ export default function Customer({ customer: c, sessions, levels, coaches, lesso
         <section className="panel">
           <h2>Coming up</h2>
           <ul className="ac-next">{next.map(b => (
-            <li key={b.id}><b>{fmtDay(b.date)}, {b.start}</b><span className="muted">{b.lesson} · {b.coachName || 'Any available coach'}</span><span className={'badge ' + b.status}>{statusLabel(b.status)}</span>
+            <li key={b.id}><b>{fmtDay(b.date)}, {b.start}</b><span className="muted">{b.lesson} · {b.coachName || 'Any available coach'}</span><span className={'badge ' + b.status}>{statusLabel(b.status)}</span><ConflictBadge b={b} />
               <button type="button" className="d-btn ghost small" onClick={() => view(b)}>Details</button>{!swimmer && assign(b)}</li>
           ))}</ul>
         </section>

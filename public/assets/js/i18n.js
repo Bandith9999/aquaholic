@@ -251,6 +251,7 @@
     'Continue with Telegram': 'បន្តជាមួយ Telegram',
     'Sign in is not available yet.': 'មិនទាន់អាចចូលគណនីបានទេ',
     'Sign in did not finish. Please try again.': 'ការចូលគណនីមិនបានបញ្ចប់ទេ សូមព្យាយាមម្ដងទៀត',
+    'This account is disabled. Please contact Aquaholic.': 'គណនីនេះត្រូវបានបិទ សូមទាក់ទង Aquaholic',
     'My lessons': 'មេរៀនរបស់ខ្ញុំ',
     'Coming up': 'មេរៀនបន្ទាប់',
     'Past and cancelled': 'មេរៀនមុន និងមេរៀនដែលបានបោះបង់',

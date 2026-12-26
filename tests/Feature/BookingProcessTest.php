@@ -130,6 +130,91 @@ class BookingProcessTest extends TestCase
         $this->assertSame('cancelled', $booking->refresh()->status);
     }
 
+    public function test_confirming_one_of_two_requests_asks_admins_for_a_new_coach_for_the_other(): void
+    {
+        [$first, $second] = [$this->booking('A'), $this->booking('B', ['start_time' => '16:30'])];
+        $this->booking('C', ['start_time' => '17:30']); // right after B
+        $this->booking('D', coach: 'imra');
+        $puch = User::factory()->create(['role' => 'coach', 'coach_id' => $first->coach_id]);
+        $calendar = '/dashboard/calendar?date=2030-01-15';
+
+        $this->actingAs($puch)->get($calendar)->assertInertia(fn (AssertableInertia $page) => $page->has('bookings', 3)
+            ->where('bookings.0.conflict.isTaken', false)->where('bookings.0.conflict.with', ['Swimmer B, 16:30 – 17:30'])
+            ->where('bookings.1.conflict.with', ['Swimmer A, 16:00 – 17:00'])->where('bookings.2.conflict', null));
+
+        $this->put("/dashboard/bookings/{$first->id}", ['status' => 'confirmed'])
+            ->assertSessionHas('success', 'Booking A confirmed. 1 other request at this time needs a new coach: the admin has been told.');
+        $this->get($calendar)->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('bookings.0.conflict', null)->where('bookings.1.conflict.isTaken', true));
+        $this->put("/dashboard/bookings/{$second->id}", ['status' => 'confirmed'])->assertSessionHasErrors('coach');
+
+        $notice = $this->admin->notifications()->get()->firstWhere('data.title', 'Choose a new coach: Puch is busy');
+        $this->assertStringStartsWith('Swimmer B,', $notice->data['body']);
+        $this->assertCount(2, $this->admin->notifications); // that one, and A being confirmed
+        $this->actingAs($this->admin)->get($notice->data['url'])->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('assign.id', $second->id)->where('assign.conflict.free', fn ($free) => ! $free->contains('puch') && $free->contains('manith')));
+
+        // the request of a coach who is free again, or with a new coach, is an ordinary one
+        $this->put("/dashboard/bookings/{$second->id}", ['status' => 'pending', 'coach' => 'manith'])->assertSessionHasNoErrors();
+        $this->get('/dashboard/bookings?status=pending')->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('bookings.data', fn ($rows) => $rows->every(fn ($row) => $row['conflict'] === null)));
+    }
+
+    public function test_admin_and_the_coach_can_move_a_lesson_and_the_others_are_told(): void
+    {
+        $lesson = $this->booking('A', ['status' => 'confirmed']);
+        $puch = User::factory()->create(['role' => 'coach', 'coach_id' => $lesson->coach_id, 'name' => 'Puch']);
+        $url = "/dashboard/bookings/{$lesson->id}/schedule";
+        $titles = fn (User $user) => $user->notifications()->get()->pluck('data.title')->all();
+
+        $this->actingAs($puch)->put($url, ['date' => '2030-01-17', 'start' => '09:00'])->assertSessionHas('success', 'Booking A moved to Thu 17 Jan, 09:00.');
+        $lesson->refresh();
+        $this->assertSame(['2030-01-17', '09:00', 'confirmed'], [$lesson->date->format('Y-m-d'), substr($lesson->start_time, 0, 5), $lesson->status]);
+        $this->assertSame([['Lesson moved to a new time'], []], [$titles($this->admin), $titles($puch)]);
+        $this->assertSame('Swimmer A, Thu 17 Jan at 09:00. Was Tue 15 Jan at 16:00. Moved by Puch', $this->admin->notifications()->sole()->data['body']);
+
+        $this->actingAs($this->admin)->put($url, ['date' => '2030-01-18', 'start' => '09:00'])->assertSessionHasNoErrors();
+        $this->assertSame([['Lesson moved to a new time'], ['Lesson moved to a new time']], [$titles($this->admin), $titles($puch)]);
+
+        // a coach cancelling is told to the admins as well
+        $this->actingAs($puch)->put("/dashboard/bookings/{$lesson->id}", ['status' => 'cancelled', 'cancelled_by' => 'coach', 'cancel_reason' => 'Sick']);
+        $this->assertContains('Lesson cancelled', $titles($this->admin));
+        $this->put($url, ['date' => '2030-01-19', 'start' => '09:00'])->assertForbidden();
+        $this->actingAs($this->admin)->put($url, ['date' => '2030-01-19', 'start' => '09:00'])->assertSessionHasErrors('date');
+    }
+
+    public function test_a_lesson_only_moves_to_a_free_time_that_has_not_passed(): void
+    {
+        $lesson = $this->booking('A', ['status' => 'confirmed']);
+        $this->booking('B', ['status' => 'confirmed', 'start_time' => '18:00']);
+        $waiting = $this->booking('C', ['start_time' => '10:00']);
+        $other = User::factory()->create(['role' => 'coach', 'coach_id' => Coach::where('slug', 'imra')->value('id')]);
+        $url = "/dashboard/bookings/{$lesson->id}/schedule";
+
+        $this->put($url, ['date' => '2030-01-15', 'start' => '10:00'])->assertRedirect('/login');
+        $this->actingAs($other)->put($url, ['date' => '2030-01-15', 'start' => '10:00'])->assertForbidden();
+        $this->actingAs($this->admin);
+        foreach ([['2030-01-15', '18:30'], ['2030-01-15', '16:00'], ['2020-01-15', '10:00'], ['soon', '10:00']] as [$date, $start]) {
+            $this->put($url, ['date' => $date, 'start' => $start])->assertSessionHasErrors('date');
+        }
+        $this->assertSame('16:00', substr($lesson->refresh()->start_time, 0, 5));
+
+        // moving onto a request's time leaves that request without a coach
+        $this->put($url, ['date' => '2030-01-15', 'start' => '10:30'])->assertSessionHas('success', 'Booking A moved to Tue 15 Jan, 10:30. 1 other request at this time needs a new coach.');
+        $this->assertStringEndsWith('assign='.$waiting->id, $this->admin->notifications()->sole()->data['url']);
+    }
+
+    public function test_requests_sharing_a_group_lesson_are_not_a_conflict(): void
+    {
+        $first = $this->booking('A', lesson: 'group');
+        $this->booking('B', lesson: 'group');
+
+        $this->actingAs($this->admin)->get('/dashboard/bookings?status=pending')->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('bookings.data.0.conflict', null)->where('bookings.data.1.conflict', null));
+        $this->put("/dashboard/bookings/{$first->id}", ['status' => 'confirmed', 'coach' => 'puch'])->assertSessionHas('success', 'Booking A confirmed.');
+        $this->assertCount(0, $this->admin->notifications);
+    }
+
     public function test_coach_cannot_double_book_themselves(): void
     {
         $this->booking('A', ['status' => 'confirmed']);

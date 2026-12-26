@@ -73,7 +73,7 @@ return [
             'model' => env('AUTH_MODEL', User::class),
         ],
         'customers' => [
-            'driver' => 'eloquent',
+            'driver' => 'enabled-customers', // AppServiceProvider: leaves out disabled accounts
             'model' => Customer::class,
         ],
 

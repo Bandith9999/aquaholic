@@ -22,12 +22,12 @@ class DashboardController extends Controller
             ->when(! $user->isAdmin(), fn ($q) => $q->where('coach_id', $coach?->id ?? 0))
             ->whereIn('status', ['pending', 'confirmed'])
             ->whereDate('date', '>=', today())
-            ->orderBy('date')->orderBy('start_time')->limit($user->isAdmin() ? 8 : 30)->get()
-            ->map(fn (Booking $b) => $b->toDashboardArray($user->isAdmin()));
+            ->orderBy('date')->orderBy('start_time')->limit($user->isAdmin() ? 8 : 30)->get();
+        Booking::findConflicts($upcoming);
 
         return Inertia::render('dashboard/index', [
             'coach' => $coach?->only(['slug', 'name', 'role', 'photo']),
-            'upcoming' => $upcoming,
+            'upcoming' => $upcoming->map(fn (Booking $b) => $b->toDashboardArray($user->isAdmin())),
             'coaches' => $user->isAdmin() ? Coach::orderBy('name')->get(['slug', 'name']) : [],
             'stats' => $user->isAdmin() ? [
                 'pendingBookings' => Booking::where('status', 'pending')->count(),

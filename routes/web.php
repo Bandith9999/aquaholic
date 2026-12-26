@@ -90,13 +90,15 @@ Route::middleware('auth:web')->prefix('dashboard')->name('dashboard.')->group(fu
     Route::post('/bookings/{booking}/report', [BookingReportController::class, 'update'])->name('bookings.report');
     Route::get('/bookings/{booking}/report/{name}', [BookingReportController::class, 'photo'])->name('bookings.report.photo');
 
-    // coaches add swimmers for the users they have lessons with (SwimmerPolicy)
-    Route::resource('swimmers', SwimmerController::class)->only(['index', 'store', 'update', 'destroy']);
+    // user accounts and their swimmers: a coach manages those they have lessons with (SwimmerPolicy)
+    Route::get('/customers', [Admin\CustomerController::class, 'index'])->name('customers.index');
+    Route::resource('swimmers', SwimmerController::class)->only(['store', 'update', 'destroy']);
+    Route::get('/swimmers', fn () => redirect()->route('dashboard.customers.index')); // old address
 
     Route::middleware('can:admin')->group(function () {
         Route::resource('coaches', Admin\CoachController::class)->only(['index', 'store', 'destroy']);
         Route::resource('users', Admin\UserController::class)->only(['index', 'store', 'update', 'destroy']);
-        Route::resource('customers', Admin\CustomerController::class)->only(['index', 'destroy']);
+        Route::resource('customers', Admin\CustomerController::class)->only(['destroy']);
         Route::resource('bookings', Admin\BookingController::class)->only(['index', 'destroy']);
         Route::resource('enquiries', Admin\EnquiryController::class)->only(['index', 'update', 'destroy']);
         Route::resource('news', Admin\NewsPostController::class)->except(['show'])->parameters(['news' => 'newsPost']);

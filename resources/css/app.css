@@ -1990,4 +1990,9 @@ html body .acc-page .tabs{margin-bottom:22px}
 .sw-form .sw-actions,.sw-form .bd-choice{grid-column:1/-1}
 .sw-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:12px}
 .sw-head h2{margin:0}
+.sw-head > div:first-child{min-width:0}
+.sw-head .sw-actions{flex:none}
+.sw-details{display:flex;flex-wrap:wrap;gap:2px 18px;margin:4px 0 0}
+.sw-details span,.sw-setup code{overflow-wrap:anywhere}
+@media(max-width:600px){.sw-head{flex-wrap:wrap}}
 @media(max-width:600px){.sw-form{grid-template-columns:1fr}.acc-list.is-swimmers li{grid-template-columns:1fr}}

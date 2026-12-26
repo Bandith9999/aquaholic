@@ -91,7 +91,7 @@ class SwimmerTest extends TestCase
         $this->put("/dashboard/swimmers/{$swimmer->id}", ['is_owner' => false, 'name' => 'Nita Sok', 'age' => 9, 'start_level' => Swimmer::LEVELS[0], 'current_level' => Swimmer::LEVELS[1]])->assertSessionHasNoErrors();
         $this->put("/dashboard/swimmers/{$swimmer->id}", ['is_owner' => false, 'name' => '', 'age' => 200, 'start_level' => 'Expert', 'current_level' => 'Expert'])
             ->assertSessionHasErrors(['name', 'age', 'start_level', 'current_level']);
-        $this->get('/dashboard/swimmers')->assertInertia(fn (AssertableInertia $page) => $page->where('customers.data.0.swimmers.0.name', 'Nita Sok')
+        $this->get('/dashboard/customers')->assertInertia(fn (AssertableInertia $page) => $page->where('customers.data.0.swimmers.0.name', 'Nita Sok')
             ->where('customers.data.0.swimmers.0.age', 9)->where('customers.data.0.swimmers.0.current_level', Swimmer::LEVELS[1]));
         $this->delete("/dashboard/swimmers/{$swimmer->id}");
         $this->assertModelMissing($swimmer);
@@ -103,8 +103,10 @@ class SwimmerTest extends TestCase
         $this->actingAs($this->coachWithLessonFor($this->customer));
 
         $this->post('/dashboard/swimmers', ['is_owner' => false, 'customer' => $this->customer->id, 'name' => 'Nita'])->assertSessionHasNoErrors();
-        $this->get('/dashboard/swimmers')->assertInertia(fn (AssertableInertia $page) => $page
-            ->has('customers.data', 1)->where('customers.data.0.id', $this->customer->id));
+        $this->get('/dashboard/swimmers')->assertRedirect('/dashboard/customers');
+        $this->get('/dashboard/customers')->assertInertia(fn (AssertableInertia $page) => $page
+            ->has('customers.data', 1)->where('customers.data.0.id', $this->customer->id)->where('customers.data.0.swimmers.0.name', 'Nita')
+            ->missing('customers.data.0.email')->has('providers', 0));
         $this->post('/dashboard/swimmers', ['is_owner' => false, 'customer' => $stranger->customer_id, 'name' => 'X'])->assertForbidden();
         $this->put("/dashboard/swimmers/{$stranger->id}", ['is_owner' => false, 'name' => 'X'])->assertForbidden();
         $this->delete('/dashboard/swimmers/'.$this->customer->swimmers()->value('id'))->assertForbidden();

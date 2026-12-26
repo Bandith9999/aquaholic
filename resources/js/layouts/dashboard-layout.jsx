@@ -29,7 +29,7 @@ export default function DashboardLayout({ title, actions, children }) {
       ...(isAdmin ? [] : [['/dashboard/calendar', 'My calendar', CalendarIcon]]),
       [`/dashboard/coaches/${own.slug}/profile`, 'My profile', UserIcon],
       [`/dashboard/coaches/${own.slug}/schedule`, 'My schedule', ClockIcon],
-      ...(isAdmin ? [] : [['/dashboard/swimmers', 'Swimmers', TeamIcon]]),
+      ...(isAdmin ? [] : [['/dashboard/customers', 'User accounts', TeamIcon]]),
     ] : []],
     ['Bookings', isAdmin ? [
       ['/dashboard/calendar', 'Calendar', CalendarIcon],
@@ -45,7 +45,6 @@ export default function DashboardLayout({ title, actions, children }) {
     ['Accounts', isAdmin ? [
       ['/dashboard/users', 'Staff accounts', KeyIcon],
       ['/dashboard/customers', 'User accounts', UserIcon],
-      ['/dashboard/swimmers', 'Swimmers', TeamIcon],
     ] : []],
   ].filter(([, links]) => links.length);
   // the longest matching link is the active one (so My profile wins over Coaches)

@@ -9,28 +9,10 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
-use Inertia\Inertia;
-use Inertia\Response;
 
-/** Users and their swimmers. Admins see everyone; a coach sees the users they have lessons with. */
+/** Staff add and change a user account's swimmers. They are listed on the User accounts page (CustomerController). */
 class SwimmerController extends Controller
 {
-    public function index(Request $request): Response
-    {
-        $user = $request->user();
-
-        return Inertia::render('dashboard/swimmers', [
-            'customers' => Customer::with(['swimmers' => fn ($q) => $q->orderByDesc('is_owner')->orderBy('name')])
-                ->when(! $user->isAdmin(), fn ($q) => $q->whereHas('bookings', fn ($b) => $b->where('coach_id', $user->coach_id ?? 0)))
-                ->orderBy('name')->orderBy('id')->paginate(25)
-                ->through(fn (Customer $c) => [
-                    ...$c->only(['id', 'name', 'contact']),
-                    'swimmers' => $c->swimmers->map->toFormArray(),
-                ]),
-            'levels' => Swimmer::LEVELS,
-        ]);
-    }
-
     public function store(Request $request): RedirectResponse
     {
         $customer = Customer::find($request->integer('customer'));

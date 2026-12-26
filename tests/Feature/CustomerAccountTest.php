@@ -212,7 +212,7 @@ class CustomerAccountTest extends TestCase
         $booking = Booking::create(['ref' => 'A', 'lesson_type_id' => LessonType::value('id'), 'customer_id' => $customer->id, 'date' => '2030-01-15',
             'start_time' => '16:00', 'length' => 60, 'customer_name' => 'Dara', 'contact' => '012345678']);
         $coach = User::factory()->create(['role' => 'coach']);
-        $this->actingAs($coach)->get('/dashboard/customers')->assertForbidden();
+        $this->actingAs($coach)->get('/dashboard/customers')->assertInertia(fn (AssertableInertia $page) => $page->has('customers.data', 0));
         $this->actingAs($coach)->delete("/dashboard/customers/{$customer->id}")->assertForbidden();
 
         $this->actingAs(User::factory()->create(['role' => 'admin']))->get('/dashboard/customers')->assertInertia(fn (AssertableInertia $page) => $page

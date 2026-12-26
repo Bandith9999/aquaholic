@@ -8,7 +8,7 @@ use App\Support\Notify;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
-/** Saves a copy of a Contact page enquiry (the visitor also sends it on Telegram). */
+/** Saves a copy of a signed-in user's Contact page enquiry (they also send it on Telegram). */
 class EnquiryController extends Controller
 {
     public function store(Request $request): JsonResponse

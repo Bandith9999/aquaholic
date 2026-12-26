@@ -156,8 +156,8 @@ class BookingProcessTest extends TestCase
     {
         $request = ['lesson_type' => 'private', 'length' => 60, 'date' => '2030-01-15', 'start' => '16:00', 'coach' => null, 'name' => 'Dara', 'contact' => '012345678'];
 
-        $this->postJson('/bookings', [...$request, 'ref' => 'AQ-300115-AAA'])->assertCreated();
-        $this->postJson('/bookings', [...$request, 'ref' => 'AQ-300115-BBB', 'location' => 'Olympic pool'])->assertCreated();
+        $this->sendAsUser('/bookings', [...$request, 'ref' => 'AQ-300115-AAA'])->assertCreated();
+        $this->sendAsUser('/bookings', [...$request, 'ref' => 'AQ-300115-BBB', 'location' => 'Olympic pool'])->assertCreated();
 
         $this->assertSame([null, 'Olympic pool'], Booking::orderBy('ref')->pluck('location')->all());
     }

@@ -38,47 +38,47 @@ class SwimmerTest extends TestCase
         return User::factory()->create(['role' => 'coach', 'coach_id' => $coachId]);
     }
 
-    public function test_a_user_adds_edits_and_removes_their_swimmers(): void
+    public function test_a_user_sees_their_swimmers_and_progress_but_not_the_staff_notes(): void
     {
-        $this->actingAs($this->customer, 'customer');
+        Swimmer::factory()->create(['name' => 'Someone else']);
+        Swimmer::factory()->for($this->customer)->create(['name' => 'Nita', 'age' => 8, 'current_level' => Swimmer::LEVELS[2], 'notes' => 'Afraid of deep water']);
+        $this->get('/account/swimmers')->assertRedirect('/sign-in');
 
-        $this->post('/account/swimmers', ['is_owner' => false, 'name' => 'Nita', 'birth_year' => 2022, 'level' => Swimmer::LEVELS[0]])->assertSessionHasNoErrors();
-        $swimmer = $this->customer->swimmers()->sole();
-        $this->get('/account/swimmers')->assertInertia(fn (AssertableInertia $page) => $page
-            ->component('account-swimmers')->where('swimmers.0.name', 'Nita')->where('swimmers.0.age', '8'));
-        $this->put("/account/swimmers/{$swimmer->id}", ['is_owner' => false, 'name' => 'Nita Sok'])->assertSessionHasNoErrors();
-        $this->assertSame('Nita Sok', $swimmer->refresh()->name);
-        $this->post('/account/swimmers', ['is_owner' => false, 'name' => '', 'birth_year' => 2031, 'level' => 'Expert'])->assertSessionHasErrors(['name', 'birth_year', 'level']);
-        $this->delete("/account/swimmers/{$swimmer->id}");
-        $this->assertModelMissing($swimmer);
+        $this->actingAs($this->customer, 'customer')->get('/account/swimmers')->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('account-swimmers')->has('swimmers', 1)->where('swimmers.0.name', 'Nita')->where('swimmers.0.age', 8)
+            ->where('swimmers.0.start_level', Swimmer::LEVELS[0])->where('swimmers.0.current_level', Swimmer::LEVELS[2])
+            ->missing('swimmers.0.notes'));
     }
 
     public function test_the_owner_and_their_children_can_swim_but_there_is_one_owner(): void
     {
-        $this->actingAs($this->customer, 'customer');
-        $this->post('/account/swimmers', ['is_owner' => true, 'name' => 'Dara'])->assertSessionHasNoErrors();
-        $this->post('/account/swimmers', ['is_owner' => false, 'name' => 'Nita'])->assertSessionHasNoErrors();
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->post('/dashboard/swimmers', ['customer' => $this->customer->id, 'is_owner' => true, 'name' => 'Dara'])->assertSessionHasNoErrors();
+        $this->post('/dashboard/swimmers', ['customer' => $this->customer->id, 'is_owner' => false, 'name' => 'Nita'])->assertSessionHasNoErrors();
         [$owner, $child] = $this->customer->swimmers()->orderByDesc('is_owner')->get();
 
-        $this->post('/account/swimmers', ['is_owner' => true, 'name' => 'Dara again'])->assertSessionHasErrors('is_owner');
-        $this->put("/account/swimmers/{$child->id}", ['is_owner' => true, 'name' => 'Nita'])->assertSessionHasErrors('is_owner');
-        $this->put("/account/swimmers/{$owner->id}", ['is_owner' => true, 'name' => 'Dara Sok'])->assertSessionHasNoErrors();
+        $this->post('/dashboard/swimmers', ['customer' => $this->customer->id, 'is_owner' => true, 'name' => 'Dara again'])->assertSessionHasErrors('is_owner');
+        $this->put("/dashboard/swimmers/{$child->id}", ['is_owner' => true, 'name' => 'Nita'])->assertSessionHasErrors('is_owner');
+        $this->put("/dashboard/swimmers/{$owner->id}", ['is_owner' => true, 'name' => 'Dara Sok'])->assertSessionHasNoErrors();
 
         $booking = new Booking(['customer_name' => 'Dara', 'date' => '2030-01-15', 'start_time' => '16:00', 'length' => 60]);
         $this->assertNull($booking->setRelation('swimmer', $owner)->toDashboardArray(false)['bookedBy']);
         $this->assertSame('Dara', $booking->setRelation('swimmer', $child)->toDashboardArray(false)['bookedBy']);
     }
 
-    public function test_users_cannot_touch_someone_elses_swimmers(): void
+    public function test_users_cannot_add_change_or_remove_swimmers(): void
     {
-        $other = Swimmer::factory()->create();
-        $this->post('/account/swimmers', ['is_owner' => false, 'name' => 'X'])->assertForbidden();
-        $this->get('/account/swimmers')->assertRedirect('/sign-in');
-
+        $swimmer = Swimmer::factory()->for($this->customer)->create(['name' => 'Nita']);
         $this->actingAs($this->customer, 'customer');
-        $this->put("/account/swimmers/{$other->id}", ['is_owner' => false, 'name' => 'X'])->assertNotFound();
-        $this->delete("/account/swimmers/{$other->id}")->assertNotFound();
-        $this->assertModelExists($other);
+        $data = ['is_owner' => false, 'customer' => $this->customer->id, 'name' => 'X'];
+
+        $this->post('/account/swimmers', $data)->assertMethodNotAllowed();
+        $this->put("/account/swimmers/{$swimmer->id}", $data)->assertNotFound();
+        $this->delete("/account/swimmers/{$swimmer->id}")->assertNotFound();
+        $this->post('/dashboard/swimmers', $data)->assertRedirect('/login');
+        $this->put("/dashboard/swimmers/{$swimmer->id}", $data)->assertRedirect('/login');
+        $this->delete("/dashboard/swimmers/{$swimmer->id}")->assertRedirect('/login');
+        $this->assertSame(['Nita'], Swimmer::pluck('name')->all());
     }
 
     public function test_admin_adds_edits_and_deletes_swimmers_for_a_user(): void
@@ -88,8 +88,11 @@ class SwimmerTest extends TestCase
         $this->post('/dashboard/swimmers', ['is_owner' => false, 'name' => 'Nita'])->assertSessionHasErrors('customer');
         $this->post('/dashboard/swimmers', ['is_owner' => false, 'customer' => $this->customer->id, 'name' => 'Nita'])->assertSessionHasNoErrors();
         $swimmer = $this->customer->swimmers()->sole();
-        $this->put("/dashboard/swimmers/{$swimmer->id}", ['is_owner' => false, 'name' => 'Nita Sok'])->assertSessionHasNoErrors();
-        $this->get('/dashboard/swimmers')->assertInertia(fn (AssertableInertia $page) => $page->where('customers.data.0.swimmers.0.name', 'Nita Sok'));
+        $this->put("/dashboard/swimmers/{$swimmer->id}", ['is_owner' => false, 'name' => 'Nita Sok', 'age' => 9, 'start_level' => Swimmer::LEVELS[0], 'current_level' => Swimmer::LEVELS[1]])->assertSessionHasNoErrors();
+        $this->put("/dashboard/swimmers/{$swimmer->id}", ['is_owner' => false, 'name' => '', 'age' => 200, 'start_level' => 'Expert', 'current_level' => 'Expert'])
+            ->assertSessionHasErrors(['name', 'age', 'start_level', 'current_level']);
+        $this->get('/dashboard/swimmers')->assertInertia(fn (AssertableInertia $page) => $page->where('customers.data.0.swimmers.0.name', 'Nita Sok')
+            ->where('customers.data.0.swimmers.0.age', 9)->where('customers.data.0.swimmers.0.current_level', Swimmer::LEVELS[1]));
         $this->delete("/dashboard/swimmers/{$swimmer->id}");
         $this->assertModelMissing($swimmer);
     }
@@ -109,7 +112,7 @@ class SwimmerTest extends TestCase
 
     public function test_booking_for_a_swimmer_shows_their_name_to_staff(): void
     {
-        $swimmer = Swimmer::factory()->for($this->customer)->create(['name' => 'Nita', 'birth_year' => 2022]);
+        $swimmer = Swimmer::factory()->for($this->customer)->create(['name' => 'Nita', 'age' => 8]);
         $stranger = Swimmer::factory()->create();
         $request = fn (string $ref, int $id) => ['ref' => $ref, 'lesson_type' => 'private', 'length' => 60, 'date' => '2030-01-15', 'start' => '16:00',
             'coach' => null, 'name' => 'Dara', 'contact' => '012345678', 'swimmer' => $id];

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Booking;
 use App\Models\Customer;
+use App\Models\Enquiry;
 use App\Models\LessonType;
 use App\Models\User;
 use Database\Seeders\SiteSeeder;
@@ -41,11 +42,11 @@ class CustomerAccountTest extends TestCase
      *
      * @param  array<string, mixed>  $claims
      */
-    private function signInWith(string $provider, array $claims = []): TestResponse
+    private function signInWith(string $provider, array $claims = [], ?string $next = null): TestResponse
     {
         $body = json_encode(['iss' => self::ISSUERS[$provider], 'aud' => '12345', 'exp' => now()->addHour()->timestamp, 'sub' => '777', 'name' => 'Dara', ...$claims]);
         $this->idToken = 'x.'.rtrim(strtr(base64_encode($body), '+/', '-_'), '=').'.x';
-        parse_str(parse_url($this->get("/sign-in/$provider")->headers->get('Location'), PHP_URL_QUERY), $sent);
+        parse_str(parse_url($this->get("/sign-in/$provider".($next ? '?next='.urlencode($next) : ''))->headers->get('Location'), PHP_URL_QUERY), $sent);
 
         return $this->get("/auth/$provider/callback?".http_build_query(['code' => 'abc', 'state' => $sent['state']]));
     }
@@ -147,6 +148,36 @@ class CustomerAccountTest extends TestCase
         foreach (['/dashboard', '/dashboard/users', '/dashboard/calendar'] as $url) {
             $this->get($url)->assertRedirect('/login');
         }
+    }
+
+    public function test_visitors_can_look_but_must_sign_in_to_send_anything(): void
+    {
+        $this->travelTo('2030-01-10');
+        $booking = ['ref' => 'AQ-300115-ABC', 'lesson_type' => 'private', 'length' => 60, 'date' => '2030-01-15', 'start' => '16:00', 'coach' => null,
+            'name' => 'Dara', 'contact' => '012345678'];
+
+        foreach (['/', '/coaches', '/pricing', '/book', '/contact'] as $url) {
+            $this->get($url)->assertOk();
+        }
+        $this->postJson('/bookings', $booking)->assertUnauthorized();
+        $this->postJson('/enquiries', ['name' => 'Dara'])->assertUnauthorized();
+        $this->post('/enquiries', ['name' => 'Dara'])->assertRedirect();
+        $this->assertSame([0, 0], [Booking::count(), Enquiry::count()]);
+
+        $this->actingAs(Customer::factory()->create(), 'customer');
+        $this->postJson('/bookings', $booking)->assertCreated();
+        $this->postJson('/enquiries', ['name' => 'Dara'])->assertCreated();
+    }
+
+    public function test_signing_in_goes_back_to_the_page_that_asked_for_it(): void
+    {
+        $this->get('/sign-in?next=/book')->assertInertia(fn (AssertableInertia $page) => $page->where('next', '/book'));
+        $this->get('/sign-in?next=https://evil.example')->assertInertia(fn (AssertableInertia $page) => $page->where('next', null));
+
+        $this->signInWith('google', next: '/book')->assertRedirect('/book');
+        $this->get('/sign-in?next=/contact')->assertRedirect('/contact');
+        $this->post('/sign-out');
+        $this->signInWith('google', next: 'https://evil.example')->assertRedirect('/account');
     }
 
     public function test_a_signed_in_booking_shows_only_on_that_swimmers_page(): void

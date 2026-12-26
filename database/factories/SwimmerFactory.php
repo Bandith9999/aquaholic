@@ -21,8 +21,9 @@ class SwimmerFactory extends Factory
         return [
             'customer_id' => Customer::factory(),
             'name' => fake()->firstName(),
-            'birth_year' => 2020,
-            'level' => Swimmer::LEVELS[0],
+            'age' => 8,
+            'start_level' => Swimmer::LEVELS[0],
+            'current_level' => Swimmer::LEVELS[0],
         ];
     }
 }

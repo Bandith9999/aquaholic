@@ -1,15 +1,25 @@
-/* Add or edit a swimmer: used on the user's own page and by staff in the dashboard. */
+/* Dashboard: an admin or coach adds or edits a user's swimmer. */
 import { useForm } from '@inertiajs/react';
 import { Field, TextInput } from '@/components/dashboard/fields';
 
-/* path: where to save. owner: the account owner's name. ownerTaken: the owner is already a swimmer.
-   customer: the user account's id, when staff add a swimmer for them. */
+function LevelSelect({ value, levels, onChange }) {
+  return (
+    <select value={value} onChange={e => onChange(e.target.value)}>
+      <option value="">Not sure yet</option>
+      {levels.map(l => <option key={l} value={l}>{l}</option>)}
+    </select>
+  );
+}
+
+/* path: where to save. owner: the account owner's name. ownerTaken: the owner is already a swimmer. customer: the user account's id. */
 export function SwimmerForm({ path, swimmer, owner, ownerTaken, customer, levels, onDone }) {
   const canBeOwner = !ownerTaken || !!swimmer?.is_owner;
-  const labels = customer ? ['Account owner', 'Their child'] : ['Me', 'My child'];
-  const form = useForm({ is_owner: swimmer?.is_owner ?? false, name: swimmer?.name || '', birth_year: swimmer?.birth_year || '', level: swimmer?.level || '', notes: swimmer?.notes || '', ...(customer ? { customer } : {}) });
+  const labels = ['Account owner', 'Their child'];
+  const form = useForm({ is_owner: swimmer?.is_owner ?? false, name: swimmer?.name || '', age: swimmer?.age ?? '', start_level: swimmer?.start_level || '', current_level: swimmer?.current_level || '', notes: swimmer?.notes || '', customer });
   // choosing the owner fills in their name; choosing a child clears it again
   const setOwner = is => form.setData(d => ({ ...d, is_owner: is, name: is ? d.name || owner : d.name === owner ? '' : d.name }));
+  // a new swimmer is still at the level they start at
+  const setStart = level => form.setData(d => ({ ...d, start_level: level, current_level: d.current_level === d.start_level ? level : d.current_level }));
   const submit = e => {
     e.preventDefault();
     const options = { preserveScroll: true, onSuccess: onDone };
@@ -27,14 +37,14 @@ export function SwimmerForm({ path, swimmer, owner, ownerTaken, customer, levels
         </fieldset>
       )}
       <Field label="Name" error={form.errors.name || form.errors.customer}><TextInput form={form} name="name" required maxLength={120} autoFocus /></Field>
-      <Field label="Birth year (optional)" error={form.errors.birth_year}><TextInput form={form} name="birth_year" type="number" inputMode="numeric" min={1920} max={new Date().getFullYear()} /></Field>
-      <Field label="Level (optional)" error={form.errors.level}>
-        <select value={form.data.level} onChange={e => form.setData('level', e.target.value)}>
-          <option value="">Not sure yet</option>
-          {levels.map(l => <option key={l} value={l}>{l}</option>)}
-        </select>
+      <Field label="Age (optional)" error={form.errors.age}><TextInput form={form} name="age" type="number" inputMode="numeric" min={0} max={110} /></Field>
+      <Field label="Progress: started at" error={form.errors.start_level}>
+        <LevelSelect value={form.data.start_level} levels={levels} onChange={setStart} />
       </Field>
-      <Field label="Notes (optional)" error={form.errors.notes}><TextInput form={form} name="notes" maxLength={1000} placeholder="Goals or anything the coach should know" /></Field>
+      <Field label="Progress: now at" error={form.errors.current_level}>
+        <LevelSelect value={form.data.current_level} levels={levels} onChange={level => form.setData('current_level', level)} />
+      </Field>
+      <Field label="Notes for staff (optional)" error={form.errors.notes}><TextInput form={form} name="notes" maxLength={1000} placeholder="Goals or anything the coach should know" /></Field>
       <div className="sw-actions">
         <button type="submit" className="d-btn" disabled={form.processing}>Save swimmer</button>
         <button type="button" className="d-btn ghost" onClick={onDone}>Cancel</button>

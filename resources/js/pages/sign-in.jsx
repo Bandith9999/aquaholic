@@ -1,4 +1,4 @@
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, usePage } from '@inertiajs/react';
 import SiteLayout from '@/layouts/site-layout';
 import { TelegramIcon } from '@/components/icons';
 
@@ -12,7 +12,7 @@ const GoogleLogo = () => (
 );
 const BUTTONS = { google: ['Continue with Google', GoogleLogo], telegram: ['Continue with Telegram', TelegramIcon] };
 
-export default function SignIn() {
+export default function SignIn({ next }) {
   const { errors, account } = usePage().props;
   const providers = account?.providers || [];
   return (
@@ -20,15 +20,14 @@ export default function SignIn() {
       <Head title="Sign in | Aquaholic Swim Club" />
       <div className="acc-card">
         <h1>Sign in or sign up</h1>
-        <p>See your lessons and book faster.</p>
+        <p>Sign in to book lessons and send enquiries.</p>
         {errors.sign_in && <p className="acc-error" role="alert">{errors.sign_in}</p>}
         {/* plain links: these leave the site */}
         {providers.map(id => {
           const [label, Icon] = BUTTONS[id];
-          return <a key={id} className={'acc-provider is-' + id} href={`/sign-in/${id}`}><Icon /><span>{label}</span></a>;
+          return <a key={id} className={'acc-provider is-' + id} href={`/sign-in/${id}` + (next ? '?next=' + next : '')}><Icon /><span>{label}</span></a>;
         })}
         {!providers.length && <p className="acc-error">Sign in is not available yet.</p>}
-        <p className="acc-note"><Link href="/book">Book without an account</Link></p>
       </div>
     </section>
   );

@@ -47,7 +47,7 @@ class DashboardNotificationTest extends TestCase
 
     public function test_website_request_tells_admins_and_the_chosen_coach(): void
     {
-        $this->postJson('/bookings', [
+        $this->sendAsUser('/bookings', [
             'ref' => 'AQ-300115-ABC', 'lesson_type' => 'private', 'length' => 60, 'date' => '2030-01-15', 'start' => '16:00',
             'coach' => 'puch', 'name' => 'Dara', 'contact' => '012345678',
         ])->assertCreated();
@@ -59,7 +59,7 @@ class DashboardNotificationTest extends TestCase
 
     public function test_enquiry_tells_admins_only(): void
     {
-        $this->postJson('/enquiries', ['name' => 'Dara'])->assertCreated();
+        $this->sendAsUser('/enquiries', ['name' => 'Dara'])->assertCreated();
 
         $this->assertSame(['New enquiry'], $this->titles($this->admin));
         $this->assertSame([], $this->titles($this->puch));
@@ -92,7 +92,7 @@ class DashboardNotificationTest extends TestCase
 
     public function test_each_account_sees_and_opens_only_its_own(): void
     {
-        $this->postJson('/enquiries', ['name' => 'Dara']);
+        $this->sendAsUser('/enquiries', ['name' => 'Dara']);
         $notice = $this->admin->notifications()->first();
 
         $this->actingAs($this->puch)->get('/dashboard')->assertInertia(fn (AssertableInertia $page) => $page
@@ -108,7 +108,7 @@ class DashboardNotificationTest extends TestCase
     public function test_mark_all_as_read_leaves_other_accounts_alone(): void
     {
         $other = User::factory()->create(['role' => 'admin']);
-        $this->postJson('/enquiries', ['name' => 'Dara']);
+        $this->sendAsUser('/enquiries', ['name' => 'Dara']);
 
         $this->actingAs($this->admin)->post('/dashboard/notifications/read')->assertRedirect();
 

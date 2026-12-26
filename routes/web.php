@@ -31,8 +31,11 @@ Route::controller(PageController::class)->group(function () {
     Route::get('/book', 'book')->name('book');
 });
 
-Route::post('/enquiries', [EnquiryController::class, 'store'])->middleware('throttle:10,1')->name('enquiries.store');
-Route::post('/bookings', [BookingRequestController::class, 'store'])->middleware('throttle:10,1')->name('bookings.store');
+// anyone can look around; sending something needs a user account
+Route::middleware(['auth:customer', 'throttle:10,1'])->group(function () {
+    Route::post('/enquiries', [EnquiryController::class, 'store'])->name('enquiries.store');
+    Route::post('/bookings', [BookingRequestController::class, 'store'])->name('bookings.store');
+});
 
 // old addresses from the HTML template keep working
 foreach ([
@@ -46,10 +49,7 @@ foreach ([
 | Swimmers' accounts: Google or Telegram
 */
 Route::get('/account', AccountController::class)->name('account');
-Route::get('/account/swimmers', [AccountSwimmerController::class, 'index'])->name('account.swimmers');
-Route::post('/account/swimmers', [AccountSwimmerController::class, 'store']);
-Route::put('/account/swimmers/{swimmer}', [AccountSwimmerController::class, 'update'])->whereNumber('swimmer');
-Route::delete('/account/swimmers/{swimmer}', [AccountSwimmerController::class, 'destroy'])->whereNumber('swimmer');
+Route::get('/account/swimmers', AccountSwimmerController::class)->name('account.swimmers');
 Route::controller(CustomerSignInController::class)->group(function () {
     Route::get('/sign-in', 'create')->name('sign-in');
     Route::get('/sign-in/{provider}', 'redirect')->middleware('throttle:20,1')->name('customer.redirect');
@@ -64,12 +64,12 @@ Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'create'])->name('login');
     Route::post('/login', [LoginController::class, 'store'])->middleware('throttle:5,1');
 });
-Route::post('/logout', [LoginController::class, 'destroy'])->middleware('auth')->name('logout');
+Route::post('/logout', [LoginController::class, 'destroy'])->middleware('auth:web')->name('logout');
 
 /*
 | Dashboard: coaches edit their own profile and schedule; admins can edit everything
 */
-Route::middleware('auth')->prefix('dashboard')->name('dashboard.')->group(function () {
+Route::middleware('auth:web')->prefix('dashboard')->name('dashboard.')->group(function () {
     Route::get('/', DashboardController::class)->name('index');
     Route::get('/calendar', CalendarController::class)->name('calendar');
     Route::post('/notifications/read', [NotificationController::class, 'readAll'])->name('notifications.read');

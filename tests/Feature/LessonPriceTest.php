@@ -75,8 +75,8 @@ class LessonPriceTest extends TestCase
             ->where('lengths', [45, 90])->where('packageDiscounts', ['45' => 15, '90' => 25])
             ->where('lessons.0.prices', ['45' => 25, '90' => 40]));
         $request = ['lesson_type' => 'private', 'date' => '2030-01-15', 'start' => '16:00', 'coach' => null, 'name' => 'Dara', 'contact' => '012'];
-        $this->postJson('/bookings', [...$request, 'ref' => 'AQ-300115-AAA', 'length' => 90])->assertCreated();
-        $this->postJson('/bookings', [...$request, 'ref' => 'AQ-300115-BBB', 'length' => 30])->assertJsonValidationErrors('length');
+        $this->sendAsUser('/bookings', [...$request, 'ref' => 'AQ-300115-AAA', 'length' => 90])->assertCreated();
+        $this->sendAsUser('/bookings', [...$request, 'ref' => 'AQ-300115-BBB', 'length' => 30])->assertJsonValidationErrors('length');
     }
 
     public function test_deleted_lesson_leaves_the_website_but_its_bookings_stay(): void
@@ -92,7 +92,7 @@ class LessonPriceTest extends TestCase
 
         $this->get('/pricing')->assertInertia(fn (AssertableInertia $page) => $page->has('lessons', 3)->where('lessons.0.id', 'sibling'));
         $this->assertSame('Private 1:1', $booking->refresh()->toDashboardArray(true)['lesson']);
-        $this->postJson('/bookings', ['ref' => 'AQ-300115-AAA', 'lesson_type' => 'private', 'length' => 60, 'date' => '2030-01-15',
+        $this->sendAsUser('/bookings', ['ref' => 'AQ-300115-AAA', 'lesson_type' => 'private', 'length' => 60, 'date' => '2030-01-15',
             'start' => '16:00', 'coach' => null, 'name' => 'Dara', 'contact' => '012'])->assertJsonValidationErrors('lesson_type');
     }
 

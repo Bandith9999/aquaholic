@@ -6,6 +6,12 @@ import { SwimmerForm } from '@/components/swimmer-form';
 
 const PATH = '/dashboard/swimmers';
 
+/* "Start → now" once they have moved up */
+function Progress({ swimmer: { start_level: start, current_level: now } }) {
+  if (!start || !now || start === now) return now || start || '—';
+  return <><span className="muted">{start} →</span><br /><b>{now}</b></>;
+}
+
 export default function Swimmers({ customers, levels }) {
   const isAdmin = usePage().props.auth.user.role === 'admin';
   const [editing, setEditing] = useState(null); // a swimmer's id, or 'new-' and the user's id
@@ -23,12 +29,12 @@ export default function Swimmers({ customers, levels }) {
           </header>
           {c.swimmers.length > 0 && (
             <table className="d-table">
-              <thead><tr><th>Swimmer</th><th>Age</th><th>Level</th><th>Notes</th><th /></tr></thead>
+              <thead><tr><th>Swimmer</th><th>Age</th><th>Progress</th><th>Notes</th><th /></tr></thead>
               <tbody>{c.swimmers.map(s => editing === s.id ? (
                 <tr key={s.id}><td colSpan="5"><SwimmerForm {...shared(c)} swimmer={s} onDone={close} /></td></tr>
               ) : (
                 <tr key={s.id}>
-                  <td><b>{s.name}</b><br /><span className="muted">{s.is_owner ? 'Account owner' : 'Child'}</span></td><td>{s.age || '—'}</td><td>{s.level || '—'}</td><td className="wrap">{s.notes || '—'}</td>
+                  <td><b>{s.name}</b><br /><span className="muted">{s.is_owner ? 'Account owner' : 'Child'}</span></td><td>{s.age ?? '—'}</td><td><Progress swimmer={s} /></td><td className="wrap">{s.notes || '—'}</td>
                   <td className="right nowrap">
                     <button type="button" className="d-btn ghost small" onClick={() => setEditing(s.id)}>Edit</button>{' '}
                     {isAdmin && <button type="button" className="d-btn ghost small danger" onClick={() => remove(s)}>Delete</button>}

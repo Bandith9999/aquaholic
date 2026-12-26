@@ -18,13 +18,21 @@ use RuntimeException;
 /** Swimmers sign up and sign in with Google or Telegram. Staff use LoginController. */
 class CustomerSignInController extends Controller
 {
-    public function create(): Response|RedirectResponse
+    /** Pages that ask visitors to sign in and get them back afterwards. */
+    private const RETURN_TO = ['/book', '/contact'];
+
+    public function create(Request $request): Response|RedirectResponse
     {
         if (Auth::guard('customer')->check()) {
-            return redirect()->route('account');
+            return redirect($this->next($request) ?? route('account'));
         }
 
-        return Inertia::render('sign-in');
+        return Inertia::render('sign-in', ['next' => $this->next($request)]);
+    }
+
+    private function next(Request $request): ?string
+    {
+        return in_array($request->query('next'), self::RETURN_TO, true) ? $request->query('next') : null;
     }
 
     /**
@@ -37,8 +45,9 @@ class CustomerSignInController extends Controller
 
         $home = rtrim((string) config('app.url'), '/');
         if ($request->getHost() !== parse_url($home, PHP_URL_HOST)) {
-            return redirect()->away($home.route('customer.redirect', $provider, absolute: false));
+            return redirect()->away($home.route('customer.redirect', [$provider, 'next' => $this->next($request)], absolute: false));
         }
+        $request->session()->put('sign_in_next', $this->next($request));
 
         return redirect()->away(SocialSignIn::authorizeUrl($request, $provider));
     }
@@ -47,6 +56,7 @@ class CustomerSignInController extends Controller
     public function callback(Request $request, string $provider): RedirectResponse
     {
         abort_unless(SocialSignIn::isReady($provider), 404);
+        $next = $request->session()->pull('sign_in_next');
 
         try {
             $claims = SocialSignIn::claims($request, $provider);
@@ -55,7 +65,7 @@ class CustomerSignInController extends Controller
                 report($e);
             }
 
-            return redirect()->route('sign-in')->withErrors(['sign_in' => 'Sign in did not finish. Please try again.']);
+            return redirect()->route('sign-in', ['next' => $next])->withErrors(['sign_in' => 'Sign in did not finish. Please try again.']);
         }
 
         $username = $claims['preferred_username'] ?? null;
@@ -70,7 +80,7 @@ class CustomerSignInController extends Controller
         Auth::guard('customer')->login($customer, remember: true);
         $request->session()->regenerate();
 
-        return redirect()->route('account');
+        return redirect($next ?? route('account'));
     }
 
     /** Signs out the swimmer only; a staff login in the same browser stays. */

@@ -10,15 +10,15 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Validation\Rule;
 
-/** Someone a user account books lessons for: the account owner or their child. Added by the user, or by an admin or coach for them. */
-#[Fillable(['is_owner', 'name', 'birth_year', 'level', 'notes'])]
+/** Someone a user account books lessons for: the account owner or their child. Only admins and coaches add them. */
+#[Fillable(['is_owner', 'name', 'age', 'start_level', 'current_level', 'notes'])]
 class Swimmer extends Model
 {
     /** @use HasFactory<SwimmerFactory> */
     use HasFactory;
 
-    /** The same levels as on the enquiry form. */
-    public const LEVELS = ['Beginner / new to swimming', 'Some water confidence', 'Can swim independently', 'Looking to improve technique', 'Adult learner'];
+    /** Steps of progress, first to last. */
+    public const LEVELS = ['Beginner / new to swimming', 'Some water confidence', 'Can swim independently', 'Looking to improve technique'];
 
     /** @return array<string, string> */
     protected function casts(): array
@@ -45,20 +45,16 @@ class Swimmer extends Model
                 }
             }],
             'name' => ['required', 'string', 'max:120'],
-            'birth_year' => ['nullable', 'integer', 'between:1920,'.now()->year],
-            'level' => ['nullable', Rule::in(self::LEVELS)],
+            'age' => ['nullable', 'integer', 'between:0,110'],
+            'start_level' => ['nullable', Rule::in(self::LEVELS)],
+            'current_level' => ['nullable', Rule::in(self::LEVELS)],
             'notes' => ['nullable', 'string', 'max:1000'],
         ];
-    }
-
-    public function ageText(): ?string
-    {
-        return $this->birth_year ? (string) (now()->year - $this->birth_year) : null;
     }
 
     /** @return array<string, mixed> */
     public function toFormArray(): array
     {
-        return [...$this->only(['id', 'is_owner', 'name', 'birth_year', 'level', 'notes']), 'age' => $this->ageText()];
+        return $this->only(['id', 'is_owner', 'name', 'age', 'start_level', 'current_level', 'notes']);
     }
 }

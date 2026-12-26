@@ -1,11 +1,12 @@
 /* Book a lesson: lesson, calendar, time, coach, then a Telegram request (also saved for the club).
    Weekly hours, confirmed bookings and time off come from the database. */
-import { usePage } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { hasTelegram, postJson, telegramUrl } from '@/lib/site';
 import { CheckIcon, ChevronLeft, ChevronRight } from '@/components/icons';
 import { CoachPhoto } from '@/components/coaches';
 
+const CHOICES = 'aqua-booking'; // a visitor's choices, kept while they sign in
 const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const pad = n => String(n).padStart(2, '0');
 const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
@@ -21,7 +22,7 @@ const swimmers = ratio => { const n = ratio.split(':')[1]; return '1 coach : ' +
 
 export default function Booking({ settings, lessons, lengths, coaches: allCoaches, availability, bookings, timeOff }) {
   const { account, swimmers: mySwimmers = [] } = usePage().props;
-  const customer = account?.customer; // signed in: name and contact are filled in
+  const customer = account?.customer; // only signed-in users can send a request
   const S = { step: 30, daysAhead: 42, minNoticeHours: 12, ...settings };
   const coaches = allCoaches.filter(c => availability[c.id]);
   const today = useMemo(() => midnight(new Date()), []);
@@ -82,6 +83,21 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
     ['time', time != null, time != null ? fromMin(time) + '\u2013' + fromMin(time + len) : date ? fmtShort(date) : ''],
     ['coach', !!coach, coach ? coachName(coach) : ''],
   ];
+  const keepChoices = () => sessionStorage.setItem(CHOICES, JSON.stringify({ lesson, len, date: date && ymd(date), time, coach }));
+  useEffect(() => {
+    const kept = customer && JSON.parse(sessionStorage.getItem(CHOICES) || 'null');
+    if (!kept) return;
+    sessionStorage.removeItem(CHOICES);
+    if (!lessons.some(l => l.id === kept.lesson) || !lengths.includes(kept.len)) return;
+    setLesson(kept.lesson); setLen(kept.len);
+    const d = kept.date && midnight(new Date(kept.date + 'T00:00:00'));
+    if (!d || !bookable(d)) return;
+    setDate(d); setMonth(new Date(d.getFullYear(), d.getMonth(), 1));
+    const free = slotsFor(d, kept.len).get(kept.time); // someone may have taken it meanwhile
+    if (!free) return;
+    setTime(kept.time);
+    if (kept.coach === 'any' ? free.length > 1 : free.includes(kept.coach)) setCoach(kept.coach);
+  }, []);
   const openStep = (steps.find(s => !s[1]) || [null])[0];
   const lastOpen = useRef(undefined);
   useEffect(() => {
@@ -139,8 +155,9 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
       name: f.get('Name'), contact: f.get('Contact'), swimmer: swimmer || null, swimmer_age: f.get('Swimmer age'), location: f.get('Location'), notes: f.get('Notes'),
     });
     const request = { ref, when: fmtDate(date) + ', ' + fromMin(time) + ' with ' + coachName(coach) };
+    // signed out meanwhile, e.g. in another tab
+    saved.then(r => { if (r.status === 401) { keepChoices(); router.visit('/sign-in?next=/book'); } }).catch(() => {});
     if (telegram) {
-      saved.catch(() => {});
       setDone(request);
     } else {
       // no Telegram message to fall back on: only finish once the club has the request
@@ -233,6 +250,7 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
               <div><dt>Coach</dt><dd>{coach ? coachName(coach) : '—'}</dd></div>
               <div className="bk-total"><dt>Price</dt><dd>{price != null ? '$' + price + (perSwimmer ? ' per swimmer' : '') : '—'}</dd></div>
             </dl>
+            {customer ? <>
             <div className="bk-fields">
               <div className="field"><label htmlFor="bkName">Your name <span className="req" aria-hidden="true">*</span></label><input id="bkName" name="Name" defaultValue={customer?.name} required autoComplete="name" /></div>
               <div className="field"><label htmlFor="bkContact">Phone / Telegram <span className="req" aria-hidden="true">*</span></label><input id="bkContact" name="Contact" defaultValue={customer?.contact ?? undefined} required autoComplete="tel" /></div>
@@ -245,6 +263,7 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
             <button className="btn bk-send" type="submit" disabled={!complete}>Send booking request ↗</button>
             {failed && <p className="bk-note" role="alert">Your request could not be sent. Please try again.</p>}
             <p className="bk-note">{telegram ? 'Your time is held once we confirm on Telegram.' : 'Your time is held once we contact you to confirm.'}</p>
+            </> : <Link className="btn bk-send" href="/sign-in?next=/book" onClick={keepChoices}>Sign in to book</Link>}
           </form>
           <div ref={doneRef} className="bk-card bk-done" hidden={!done} role="status">
             <span className="bk-done-icon"><CheckIcon /></span><h2>{telegram ? 'Request ready' : 'Request sent'}</h2>

@@ -1,0 +1,33 @@
+<?php
+
+namespace App\Http\Controllers\Site;
+
+use App\Http\Controllers\Controller;
+use App\Models\Booking;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Auth;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/** A signed-in swimmer's own page with the lessons they booked. */
+class AccountController extends Controller
+{
+    public function __invoke(): Response|RedirectResponse
+    {
+        $customer = Auth::guard('customer')->user();
+        if (! $customer) {
+            return redirect()->route('sign-in');
+        }
+
+        return Inertia::render('account', [
+            'bookings' => $customer->bookings()->with(['lessonType', 'coach', 'swimmer'])
+                ->orderByDesc('date')->orderByDesc('start_time')->limit(100)->get()
+                ->map(fn (Booking $b) => [
+                    'ref' => $b->ref, 'swimmer' => $b->swimmerName(), 'status' => $b->status, 'date' => $b->date->format('Y-m-d'),
+                    'start' => substr($b->start_time, 0, 5), 'length' => $b->length, 'endsAt' => $b->endsAt()->toIso8601String(),
+                    'lesson' => $b->lessonType ? $b->lessonType->name.' '.$b->lessonType->ratio : '',
+                    'coach' => $b->coach?->name, 'location' => $b->location,
+                ]),
+        ]);
+    }
+}

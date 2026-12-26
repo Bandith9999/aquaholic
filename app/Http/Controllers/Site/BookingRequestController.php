@@ -10,6 +10,7 @@ use App\Models\SessionLength;
 use App\Support\Notify;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 
 /**
@@ -30,24 +31,30 @@ class BookingRequestController extends Controller
             'name' => ['required', 'string', 'max:120'],
             'contact' => ['required', 'string', 'max:120'],
             'swimmer_age' => ['nullable', 'string', 'max:60'],
+            'swimmer' => ['nullable', 'integer'],
             'location' => ['nullable', 'string', 'max:1000'],
             'notes' => ['nullable', 'string', 'max:3000'],
         ]);
 
+        $customer = Auth::guard('customer')->user();
+        $swimmer = isset($data['swimmer']) ? $customer?->swimmers()->find($data['swimmer']) : null; // only their own
         $booking = Booking::create([
             'ref' => $data['ref'],
             'lesson_type_id' => LessonType::where('slug', $data['lesson_type'])->value('id'),
             'coach_id' => $data['coach'] ? Coach::where('slug', $data['coach'])->value('id') : null,
+            'customer_id' => $customer?->id,
+            'swimmer_id' => $swimmer?->id,
             'date' => $data['date'],
             'start_time' => $data['start'],
             'length' => $data['length'],
             'customer_name' => $data['name'],
             'contact' => $data['contact'],
-            'swimmer_age' => $data['swimmer_age'] ?? null,
+            'swimmer_age' => $swimmer?->ageText() ?? $data['swimmer_age'] ?? null,
             'location' => $data['location'] ?? null,
             'notes' => $data['notes'] ?? null,
         ]);
 
+        $customer?->update(['contact' => $data['contact']]); // filled in for them next time
         Notify::bookingRequested($booking);
 
         return response()->json(['saved' => true], 201);

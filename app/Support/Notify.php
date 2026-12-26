@@ -65,7 +65,7 @@ class Notify
     /** @param  Collection<int, User>  $users */
     private static function send(Collection $users, string $kind, string $title, Booking $booking): void
     {
-        $body = $booking->customer_name.', '.$booking->date->format('D j M').' at '.substr($booking->start_time, 0, 5);
+        $body = $booking->swimmerName().', '.$booking->date->format('D j M').' at '.substr($booking->start_time, 0, 5);
         if ($booking->status === 'cancelled') {
             $body .= '. By '.$booking->cancelled_by.': '.$booking->cancel_reason;
         } elseif ($booking->status === 'done' && $booking->report_note) {

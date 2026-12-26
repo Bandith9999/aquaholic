@@ -66,6 +66,7 @@ export function BookingDialog({ booking: b, coaches = [], step: firstStep = 'vie
         <div className="bd-when"><b>{fmtDay(b.date)}</b><span>{b.start} – {endTime(b.start, b.length)}</span><span className={'badge ' + b.status}>{statusLabel(b.status)}</span></div>
         <dl className="bd-list">
           <div><dt>Swimmer</dt><dd>{b.customer}{b.age && `, age ${b.age}`}</dd></div>
+          {step !== 'report' && b.bookedBy && <div><dt>Booked by</dt><dd>{b.bookedBy}</dd></div>}
           {step !== 'report' && b.contact && <div><dt>Contact</dt><dd>{b.contact}</dd></div>}
           <div><dt>Lesson</dt><dd>{b.lesson} · {b.length} min</dd></div>
           {step !== 'confirm' && step !== 'report' && <div><dt>Coach</dt><dd>{b.coachName || 'Any available coach'}</dd></div>}

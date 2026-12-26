@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin;
+use App\Http\Controllers\Auth\CustomerSignInController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Dashboard\BookingReportController;
 use App\Http\Controllers\Dashboard\CalendarController;
@@ -8,6 +9,9 @@ use App\Http\Controllers\Dashboard\CoachProfileController;
 use App\Http\Controllers\Dashboard\DashboardController;
 use App\Http\Controllers\Dashboard\NotificationController;
 use App\Http\Controllers\Dashboard\ScheduleController;
+use App\Http\Controllers\Dashboard\SwimmerController;
+use App\Http\Controllers\Site\AccountController;
+use App\Http\Controllers\Site\AccountSwimmerController;
 use App\Http\Controllers\Site\BookingRequestController;
 use App\Http\Controllers\Site\EnquiryController;
 use App\Http\Controllers\Site\PageController;
@@ -39,7 +43,22 @@ foreach ([
 }
 
 /*
-| Sign in
+| Swimmers' accounts: Google or Telegram
+*/
+Route::get('/account', AccountController::class)->name('account');
+Route::get('/account/swimmers', [AccountSwimmerController::class, 'index'])->name('account.swimmers');
+Route::post('/account/swimmers', [AccountSwimmerController::class, 'store']);
+Route::put('/account/swimmers/{swimmer}', [AccountSwimmerController::class, 'update'])->whereNumber('swimmer');
+Route::delete('/account/swimmers/{swimmer}', [AccountSwimmerController::class, 'destroy'])->whereNumber('swimmer');
+Route::controller(CustomerSignInController::class)->group(function () {
+    Route::get('/sign-in', 'create')->name('sign-in');
+    Route::get('/sign-in/{provider}', 'redirect')->middleware('throttle:20,1')->name('customer.redirect');
+    Route::get('/auth/{provider}/callback', 'callback')->middleware('throttle:20,1')->name('customer.callback');
+    Route::post('/sign-out', 'destroy')->name('customer.sign-out');
+});
+
+/*
+| Staff sign in
 */
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'create'])->name('login');
@@ -71,9 +90,13 @@ Route::middleware('auth')->prefix('dashboard')->name('dashboard.')->group(functi
     Route::post('/bookings/{booking}/report', [BookingReportController::class, 'update'])->name('bookings.report');
     Route::get('/bookings/{booking}/report/{name}', [BookingReportController::class, 'photo'])->name('bookings.report.photo');
 
+    // coaches add swimmers for the users they have lessons with (SwimmerPolicy)
+    Route::resource('swimmers', SwimmerController::class)->only(['index', 'store', 'update', 'destroy']);
+
     Route::middleware('can:admin')->group(function () {
         Route::resource('coaches', Admin\CoachController::class)->only(['index', 'store', 'destroy']);
         Route::resource('users', Admin\UserController::class)->only(['index', 'store', 'update', 'destroy']);
+        Route::resource('customers', Admin\CustomerController::class)->only(['index', 'destroy']);
         Route::resource('bookings', Admin\BookingController::class)->only(['index', 'destroy']);
         Route::resource('enquiries', Admin\EnquiryController::class)->only(['index', 'update', 'destroy']);
         Route::resource('news', Admin\NewsPostController::class)->except(['show'])->parameters(['news' => 'newsPost']);

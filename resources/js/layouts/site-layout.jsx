@@ -2,7 +2,7 @@ import { Link, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import { setTelegramLink } from '@/lib/site';
 import { playSplashTap, prepareSplash, splashAt } from '@/lib/splash';
-import { PinIcon, ChatIcon } from '@/components/icons';
+import { PinIcon, ChatIcon, UserIcon } from '@/components/icons';
 import { SocialLinks, activeNetworks } from '@/components/social-links';
 
 const NAV = [
@@ -25,6 +25,8 @@ export default function SiteLayout({ children }) {
   const { url, props } = usePage();
   const path = url.split(/[?#]/)[0];
   const user = props.auth?.user;
+  const { customer, providers = [] } = props.account || {};
+  const accountLink = customer ? ['/account', 'My account'] : providers.length ? ['/sign-in', 'Sign in'] : null;
   const site = props.site?.content || {};
   const contact = site.contact || {};
   const social = site.social || {};
@@ -111,9 +113,11 @@ export default function SiteLayout({ children }) {
               const active = href === '/' ? path === '/' : path.startsWith(href);
               return <Link key={href} href={href} className={active ? 'active' : undefined} aria-current={active ? 'page' : undefined}>{label}</Link>;
             })}
+            {accountLink && <Link className={'nav-account-text' + (path.startsWith(accountLink[0]) ? ' active' : '')} href={accountLink[0]}>{accountLink[1]}</Link>}
           </nav>
           <div className="nav-actions">
             <Link className="navcta" href="/book">Book a lesson</Link>
+            {accountLink && <Link className={'nav-account' + (customer ? ' is-in' : '')} href={accountLink[0]} aria-label={accountLink[1]} title={accountLink[1]}><UserIcon /></Link>}
             <div className="lang-switch" role="group" aria-label="Language" data-no-i18n>
               <button type="button" lang="en" aria-pressed={lang === 'en'} onClick={() => setLang('en')}>EN</button>
               <button type="button" lang="km" aria-pressed={lang === 'km'} onClick={() => setLang('km')}>ខ្មែរ</button>
@@ -155,7 +159,7 @@ export default function SiteLayout({ children }) {
             {socialCount > 0 && <div className="socials"><SocialLinks social={social} /></div>}
           </div>
         </div>
-        <div className="foot-bottom"><div className="container foot-bottom-inner"><span>© {new Date().getFullYear()} Aquaholic Swim Club. All rights reserved.</span>{footer.slogan && <span>{footer.slogan}</span>}<span className="staff-links"><Link href={user ? '/dashboard' : '/login'}>{user ? 'Dashboard' : 'Log in'}</Link></span></div></div>
+        <div className="foot-bottom"><div className="container foot-bottom-inner"><span>© {new Date().getFullYear()} Aquaholic Swim Club. All rights reserved.</span>{footer.slogan && <span>{footer.slogan}</span>}<span className="staff-links"><Link href={user ? '/dashboard' : '/login'}>{user ? 'Dashboard' : 'Staff log in'}</Link></span></div></div>
       </footer>
 
       {socialCount > 0 && (

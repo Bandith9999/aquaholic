@@ -18,7 +18,7 @@ class DashboardController extends Controller
         $user = $request->user();
         $coach = $user->coach;
 
-        $upcoming = Booking::with(['lessonType', 'coach', 'handledBy'])
+        $upcoming = Booking::with(['lessonType', 'coach', 'handledBy', 'swimmer'])
             ->when(! $user->isAdmin(), fn ($q) => $q->where('coach_id', $coach?->id ?? 0))
             ->whereIn('status', ['pending', 'confirmed'])
             ->whereDate('date', '>=', today())

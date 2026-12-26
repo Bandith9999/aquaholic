@@ -24,7 +24,7 @@ class BookingController extends Controller
     {
         $status = $request->query('status', 'upcoming');
 
-        $bookings = Booking::with(['lessonType', 'coach', 'handledBy'])
+        $bookings = Booking::with(['lessonType', 'coach', 'handledBy', 'swimmer'])
             ->when($status === 'upcoming', fn ($q) => $q->whereIn('status', ['pending', 'confirmed'])->whereDate('date', '>=', today()))
             ->when(in_array($status, Booking::STATUSES, true), fn ($q) => $q->where('status', $status))
             ->orderBy('date', $status === 'upcoming' ? 'asc' : 'desc')->orderBy('start_time')

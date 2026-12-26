@@ -10,6 +10,7 @@ use App\Models\LessonType;
 use App\Models\NewsPost;
 use App\Models\SessionLength;
 use App\Support\SiteContent;
+use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -79,6 +80,7 @@ class PageController extends Controller
         $slugs = $coaches->pluck('slug', 'id');
 
         return $this->page('book', [
+            'swimmers' => Auth::guard('customer')->user()?->swimmers()->orderByDesc('is_owner')->orderBy('name')->get(['id', 'name']) ?? [],
             'booking' => [
                 'settings' => [
                     'step' => $settings['step'],

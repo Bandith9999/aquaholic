@@ -9,7 +9,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
 /** A booking request from the website. Only confirmed bookings block a coach's time. */
-#[Fillable(['ref', 'lesson_type_id', 'coach_id', 'date', 'start_time', 'length', 'location', 'status',
+#[Fillable(['ref', 'lesson_type_id', 'coach_id', 'customer_id', 'swimmer_id', 'date', 'start_time', 'length', 'location', 'status',
     'cancelled_by', 'cancel_reason', 'handled_by_id', 'handled_at',
     'customer_name', 'contact', 'swimmer_age', 'notes', 'report_note', 'report_photos'])]
 class Booking extends Model
@@ -34,6 +34,23 @@ class Booking extends Model
     public function lessonType(): BelongsTo
     {
         return $this->belongsTo(LessonType::class)->withTrashed(); // deleted types keep their bookings
+    }
+
+    /** The signed-in swimmer who sent the request, if any. */
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class);
+    }
+
+    public function swimmer(): BelongsTo
+    {
+        return $this->belongsTo(Swimmer::class);
+    }
+
+    /** Who swims: the chosen swimmer, or the name typed on the form. */
+    public function swimmerName(): string
+    {
+        return $this->swimmer?->name ?? $this->customer_name;
     }
 
     /** The account that last confirmed, cancelled, reopened or finished this booking. */
@@ -86,7 +103,7 @@ class Booking extends Model
                 return ! $sameGroup && $other->startMinute() < $end && $start < $other->startMinute() + $other->length;
             });
         if ($clash) {
-            return $coach->name.' already has a lesson at '.substr($clash->start_time, 0, 5).' ('.$clash->customer_name.').';
+            return $coach->name.' already has a lesson at '.substr($clash->start_time, 0, 5).' ('.$clash->swimmerName().').';
         }
 
         $isAway = $coach->timeOffs()->whereDate('date', $this->date)->get()->contains(fn (CoachTimeOff $off) => $off->start_time === null
@@ -109,7 +126,7 @@ class Booking extends Model
             'location' => $this->location,
             'lesson' => $this->lessonType ? $this->lessonType->name.' '.$this->lessonType->ratio : '',
             'coach' => $this->coach?->slug, 'coachName' => $this->coach?->name,
-            'customer' => $this->customer_name, 'contact' => $this->contact, 'age' => $this->swimmer_age, 'notes' => $this->notes,
+            'customer' => $this->swimmerName(), 'bookedBy' => $this->swimmer && ! $this->swimmer->is_owner ? $this->customer_name : null, 'contact' => $this->contact, 'age' => $this->swimmer_age, 'notes' => $this->notes,
             'reportNote' => $this->report_note,
             'reportPhotos' => array_map(fn (string $name) => route('dashboard.bookings.report.photo', [$this->id, $name], false), $this->report_photos ?? []),
             ...($forAdmin ? [

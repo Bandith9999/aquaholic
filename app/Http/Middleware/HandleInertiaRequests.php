@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Support\SiteContent;
+use App\Support\SocialSignIn;
 use Illuminate\Http\Request;
 use Illuminate\Notifications\DatabaseNotification;
 use Inertia\Middleware;
@@ -40,22 +41,27 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'auth' => [
-                'user' => fn () => $request->user() ? [
-                    'id' => $request->user()->id,
-                    'name' => $request->user()->name,
-                    'email' => $request->user()->email,
-                    'role' => $request->user()->role,
-                    'coach' => $request->user()->coach?->only(['slug', 'name', 'role', 'photo', 'face']),
+                'user' => fn () => $request->user('web') ? [
+                    'id' => $request->user('web')->id,
+                    'name' => $request->user('web')->name,
+                    'email' => $request->user('web')->email,
+                    'role' => $request->user('web')->role,
+                    'coach' => $request->user('web')->coach?->only(['slug', 'name', 'role', 'photo', 'face']),
                 ] : null,
             ],
             // the signed-in account's own notifications, for the bell in the dashboard header
-            'notifications' => fn () => $request->user() && $request->is('dashboard', 'dashboard/*') ? [
-                'unread' => $request->user()->unreadNotifications()->count(),
-                'items' => $request->user()->notifications()->limit(15)->get()->map(fn (DatabaseNotification $n) => [
+            'notifications' => fn () => $request->user('web') && $request->is('dashboard', 'dashboard/*') ? [
+                'unread' => $request->user('web')->unreadNotifications()->count(),
+                'items' => $request->user('web')->notifications()->limit(15)->get()->map(fn (DatabaseNotification $n) => [
                     'id' => $n->id, 'kind' => $n->data['kind'], 'title' => $n->data['title'], 'body' => $n->data['body'],
                     'read' => $n->read_at !== null, 'at' => $n->created_at->toIso8601String(),
                 ]),
             ] : null,
+            // the signed-in swimmer, and which sign-in buttons work (public pages only)
+            'account' => fn () => $request->is('dashboard', 'dashboard/*', 'login') ? null : [
+                'customer' => $request->user('customer')?->only(['name', 'contact']),
+                'providers' => SocialSignIn::ready(),
+            ],
             'site' => fn () => $request->is('dashboard', 'dashboard/*', 'login') ? null : SiteContent::forSite('site'),
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),

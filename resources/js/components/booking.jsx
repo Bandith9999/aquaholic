@@ -1,5 +1,6 @@
 /* Book a lesson: lesson, calendar, time, coach, then a Telegram request (also saved for the club).
    Weekly hours, confirmed bookings and time off come from the database. */
+import { usePage } from '@inertiajs/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { hasTelegram, postJson, telegramUrl } from '@/lib/site';
 import { CheckIcon, ChevronLeft, ChevronRight } from '@/components/icons';
@@ -19,6 +20,8 @@ const overlaps = (a1, a2, b1, b2) => a1 < b2 && b1 < a2;
 const swimmers = ratio => { const n = ratio.split(':')[1]; return '1 coach : ' + n + (ratio.endsWith(':1') ? ' swimmer' : ' swimmers'); };
 
 export default function Booking({ settings, lessons, lengths, coaches: allCoaches, availability, bookings, timeOff }) {
+  const { account, swimmers: mySwimmers = [] } = usePage().props;
+  const customer = account?.customer; // signed in: name and contact are filled in
   const S = { step: 30, daysAhead: 42, minNoticeHours: 12, ...settings };
   const coaches = allCoaches.filter(c => availability[c.id]);
   const today = useMemo(() => midnight(new Date()), []);
@@ -30,6 +33,7 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
   const [time, setTime] = useState(null);
   const [coach, setCoach] = useState(null);
   const [month, setMonth] = useState(new Date(today.getFullYear(), today.getMonth(), 1));
+  const [swimmerId, setSwimmerId] = useState(String(mySwimmers[0]?.id ?? ''));
   const [done, setDone] = useState(null);
   const [failed, setFailed] = useState(false);
   const telegram = hasTelegram();
@@ -125,12 +129,14 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
       'Time: ' + fromMin(time) + ' – ' + fromMin(time + len),
       'Coach: ' + coachName(coach),
     ];
+    const swimmer = f.get('Swimmer');
+    if (swimmer) f.set('Swimmer', mySwimmers.find(s => String(s.id) === swimmer)?.name || '');
     for (const [k, v] of f.entries()) if (String(v).trim()) lines.push(k + ': ' + String(v).trim());
     if (telegram) window.open(telegramUrl(lines.join('\n')), '_blank', 'noopener');
     setFailed(false);
     const saved = postJson('/bookings', {
       ref, lesson_type: lesson, length: len, date: ymd(date), start: fromMin(time), coach: coach === 'any' ? null : coach,
-      name: f.get('Name'), contact: f.get('Contact'), swimmer_age: f.get('Swimmer age'), location: f.get('Location'), notes: f.get('Notes'),
+      name: f.get('Name'), contact: f.get('Contact'), swimmer: swimmer || null, swimmer_age: f.get('Swimmer age'), location: f.get('Location'), notes: f.get('Notes'),
     });
     const request = { ref, when: fmtDate(date) + ', ' + fromMin(time) + ' with ' + coachName(coach) };
     if (telegram) {
@@ -228,9 +234,11 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
               <div className="bk-total"><dt>Price</dt><dd>{price != null ? '$' + price + (perSwimmer ? ' per swimmer' : '') : '—'}</dd></div>
             </dl>
             <div className="bk-fields">
-              <div className="field"><label htmlFor="bkName">Your name <span className="req" aria-hidden="true">*</span></label><input id="bkName" name="Name" required autoComplete="name" /></div>
-              <div className="field"><label htmlFor="bkContact">Phone / Telegram <span className="req" aria-hidden="true">*</span></label><input id="bkContact" name="Contact" required autoComplete="tel" /></div>
-              <div className="field"><label htmlFor="bkAge">Swimmer's age</label><input id="bkAge" name="Swimmer age" placeholder="e.g. 7 years old" /></div>
+              <div className="field"><label htmlFor="bkName">Your name <span className="req" aria-hidden="true">*</span></label><input id="bkName" name="Name" defaultValue={customer?.name} required autoComplete="name" /></div>
+              <div className="field"><label htmlFor="bkContact">Phone / Telegram <span className="req" aria-hidden="true">*</span></label><input id="bkContact" name="Contact" defaultValue={customer?.contact ?? undefined} required autoComplete="tel" /></div>
+              {mySwimmers.length > 0 && <div className="field"><label htmlFor="bkSwimmer">Swimmer</label><select id="bkSwimmer" name="Swimmer" value={swimmerId} onChange={e => setSwimmerId(e.target.value)}>
+                {mySwimmers.map(s => <option key={s.id} value={s.id} data-no-i18n>{s.name}</option>)}<option value="">Someone else</option></select></div>}
+              {!swimmerId && <div className="field"><label htmlFor="bkAge">Swimmer's age</label><input id="bkAge" name="Swimmer age" placeholder="e.g. 7 years old" /></div>}
               <div className="field"><label htmlFor="bkLocation">Location (optional)</label><input id="bkLocation" name="Location" maxLength="1000" placeholder="Pool name or Google Maps link" /></div>
               <div className="field"><label htmlFor="bkNotes">Notes</label><textarea id="bkNotes" name="Notes" rows="3" placeholder="Level, goals or questions" /></div>
             </div>

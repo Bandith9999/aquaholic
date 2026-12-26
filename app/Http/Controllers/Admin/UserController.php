@@ -12,7 +12,7 @@ use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** Admin: accounts. A coach account is linked to one coach profile; for an admin the link is optional. */
+/** Admin: staff accounts (swimmers' accounts are in CustomerController). A coach account is linked to one coach profile; for an admin the link is optional. */
 class UserController extends Controller
 {
     public function index(): Response

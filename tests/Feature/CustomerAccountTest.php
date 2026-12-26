@@ -1,0 +1,194 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Booking;
+use App\Models\Customer;
+use App\Models\LessonType;
+use App\Models\User;
+use Database\Seeders\SiteSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Testing\TestResponse;
+use Inertia\Testing\AssertableInertia;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\TestCase;
+
+class CustomerAccountTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const ISSUERS = ['google' => 'https://accounts.google.com', 'telegram' => 'https://oauth.telegram.org'];
+
+    /** The ID token the provider sends back. */
+    private string $idToken = '';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(SiteSeeder::class);
+        config(['inertia.ssr.enabled' => false]); // it calls the Vite dev server when that is running
+        Http::preventStrayRequests();
+        Http::fake(fn () => Http::response(['id_token' => $this->idToken]));
+        foreach (array_keys(self::ISSUERS) as $provider) {
+            config(["services.$provider" => ['client_id' => '12345', 'client_secret' => 'secret']]);
+        }
+    }
+
+    /**
+     * Go to the provider and come back with these details.
+     *
+     * @param  array<string, mixed>  $claims
+     */
+    private function signInWith(string $provider, array $claims = []): TestResponse
+    {
+        $body = json_encode(['iss' => self::ISSUERS[$provider], 'aud' => '12345', 'exp' => now()->addHour()->timestamp, 'sub' => '777', 'name' => 'Dara', ...$claims]);
+        $this->idToken = 'x.'.rtrim(strtr(base64_encode($body), '+/', '-_'), '=').'.x';
+        parse_str(parse_url($this->get("/sign-in/$provider")->headers->get('Location'), PHP_URL_QUERY), $sent);
+
+        return $this->get("/auth/$provider/callback?".http_build_query(['code' => 'abc', 'state' => $sent['state']]));
+    }
+
+    public function test_google_sign_up_creates_one_account_and_signs_in_again(): void
+    {
+        $this->signInWith('google', ['email' => 'dara@example.com', 'email_verified' => true])->assertRedirect('/account');
+        $this->assertAuthenticated('customer');
+        $this->assertGuest('web');
+        $this->get('/account')->assertOk();
+        $this->post('/sign-out')->assertRedirect('/');
+        $this->assertGuest('customer');
+        $this->get('/account')->assertRedirect('/sign-in');
+
+        $this->signInWith('google', ['name' => 'Dara Sok'])->assertRedirect('/account');
+
+        $this->assertSame(['Dara Sok'], Customer::pluck('name')->all());
+        Http::assertSent(fn (Request $request) => $request->url() === 'https://oauth2.googleapis.com/token'
+            && $request['code'] === 'abc' && strlen($request['code_verifier']) === 64 && $request->hasHeader('Authorization'));
+    }
+
+    public function test_swimmers_stay_signed_in_after_the_session_ends(): void
+    {
+        $cookie = collect($this->signInWith('google')->headers->getCookies())->first(fn ($c) => str_starts_with($c->getName(), 'remember_customer'));
+
+        $this->flushSession();
+        app('auth')->forgetGuards();
+        $this->get('/account')->assertRedirect('/sign-in');
+        app('auth')->forgetGuards();
+        $this->withUnencryptedCookie($cookie->getName(), $cookie->getValue())->get('/account')->assertOk();
+    }
+
+    public function test_telegram_sign_up_keeps_the_username_as_contact(): void
+    {
+        $this->signInWith('telegram', ['aud' => 12345, 'preferred_username' => 'dara_swims'])->assertRedirect('/account');
+
+        $customer = Customer::sole();
+        $this->assertSame(['telegram', '777', '@dara_swims', null], [$customer->provider, $customer->provider_id, $customer->contact, $customer->email]);
+    }
+
+    /** @param  array<string, mixed>  $claims */
+    #[DataProvider('badTokens')]
+    public function test_a_token_that_is_not_for_us_is_refused(array $claims): void
+    {
+        $this->signInWith('google', $claims)->assertRedirect('/sign-in')->assertSessionHasErrors('sign_in');
+
+        $this->assertGuest('customer');
+        $this->assertSame(0, Customer::count());
+    }
+
+    /** @return array<string, array{array<string, mixed>}> */
+    public static function badTokens(): array
+    {
+        return [
+            'another issuer' => [['iss' => 'https://evil.example']],
+            'another app' => [['aud' => '999']],
+            'expired' => [['exp' => 1000]],
+            'no id' => [['sub' => '']],
+        ];
+    }
+
+    public function test_sign_in_moves_to_the_registered_address_first(): void
+    {
+        config(['app.url' => 'http://localhost:8000']);
+
+        $this->get('http://127.0.0.1:8000/sign-in/google')->assertRedirect('http://localhost:8000/sign-in/google');
+        $this->assertStringStartsWith(
+            'https://accounts.google.com/',
+            $this->get('http://localhost:8000/sign-in/google')->headers->get('Location'),
+        );
+    }
+
+    public function test_a_callback_that_was_not_started_here_is_refused(): void
+    {
+        $this->get('/auth/google/callback?code=abc&state=made-up')->assertSessionHasErrors('sign_in');
+        $this->get('/sign-in/google');
+        $this->get('/auth/google/callback?code=abc&state=made-up')->assertSessionHasErrors('sign_in');
+        $this->get('/sign-in/telegram');
+        $this->get('/auth/telegram/callback?error=access_denied')->assertRedirect('/sign-in');
+
+        $this->assertGuest('customer');
+        Http::assertNothingSent();
+    }
+
+    public function test_only_providers_with_keys_are_offered(): void
+    {
+        config(['services.telegram.client_secret' => null]);
+
+        $this->get('/sign-in')->assertInertia(fn (AssertableInertia $page) => $page->component('sign-in')->where('account.providers', ['google']));
+        $this->get('/sign-in/telegram')->assertNotFound();
+        $this->get('/sign-in/facebook')->assertNotFound();
+    }
+
+    public function test_swimmers_cannot_open_the_dashboard(): void
+    {
+        $this->actingAs(Customer::factory()->create(), 'customer');
+        app('auth')->shouldUse('web');
+
+        foreach (['/dashboard', '/dashboard/users', '/dashboard/calendar'] as $url) {
+            $this->get($url)->assertRedirect('/login');
+        }
+    }
+
+    public function test_a_signed_in_booking_shows_only_on_that_swimmers_page(): void
+    {
+        [$dara, $sokha] = Customer::factory()->count(2)->create();
+        $this->travelTo('2030-01-10');
+        $request = ['ref' => 'AQ-300115-ABC', 'lesson_type' => 'private', 'length' => 60, 'date' => '2030-01-15', 'start' => '16:00', 'coach' => null,
+            'name' => 'Dara', 'contact' => '012345678'];
+
+        $this->actingAs($dara, 'customer')->postJson('/bookings', $request)->assertCreated();
+        $this->assertSame('012345678', $dara->refresh()->contact);
+        $this->get('/account')->assertInertia(fn (AssertableInertia $page) => $page->component('account')
+            ->has('bookings', 1)->where('bookings.0.ref', 'AQ-300115-ABC')->missing('bookings.0.contact')->missing('bookings.0.reportNote')
+            ->where('auth.user', null));
+        $this->actingAs($sokha, 'customer')->get('/account')->assertInertia(fn (AssertableInertia $page) => $page->has('bookings', 0));
+    }
+
+    public function test_signing_out_keeps_a_staff_login_in_the_same_browser(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->signInWith('google');
+
+        $this->post('/sign-out');
+
+        $this->assertGuest('customer');
+        $this->assertAuthenticated('web');
+    }
+
+    public function test_admin_sees_and_deletes_accounts_but_bookings_stay(): void
+    {
+        $customer = Customer::factory()->create();
+        $booking = Booking::create(['ref' => 'A', 'lesson_type_id' => LessonType::value('id'), 'customer_id' => $customer->id, 'date' => '2030-01-15',
+            'start_time' => '16:00', 'length' => 60, 'customer_name' => 'Dara', 'contact' => '012345678']);
+        $coach = User::factory()->create(['role' => 'coach']);
+        $this->actingAs($coach)->get('/dashboard/customers')->assertForbidden();
+        $this->actingAs($coach)->delete("/dashboard/customers/{$customer->id}")->assertForbidden();
+
+        $this->actingAs(User::factory()->create(['role' => 'admin']))->get('/dashboard/customers')->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('customers.data.0.bookings', 1)->where('providers.0.isReady', true));
+        $this->delete("/dashboard/customers/{$customer->id}")->assertSessionHasNoErrors();
+
+        $this->assertModelMissing($customer);
+        $this->assertNull($booking->refresh()->customer_id);
+    }
+}

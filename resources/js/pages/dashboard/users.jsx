@@ -60,7 +60,7 @@ export default function Users({ users, coaches }) {
         </table>
       </div>
       <div className="panel">
-        <h2>New account</h2>
+        <h2>New staff account</h2>
         <p className="muted">Coaches sign in at /login to edit their own profile and weekly hours. Admins can change everything.</p>
         <UserForm coaches={coaches} />
       </div>
@@ -68,4 +68,4 @@ export default function Users({ users, coaches }) {
   );
 }
 
-Users.layout = page => <DashboardLayout title="Accounts">{page}</DashboardLayout>;
+Users.layout = page => <DashboardLayout title="Staff accounts">{page}</DashboardLayout>;

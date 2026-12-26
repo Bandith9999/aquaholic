@@ -34,7 +34,7 @@ class CalendarData
             : Coach::whereKey($user->coach_id ?? 0)->get();
         $selected = $only ?? ($isAdmin ? $coaches->firstWhere('slug', $request->query('coach')) : $coaches->first());
 
-        $bookings = Booking::with(['lessonType', 'coach', 'handledBy'])
+        $bookings = Booking::with(['lessonType', 'coach', 'handledBy', 'swimmer'])
             ->whereIn('status', ['pending', 'confirmed', 'done'])
             ->whereDate('date', '>=', $range[0])->whereDate('date', '<=', $range[1])
             ->when(! $isAdmin || $selected, fn ($q) => $q->where('coach_id', $selected?->id ?? 0))

@@ -1,0 +1,133 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Booking;
+use App\Models\Coach;
+use App\Models\LessonType;
+use App\Models\User;
+use Database\Seeders\SiteSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Inertia\Testing\AssertableInertia;
+use Tests\TestCase;
+
+class BookingReportTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $admin;
+
+    private User $puch;
+
+    private User $imra;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Storage::fake('local');
+        $this->seed(SiteSeeder::class);
+        $this->admin = User::factory()->create(['role' => 'admin']);
+        [$this->puch, $this->imra] = array_map(fn (string $slug) => User::factory()->create([
+            'role' => 'coach', 'coach_id' => Coach::where('slug', $slug)->value('id'),
+        ]), ['puch', 'imra']);
+        $this->travelTo('2030-01-15 10:01:00'); // UTC: 17:01 in Phnom Penh, just after the lesson below
+    }
+
+    private function lesson(string $status = 'confirmed', string $start = '16:00'): Booking
+    {
+        return Booking::create([
+            'ref' => 'A', 'lesson_type_id' => LessonType::value('id'), 'coach_id' => $this->puch->coach_id, 'date' => '2030-01-15',
+            'start_time' => $start, 'length' => 60, 'status' => $status, 'customer_name' => 'Dara', 'contact' => '012345678',
+        ]);
+    }
+
+    public function test_coach_can_mark_a_lesson_as_done_with_a_note_and_photos(): void
+    {
+        $lesson = $this->lesson();
+
+        $this->actingAs($this->puch)->post("/dashboard/bookings/{$lesson->id}/report", [
+            'note' => 'Swam 25 m without help.',
+            'photos' => [['file' => UploadedFile::fake()->image('a.jpg')], ['file' => UploadedFile::fake()->image('b.png')]],
+        ])->assertSessionHasNoErrors();
+
+        $lesson->refresh();
+        $this->assertSame(['done', 'Swam 25 m without help.', $this->puch->id], [$lesson->status, $lesson->report_note, $lesson->handled_by_id]);
+        $this->assertCount(2, $lesson->report_photos);
+        Storage::disk('local')->assertExists($lesson->reportFolder().'/'.$lesson->report_photos[0]);
+        $this->assertSame(['Lesson done'], $this->admin->notifications()->get()->pluck('data.title')->all());
+        $this->get('/dashboard/calendar?date=2030-01-15')->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('bookings.0.status', 'done')->where('bookings.0.reportNote', 'Swam 25 m without help.')->has('bookings.0.reportPhotos', 2));
+    }
+
+    public function test_admin_can_mark_as_done_without_a_report_and_undo_it(): void
+    {
+        $lesson = $this->lesson();
+
+        $this->actingAs($this->admin)->post("/dashboard/bookings/{$lesson->id}/report", ['note' => ''])->assertSessionHasNoErrors();
+        $this->assertSame('done', $lesson->refresh()->status);
+        $this->get('/dashboard/bookings?status=done')->assertInertia(fn (AssertableInertia $page) => $page->has('bookings.data', 1));
+
+        $this->put("/dashboard/bookings/{$lesson->id}", ['status' => 'confirmed', 'coach' => 'puch'])->assertSessionHasNoErrors();
+        $this->assertSame('confirmed', $lesson->refresh()->status);
+    }
+
+    public function test_a_lesson_must_be_confirmed_and_over(): void
+    {
+        $lesson = $this->lesson(start: '16:30');
+        $this->actingAs($this->puch)->post("/dashboard/bookings/{$lesson->id}/report")->assertSessionHasErrors('status');
+        $this->assertSame('confirmed', $lesson->refresh()->status);
+
+        $this->travelTo('2030-01-15 11:00:00');
+        $lesson->update(['status' => 'pending']);
+        $this->post("/dashboard/bookings/{$lesson->id}/report")->assertSessionHasErrors('status');
+        $this->actingAs($this->admin)->put("/dashboard/bookings/{$lesson->id}", ['status' => 'done'])->assertSessionHasErrors('status');
+        $this->assertSame('pending', $lesson->refresh()->status);
+    }
+
+    public function test_report_can_be_edited_and_removed_photos_are_deleted(): void
+    {
+        $lesson = $this->lesson('done');
+        $url = "/dashboard/bookings/{$lesson->id}/report";
+        $this->actingAs($this->puch)->post($url, ['photos' => [['file' => UploadedFile::fake()->image('a.jpg')], ['file' => UploadedFile::fake()->image('b.jpg')]]]);
+        [$first, $second] = $lesson->refresh()->report_photos;
+
+        $this->post($url, ['note' => 'Better', 'photos' => [['image' => $url.'/'.$second], ['image' => $url.'/not-ours.jpg']]])->assertSessionHasNoErrors();
+
+        $this->assertSame([$second], $lesson->refresh()->report_photos);
+        Storage::disk('local')->assertMissing($lesson->reportFolder().'/'.$first);
+        Storage::disk('local')->assertExists($lesson->reportFolder().'/'.$second);
+        $this->assertCount(0, $this->admin->notifications()->get()); // editing is not announced
+
+        $this->actingAs($this->admin)->delete("/dashboard/bookings/{$lesson->id}");
+        Storage::disk('local')->assertMissing($lesson->reportFolder().'/'.$second);
+    }
+
+    public function test_only_admins_and_the_lessons_coach_can_report_or_see_photos(): void
+    {
+        $lesson = $this->lesson();
+        $url = "/dashboard/bookings/{$lesson->id}/report";
+        $this->actingAs($this->imra)->post($url)->assertForbidden();
+        $this->actingAs($this->puch)->post($url, ['photos' => [['file' => UploadedFile::fake()->image('a.jpg')]]]);
+        $photo = $url.'/'.$lesson->refresh()->report_photos[0];
+
+        $this->get($photo)->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+        $this->get($url.'/other.jpg')->assertNotFound();
+        $this->put("/dashboard/bookings/{$lesson->id}", ['status' => 'confirmed'])->assertForbidden();
+        $this->actingAs($this->admin)->get($photo)->assertOk();
+        $this->actingAs($this->imra)->get($photo)->assertForbidden();
+        $this->post('/logout');
+        $this->get($photo)->assertRedirect('/login');
+    }
+
+    public function test_files_that_are_not_images_are_refused(): void
+    {
+        $lesson = $this->lesson();
+
+        $this->actingAs($this->puch)->post("/dashboard/bookings/{$lesson->id}/report", [
+            'photos' => [['file' => UploadedFile::fake()->create('a.pdf', 10, 'application/pdf')]],
+        ])->assertSessionHasErrors('photos.0.file');
+        $this->assertSame('confirmed', $lesson->refresh()->status);
+    }
+}

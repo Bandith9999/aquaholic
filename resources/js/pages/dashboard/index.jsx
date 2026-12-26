@@ -1,15 +1,17 @@
 import { Link, usePage } from '@inertiajs/react';
+import { useState } from 'react';
 import DashboardLayout from '@/layouts/dashboard-layout';
+import { Place } from '@/components/dashboard/place';
+import { BookingDialog, canFinish, statusLabel } from '@/components/dashboard/booking-dialog';
 import { fmtDay } from '@/components/dashboard/fields';
 
-export default function Overview({ coach, upcoming, stats }) {
+export default function Overview({ coach, upcoming, coaches, stats }) {
+  const [open, setOpen] = useState(null);
   const { auth } = usePage().props;
   const isAdmin = auth.user.role === 'admin';
 
   return (
     <>
-      <p className="dash-lead">Hello {auth.user.name.split(' ')[0]}. {isAdmin ? 'You can manage everything on the website from here.' : 'Here you can keep your coach profile and schedule up to date.'}</p>
-
       {stats && (
         <div className="stat-grid">
           <Link className="stat-card" href="/dashboard/bookings?status=pending"><b>{stats.pendingBookings}</b><span>Booking requests to confirm</span></Link>
@@ -39,15 +41,17 @@ export default function Overview({ coach, upcoming, stats }) {
         <h2>{isAdmin ? 'Upcoming lessons and requests' : 'Your upcoming lessons'}</h2>
         {upcoming.length ? (
           <table className="d-table">
-            <thead><tr><th>When</th><th>Lesson</th>{isAdmin && <th>Coach</th>}<th>Swimmer contact</th><th>Status</th></tr></thead>
+            <thead><tr><th>When</th><th>Lesson</th><th>Location</th>{isAdmin && <th>Coach</th>}<th>Swimmer</th><th>Status</th><th /></tr></thead>
             <tbody>{upcoming.map(b => (
-              <tr key={b.id}><td>{fmtDay(b.date)}, {b.start} · {b.length} min</td><td>{b.lesson}</td>{isAdmin && <td>{b.coach}</td>}<td>{b.customer}</td>
-                <td><span className={'badge ' + b.status}>{b.status}</span></td></tr>
+              <tr key={b.id}><td>{fmtDay(b.date)}, {b.start} · {b.length} min</td><td>{b.lesson}</td><td className="bk-place"><Place location={b.location} /></td>{isAdmin && <td>{b.coachName || 'Any coach'}</td>}<td>{b.customer}<br /><span className="muted">{b.contact}</span></td>
+                <td><span className={'badge ' + b.status}>{statusLabel(b.status)}</span></td>
+                <td className="right"><button type="button" className={'d-btn small' + (b.status === 'pending' || canFinish(b) ? '' : ' ghost')} onClick={() => setOpen(b)}>{b.status === 'pending' ? 'Review' : canFinish(b) ? 'Finish' : 'Details'}</button></td></tr>
             ))}</tbody>
           </table>
         ) : <p className="muted">Nothing booked yet.</p>}
-        {isAdmin && <p><Link href="/dashboard/bookings">All bookings →</Link></p>}
+        <p><Link href="/dashboard/calendar">See calendar →</Link>{isAdmin && <>{' · '}<Link href="/dashboard/bookings">All bookings →</Link></>}</p>
       </div>
+      {open && <BookingDialog booking={open} coaches={coaches} onClose={() => setOpen(null)} />}
     </>
   );
 }

@@ -536,44 +536,38 @@ a.contact-line:hover span{text-decoration:underline;text-underline-offset:3px}
    in a frosted pill; spreads apart on hover / focus / tap.
    Shown only while the wave strip is closed (scrolled).
    ========================================================== */
-.social-dock{position:fixed;right:20px;bottom:22px;z-index:60;width:50px;height:122px;border-radius:999px;
+/* --n = icons in the dock, --i = place of each icon (set in site-layout.jsx / social-links.jsx) */
+.social-dock{position:fixed;right:20px;bottom:22px;z-index:60;width:50px;height:calc(50px + (var(--n) - 1)*24px);border-radius:999px;
   background:rgba(255,255,255,.82);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
   border:1px solid rgba(3,166,244,.25);box-shadow:0 12px 28px rgba(4,35,92,.18);
   opacity:0;visibility:hidden;transform:translateX(80px);
   transition:opacity .3s,visibility .3s,transform .4s cubic-bezier(.22,.8,.2,1),height .35s cubic-bezier(.22,.8,.2,1)}
 .social-dock.show{opacity:1;visibility:visible;transform:none}
-.social-dock a{position:absolute;left:4px;top:4px;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;
+.social-dock a{position:absolute;left:4px;top:4px;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;transform:translateY(calc(var(--i)*24px));
   border:2.5px solid #fff;box-shadow:0 4px 10px rgba(4,35,92,.2);
   transition:transform .35s cubic-bezier(.22,.8,.2,1),box-shadow .2s}
 .social-dock svg{width:18px;height:18px}
 .social-dock .sd-fb{background:#1877F2;z-index:4}
-.social-dock .sd-ig{background:radial-gradient(circle at 30% 107%,#fdf497 0%,#fdf497 5%,#fd5949 45%,#d6249f 60%,#285aeb 90%);z-index:3;transform:translateY(24px)}
-.social-dock .sd-tt{background:#111;z-index:2;transform:translateY(48px)}
-.social-dock .sd-tg{background:#229ED9;z-index:1;transform:translateY(72px)}
+.social-dock .sd-ig{background:radial-gradient(circle at 30% 107%,#fdf497 0%,#fdf497 5%,#fd5949 45%,#d6249f 60%,#285aeb 90%);z-index:3}
+.social-dock .sd-tt{background:#111;z-index:2}
+.social-dock .sd-tg{background:#229ED9;z-index:1}
 /* Spread apart */
-.social-dock.show:hover,.social-dock.show:focus-within,.social-dock.show.open{height:194px}
-.social-dock.show:hover .sd-ig,.social-dock.show:focus-within .sd-ig,.social-dock.show.open .sd-ig{transform:translateY(48px)}
-.social-dock.show:hover .sd-tt,.social-dock.show:focus-within .sd-tt,.social-dock.show.open .sd-tt{transform:translateY(96px)}
-.social-dock.show:hover .sd-tg,.social-dock.show:focus-within .sd-tg,.social-dock.show.open .sd-tg{transform:translateY(144px)}
+.social-dock.show:hover,.social-dock.show:focus-within,.social-dock.show.open{height:calc(50px + (var(--n) - 1)*48px)}
+.social-dock.show:hover a,.social-dock.show:focus-within a,.social-dock.show.open a{transform:translateY(calc(var(--i)*48px))}
 .social-dock a:hover{box-shadow:0 0 0 3px rgba(3,166,244,.35),0 6px 14px rgba(4,35,92,.25)}
 .social-dock a:focus-visible{outline:2px solid var(--sky);outline-offset:2px}
 /* Back-to-top sits just above the dock and moves with it */
 .to-top{transition:opacity .25s,transform .25s,bottom .35s cubic-bezier(.22,.8,.2,1)}
-.social-dock.show+.to-top{bottom:156px}
-.social-dock.show:hover+.to-top,.social-dock.show:focus-within+.to-top,.social-dock.show.open+.to-top{bottom:228px}
+.social-dock.show+.to-top{bottom:calc(84px + (var(--n) - 1)*24px)}
+.social-dock.show:hover+.to-top,.social-dock.show:focus-within+.to-top,.social-dock.show.open+.to-top{bottom:calc(84px + (var(--n) - 1)*48px)}
 @media(max-width:600px){
-  .social-dock{right:17px;bottom:16px;width:44px;height:104px}
-  .social-dock a{left:3px;top:3px;width:36px;height:36px;border-width:2px}
+  .social-dock{right:17px;bottom:16px;width:44px;height:calc(44px + (var(--n) - 1)*20px)}
+  .social-dock a{left:3px;top:3px;width:36px;height:36px;border-width:2px;transform:translateY(calc(var(--i)*20px))}
   .social-dock svg{width:16px;height:16px}
-  .social-dock .sd-ig{transform:translateY(20px)}
-  .social-dock .sd-tt{transform:translateY(40px)}
-  .social-dock .sd-tg{transform:translateY(60px)}
-  .social-dock.show:hover,.social-dock.show:focus-within,.social-dock.show.open{height:170px}
-  .social-dock.show:hover .sd-ig,.social-dock.show:focus-within .sd-ig,.social-dock.show.open .sd-ig{transform:translateY(42px)}
-  .social-dock.show:hover .sd-tt,.social-dock.show:focus-within .sd-tt,.social-dock.show.open .sd-tt{transform:translateY(84px)}
-  .social-dock.show:hover .sd-tg,.social-dock.show:focus-within .sd-tg,.social-dock.show.open .sd-tg{transform:translateY(126px)}
-  .social-dock.show+.to-top{bottom:130px}
-  .social-dock.show:hover+.to-top,.social-dock.show:focus-within+.to-top,.social-dock.show.open+.to-top{bottom:196px}
+  .social-dock.show:hover,.social-dock.show:focus-within,.social-dock.show.open{height:calc(44px + (var(--n) - 1)*42px)}
+  .social-dock.show:hover a,.social-dock.show:focus-within a,.social-dock.show.open a{transform:translateY(calc(var(--i)*42px))}
+  .social-dock.show+.to-top{bottom:calc(70px + (var(--n) - 1)*20px)}
+  .social-dock.show:hover+.to-top,.social-dock.show:focus-within+.to-top,.social-dock.show.open+.to-top{bottom:calc(70px + (var(--n) - 1)*42px)}
 }
 @media(prefers-reduced-motion:reduce){.social-dock,.social-dock a,.to-top{transition:opacity .2s,visibility .2s}}
 
@@ -1170,14 +1164,14 @@ html body .price-toggle button{position:relative;z-index:1;border:0;background:n
 html body .price-toggle button small{display:block;font:600 .72rem/1.2 'DM Sans',sans-serif;color:var(--sky-ink);margin-top:2px}
 html body .price-toggle button:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
 
-html body .price-cards{display:grid;grid-template-columns:repeat(4,1fr);gap:24px}
+html body .price-cards{display:grid;grid-template-columns:repeat(var(--cols,4),1fr);gap:24px;max-width:calc(var(--cols,4)*380px);margin-inline:auto}
 html body .pcard{position:relative;display:flex;flex-direction:column;background:#fff;border:2.5px solid var(--outline);border-radius:var(--wobble);
   box-shadow:var(--sticker);overflow:hidden;transition:transform .25s,box-shadow .25s}
 html body .pcard:hover{transform:translate(-3px,-3px);box-shadow:7px 8px 0 var(--outline)}
 html body .pc-head{padding:22px 20px 18px;text-align:center;background:#d4f3ff;border-bottom:2.5px solid var(--outline)}
-html body .pcard:nth-child(2) .pc-head{background:#bde9fd}
-html body .pcard:nth-child(3) .pc-head{background:#a6dffa}
-html body .pcard:nth-child(4) .pc-head{background:#8fd3f7}
+html body .pcard:nth-child(4n+2) .pc-head{background:#bde9fd}
+html body .pcard:nth-child(4n+3) .pc-head{background:#a6dffa}
+html body .pcard:nth-child(4n) .pc-head{background:#8fd3f7}
 html body .pc-head h3{margin:0 0 8px;font-size:1.35rem}
 html body .pc-ratio{display:inline-block;padding:4px 12px;border-radius:999px;background:#fff;border:1.5px solid var(--outline);
   font:600 .78rem/1.3 'DM Sans',sans-serif;color:var(--outline);white-space:nowrap}
@@ -1195,7 +1189,7 @@ html body .pricing .pc-rows b > span{display:block;animation:pricePop .35s cubic
 @keyframes pricePop{0%{transform:scale(.7);opacity:0}100%{transform:none;opacity:1}}
 
 html body .price-note{margin:34px auto 0;max-width:640px;text-align:center;font-size:.9rem;color:var(--muted,#5b6b84)}
-@media(max-width:1020px){html body .price-cards{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:1020px){html body .price-cards{grid-template-columns:repeat(var(--cols-tablet,2),1fr)}}
 @media(max-width:560px){
   html body .price-cards{grid-template-columns:1fr;max-width:360px;margin:0 auto}
   html body .price-toggle button{font-size:.92rem;padding:10px 6px}
@@ -1458,6 +1452,8 @@ html body .cm-head::after{display:none}
 /* body */
 html body .cm-main{display:grid;gap:28px;padding:30px 40px 8px}
 html body .cm-block{margin:0}
+html body .cm-telegram{justify-self:start;display:inline-flex;align-items:center;gap:9px}
+html body .cm-telegram svg{width:18px;height:18px}
 html body .cm-h{display:flex;align-items:center;gap:10px;margin:0 0 14px;font:700 .78rem/1.2 'DM Sans',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--navy)}
 html body .cm-count{margin-left:2px;padding:2px 8px;border-radius:999px;background:#d4f3ff;color:var(--outline);letter-spacing:0;font-size:.75rem}
 html body .cm-about p{margin:0 0 10px;font-size:1.02rem;line-height:1.7;max-width:70ch}
@@ -1602,7 +1598,7 @@ html body :is(.bk-opt,.bk-pill,.bk-time,.bk-coach){cursor:pointer;font:inherit;c
 html body :is(.bk-opt,.bk-pill,.bk-time,.bk-coach):hover{border-color:var(--outline)}
 html body :is(.bk-opt,.bk-pill,.bk-time,.bk-coach)[aria-pressed="true"]{background:#8fdcff;border-color:var(--outline);box-shadow:3px 3px 0 var(--outline);color:var(--outline)}
 html body :is(.bk-opt,.bk-pill,.bk-time,.bk-coach,.bk-day,.bk-nav):focus-visible{outline:3px solid var(--sky);outline-offset:2px}
-html body .bk-options{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+html body .bk-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
 html body .bk-opt{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:12px 14px;border-radius:16px;text-align:left}
 html body .bk-opt b{font:600 1.05rem/1.2 Fredoka,Lexend,sans-serif}
 html body .bk-opt small,html body .bk-pill small,html body .bk-time small,html body .bk-coach small{font-size:.78rem;color:var(--muted,#4b5d78)}

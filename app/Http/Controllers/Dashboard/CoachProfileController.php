@@ -33,9 +33,16 @@ class CoachProfileController extends Controller
         $max = config('aquaholic.uploads.max_kb');
         $image = ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:'.$max];
 
+        // "@name" or "name" is accepted too, and saved as a link
+        $telegram = trim((string) $request->input('telegram'));
+        if (preg_match('/^@?([A-Za-z]\w{3,31})$/', $telegram, $match)) {
+            $request->merge(['telegram' => 'https://t.me/'.$match[1]]);
+        }
+
         $data = $request->validate([
             'name' => ['required', 'string', 'max:80'],
             'role' => ['required', 'string', 'max:80'],
+            'telegram' => ['nullable', 'string', 'max:255', 'regex:#^https://(t|telegram)\.me/\S+$#i'],
             'bio' => ['nullable', 'array'], 'bio.*' => ['nullable', 'string', 'max:2000'],
             'experience' => ['nullable', 'array'], 'experience.*' => ['nullable', 'string', 'max:200'],
             'background' => ['nullable', 'array'], 'background.*' => ['nullable', 'string', 'max:200'],
@@ -55,7 +62,7 @@ class CoachProfileController extends Controller
             'new_gallery.*.caption' => ['nullable', 'string', 'max:150'],
             // admin only
             'is_active' => ['sometimes', 'boolean'], 'sort_order' => ['sometimes', 'integer', 'min:0'],
-        ]);
+        ], ['telegram.regex' => 'Enter a Telegram link such as https://t.me/username.']);
 
         $clean = fn ($list) => array_values(array_filter(array_map('trim', $list ?? []), 'strlen'));
         $folder = 'coaches/'.$coach->slug;
@@ -63,6 +70,7 @@ class CoachProfileController extends Controller
         $attrs = [
             'name' => $data['name'],
             'role' => $data['role'],
+            'telegram' => $data['telegram'] ?? null,
             'bio' => $clean($data['bio'] ?? []),
             'experience' => $clean($data['experience'] ?? []),
             'background' => $clean($data['background'] ?? []),

@@ -1,7 +1,7 @@
 /* Book a lesson: lesson, calendar, time, coach, then a Telegram request (also saved for the club).
    Weekly hours, confirmed bookings and time off come from the database. */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { postJson, telegramUrl } from '@/lib/site';
+import { hasTelegram, postJson, telegramUrl } from '@/lib/site';
 import { CheckIcon, ChevronLeft, ChevronRight } from '@/components/icons';
 import { CoachPhoto } from '@/components/coaches';
 
@@ -31,6 +31,8 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
   const [coach, setCoach] = useState(null);
   const [month, setMonth] = useState(new Date(today.getFullYear(), today.getMonth(), 1));
   const [done, setDone] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const telegram = hasTelegram();
   const formRef = useRef(null);
   const doneRef = useRef(null);
   const root = useRef(null);
@@ -124,12 +126,20 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
       'Coach: ' + coachName(coach),
     ];
     for (const [k, v] of f.entries()) if (String(v).trim()) lines.push(k + ': ' + String(v).trim());
-    window.open(telegramUrl(lines.join('\n')), '_blank', 'noopener');
-    postJson('/bookings', {
+    if (telegram) window.open(telegramUrl(lines.join('\n')), '_blank', 'noopener');
+    setFailed(false);
+    const saved = postJson('/bookings', {
       ref, lesson_type: lesson, length: len, date: ymd(date), start: fromMin(time), coach: coach === 'any' ? null : coach,
-      name: f.get('Name'), contact: f.get('Contact'), swimmer_age: f.get('Swimmer age'), notes: f.get('Notes'),
-    }).catch(() => {});
-    setDone({ ref, when: fmtDate(date) + ', ' + fromMin(time) + ' with ' + coachName(coach) });
+      name: f.get('Name'), contact: f.get('Contact'), swimmer_age: f.get('Swimmer age'), location: f.get('Location'), notes: f.get('Notes'),
+    });
+    const request = { ref, when: fmtDate(date) + ', ' + fromMin(time) + ' with ' + coachName(coach) };
+    if (telegram) {
+      saved.catch(() => {});
+      setDone(request);
+    } else {
+      // no Telegram message to fall back on: only finish once the club has the request
+      saved.then(r => { if (r.ok) setDone(request); else setFailed(true); }).catch(() => setFailed(true));
+    }
   };
   useEffect(() => { if (done) doneRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, [done]);
 
@@ -138,9 +148,7 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
 
   return (
     <>
-      {(S.example || !coaches.length) && (
-        <p className="bk-example">{coaches.length ? 'Example schedule: times shown are samples until the club adds real coach hours.' : 'No coach schedules have been added yet.'}</p>
-      )}
+      {!coaches.length && <p className="bk-example">No coach schedules have been added yet.</p>}
       <div className="booking" ref={root}>
         <div className="bk-steps">
           <section className={stepClass('lesson')} data-step="lesson">
@@ -223,14 +231,16 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
               <div className="field"><label htmlFor="bkName">Your name <span className="req" aria-hidden="true">*</span></label><input id="bkName" name="Name" required autoComplete="name" /></div>
               <div className="field"><label htmlFor="bkContact">Phone / Telegram <span className="req" aria-hidden="true">*</span></label><input id="bkContact" name="Contact" required autoComplete="tel" /></div>
               <div className="field"><label htmlFor="bkAge">Swimmer's age</label><input id="bkAge" name="Swimmer age" placeholder="e.g. 7 years old" /></div>
+              <div className="field"><label htmlFor="bkLocation">Location (optional)</label><input id="bkLocation" name="Location" maxLength="1000" placeholder="Pool name or Google Maps link" /></div>
               <div className="field"><label htmlFor="bkNotes">Notes</label><textarea id="bkNotes" name="Notes" rows="3" placeholder="Level, goals or questions" /></div>
             </div>
             <button className="btn bk-send" type="submit" disabled={!complete}>Send booking request ↗</button>
-            <p className="bk-note">Your time is held once we confirm on Telegram.</p>
+            {failed && <p className="bk-note" role="alert">Your request could not be sent. Please try again.</p>}
+            <p className="bk-note">{telegram ? 'Your time is held once we confirm on Telegram.' : 'Your time is held once we contact you to confirm.'}</p>
           </form>
           <div ref={doneRef} className="bk-card bk-done" hidden={!done} role="status">
-            <span className="bk-done-icon"><CheckIcon /></span><h2>Request ready</h2>
-            <p>Send the Telegram message to finish. We'll confirm your booking there.</p>
+            <span className="bk-done-icon"><CheckIcon /></span><h2>{telegram ? 'Request ready' : 'Request sent'}</h2>
+            <p>{telegram ? "Send the Telegram message to finish. We'll confirm your booking there." : "We'll contact you to confirm your booking."}</p>
             <dl className="bk-summary"><div><dt>Ref</dt><dd data-done="ref">{done?.ref}</dd></div><div><dt>When</dt><dd data-done="when">{done?.when}</dd></div></dl>
           </div>
         </aside>

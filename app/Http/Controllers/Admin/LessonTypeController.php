@@ -4,41 +4,97 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\LessonType;
+use App\Models\SessionLength;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** Admin: lesson prices (shown on the Pricing and Book pages). */
+/** Admin: lesson types, session lengths and prices (shown on the Pricing, Book and Contact pages). */
 class LessonTypeController extends Controller
 {
     public function index(): Response
     {
+        $lengths = SessionLength::discounts();
+
         return Inertia::render('dashboard/prices', [
-            'lessons' => LessonType::orderBy('sort_order')->get()->map(fn (LessonType $l) => [
-                'id' => $l->id, 'name' => $l->name, 'ratio' => $l->ratio, 'prices' => $l->prices,
+            'lengths' => collect($lengths)->map(fn (int $discount, int $minutes) => ['minutes' => $minutes, 'discount' => $discount])->values(),
+            // prices are in the same order as the lengths
+            'lessons' => LessonType::orderBy('sort_order')->orderBy('id')->get()->map(fn (LessonType $l) => [
+                'id' => $l->id, 'name' => $l->name, 'name_km' => $l->name_km ?? '', 'swimmers' => (int) Str::after($l->ratio, ':'),
+                'prices' => array_map(fn (int $minutes) => $l->prices[$minutes] ?? '', array_keys($lengths)),
             ]),
-            'lengths' => config('aquaholic.lengths'),
-            'packageDiscounts' => config('aquaholic.package_discounts'),
         ]);
     }
 
+    /** Save the whole table: the order of the lessons is the order on the website. */
     public function update(Request $request): RedirectResponse
     {
-        $lengths = config('aquaholic.lengths');
-        $rules = ['lessons' => ['required', 'array'], 'lessons.*.id' => ['required', 'exists:lesson_types,id'], 'lessons.*.name' => ['required', 'string', 'max:40']];
-        foreach ($lengths as $len) {
-            $rules["lessons.*.prices.$len"] = ['required', 'integer', 'min:0', 'max:1000'];
-        }
-        $data = $request->validate($rules);
+        $data = $request->validate([
+            'lengths' => ['required', 'array', 'list', 'min:1', 'max:6'],
+            'lengths.*.minutes' => ['required', 'integer', 'min:10', 'max:240', 'distinct'],
+            'lengths.*.discount' => ['required', 'integer', 'min:0', 'max:10000'],
+            'lessons' => ['required', 'array', 'list', 'min:1', 'max:12'],
+            'lessons.*.id' => ['nullable', 'integer', 'distinct', Rule::exists('lesson_types', 'id')->withoutTrashed()],
+            'lessons.*.name' => ['required', 'string', 'max:40'],
+            'lessons.*.name_km' => ['nullable', 'string', 'max:60'],
+            'lessons.*.swimmers' => ['required', 'integer', 'min:1', 'max:30'],
+            'lessons.*.prices' => ['required', 'array', 'list', 'size:'.count((array) $request->input('lengths'))],
+            'lessons.*.prices.*' => ['required', 'integer', 'min:0', 'max:1000'],
+            'removed' => ['nullable', 'array'],
+            'removed.*' => ['integer'],
+        ], [
+            'lengths.*.minutes.distinct' => 'Two columns have the same number of minutes.',
+            'lessons.*.name.required' => 'Every lesson needs a name.',
+            'lessons.*.prices.*.required' => 'Fill in every price.',
+        ], [
+            'lengths.*.minutes' => 'minutes', 'lengths.*.discount' => 'package discount',
+            'lessons.*.swimmers' => 'swimmers', 'lessons.*.prices.*' => 'price',
+        ]);
 
+        $minutes = array_map(intval(...), array_column($data['lengths'], 'minutes'));
         foreach ($data['lessons'] as $row) {
-            LessonType::whereKey($row['id'])->update([
-                'name' => $row['name'],
-                'prices' => json_encode(collect($lengths)->mapWithKeys(fn ($l) => [(string) $l => (int) $row['prices'][$l]])),
-            ]);
+            foreach ($row['prices'] as $i => $price) {
+                if ($price * 10 < $data['lengths'][$i]['discount']) {
+                    throw ValidationException::withMessages(['lengths' => "The {$minutes[$i]} min package discount is more than 10 sessions of {$row['name']}."]);
+                }
+            }
         }
 
-        return back()->with('success', 'Prices saved.');
+        DB::transaction(function () use ($data, $minutes) {
+            SessionLength::whereNotIn('minutes', $minutes)->delete();
+            foreach ($data['lengths'] as $i => $length) {
+                SessionLength::updateOrCreate(['minutes' => $minutes[$i]], ['package_discount' => (int) $length['discount']]);
+            }
+
+            LessonType::whereKey($data['removed'] ?? [])->whereKeyNot(array_filter(array_column($data['lessons'], 'id')))->delete();
+            foreach ($data['lessons'] as $position => $row) {
+                $lesson = isset($row['id']) ? LessonType::findOrFail($row['id']) : new LessonType(['slug' => $this->newSlug($row['name'])]);
+                $lesson->fill([
+                    'name' => $row['name'],
+                    'name_km' => $row['name_km'] ?? null,
+                    'ratio' => '1:'.(int) $row['swimmers'],
+                    'prices' => array_combine($minutes, array_map(intval(...), $row['prices'])),
+                    'sort_order' => $position,
+                ])->save();
+            }
+        });
+
+        return back()->with('success', 'Lessons and prices saved.');
+    }
+
+    private function newSlug(string $name): string
+    {
+        $base = Str::slug($name) ?: 'lesson';
+        $slug = $base;
+        for ($i = 2; LessonType::withTrashed()->where('slug', $slug)->exists(); $i++) {
+            $slug = $base.'-'.$i;
+        }
+
+        return $slug;
     }
 }

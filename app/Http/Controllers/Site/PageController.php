@@ -8,6 +8,7 @@ use App\Models\Coach;
 use App\Models\CoachTimeOff;
 use App\Models\LessonType;
 use App\Models\NewsPost;
+use App\Models\SessionLength;
 use App\Support\SiteContent;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -43,8 +44,8 @@ class PageController extends Controller
     {
         return $this->page('pricing', [
             'lessons' => LessonType::orderBy('sort_order')->get()->map->toPublicArray(),
-            'lengths' => config('aquaholic.lengths'),
-            'packageDiscounts' => config('aquaholic.package_discounts'),
+            'lengths' => SessionLength::minutes(),
+            'packageDiscounts' => SessionLength::discounts(),
         ]);
     }
 
@@ -57,7 +58,10 @@ class PageController extends Controller
 
     public function contact(): Response
     {
-        return $this->page('contact');
+        return $this->page('contact', [
+            'lessons' => LessonType::orderBy('sort_order')->get()->map(fn (LessonType $l) => $l->name.' '.$l->ratio),
+            'lengths' => SessionLength::minutes(),
+        ]);
     }
 
     public function book(): Response
@@ -77,13 +81,12 @@ class PageController extends Controller
         return $this->page('book', [
             'booking' => [
                 'settings' => [
-                    'example' => $settings['example'],
                     'step' => $settings['step'],
                     'daysAhead' => $settings['days_ahead'],
                     'minNoticeHours' => $settings['min_notice_hours'],
                 ],
                 'lessons' => LessonType::orderBy('sort_order')->get()->map->toPublicArray(),
-                'lengths' => config('aquaholic.lengths'),
+                'lengths' => SessionLength::minutes(),
                 'coaches' => $coaches->map->toPublicArray(),
                 'availability' => (object) $availability->all(),
                 // confirmed lessons block the coach (times only: no names or contacts are sent to the browser)
@@ -119,6 +122,8 @@ class PageController extends Controller
     {
         $page = SiteContent::forSite($component);
 
-        return Inertia::render($component, [...$props, 'content' => $page['content'], 'translations' => $page['translations']]);
+        return Inertia::render($component, [...$props, 'content' => $page['content'], 'translations' => [
+            ...LessonType::whereNotNull('name_km')->pluck('name_km', 'name')->all(), ...$page['translations'],
+        ]]);
     }
 }

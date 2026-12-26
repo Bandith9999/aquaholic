@@ -22,9 +22,9 @@ function UserForm({ user, coaches, onDone }) {
           <option value="coach">Coach: own profile and schedule</option>
           <option value="admin">Admin: everything</option>
         </select></Field>
-      <Field label="Coach profile" error={form.errors.coach}>
-        <select value={form.data.coach} onChange={e => form.setData('coach', e.target.value)} disabled={form.data.role !== 'coach'}>
-          <option value="">Choose…</option>
+      <Field label="Coach profile" hint={form.data.role === 'admin' ? 'Optional, if this admin also coaches' : undefined} error={form.errors.coach}>
+        <select value={form.data.coach} onChange={e => form.setData('coach', e.target.value)} required={form.data.role === 'coach'}>
+          <option value="">{form.data.role === 'coach' ? 'Choose…' : 'None'}</option>
           {coaches.map(c => <option key={c.slug} value={c.slug}>{c.name}</option>)}
         </select></Field>
       <div className="row-actions">

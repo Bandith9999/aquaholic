@@ -1,0 +1,268 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Booking;
+use App\Models\Coach;
+use App\Models\LessonType;
+use App\Models\User;
+use Database\Seeders\SiteSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia;
+use Tests\TestCase;
+
+class BookingProcessTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $admin;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(SiteSeeder::class);
+        $this->admin = User::factory()->create(['role' => 'admin']);
+    }
+
+    /** @param  array<string, mixed>  $attributes */
+    private function booking(string $ref, array $attributes = [], string $coach = 'puch', string $lesson = 'private'): Booking
+    {
+        return Booking::create([
+            'ref' => $ref, 'lesson_type_id' => LessonType::where('slug', $lesson)->value('id'),
+            'coach_id' => Coach::where('slug', $coach)->value('id'), 'date' => '2030-01-15', 'start_time' => '16:00', 'length' => 60,
+            'status' => 'pending', 'customer_name' => 'Swimmer '.$ref, 'contact' => '012345678', ...$attributes,
+        ]);
+    }
+
+    public function test_cancelling_needs_who_and_why(): void
+    {
+        $booking = $this->booking('A');
+
+        $this->actingAs($this->admin)->put("/dashboard/bookings/{$booking->id}", ['status' => 'cancelled'])
+            ->assertSessionHasErrors(['cancelled_by', 'cancel_reason']);
+        $this->assertSame('pending', $booking->refresh()->status);
+    }
+
+    public function test_cancelling_records_who_why_and_the_account(): void
+    {
+        $booking = $this->booking('A', ['status' => 'confirmed']);
+
+        $this->actingAs($this->admin)->put("/dashboard/bookings/{$booking->id}", [
+            'status' => 'cancelled', 'cancelled_by' => 'coach', 'cancel_reason' => 'Sick',
+        ])->assertSessionHasNoErrors();
+
+        $this->actingAs($this->admin)->get('/dashboard/bookings?status=cancelled')->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('bookings.data.0.cancelledBy', 'coach')
+            ->where('bookings.data.0.cancelReason', 'Sick')
+            ->where('bookings.data.0.coach', 'puch')
+            ->where('bookings.data.0.handledBy', $this->admin->name));
+    }
+
+    public function test_reopening_clears_the_cancellation(): void
+    {
+        $booking = $this->booking('A', ['status' => 'cancelled', 'cancelled_by' => 'club', 'cancel_reason' => 'Pool closed']);
+
+        $this->actingAs($this->admin)->put("/dashboard/bookings/{$booking->id}", ['status' => 'pending'])->assertSessionHasNoErrors();
+
+        $booking->refresh();
+        $this->assertSame(['pending', null, null], [$booking->status, $booking->cancelled_by, $booking->cancel_reason]);
+    }
+
+    public function test_confirming_needs_a_coach_who_is_free(): void
+    {
+        $this->booking('A', ['status' => 'confirmed']);
+        $overlapping = $this->booking('B', ['start_time' => '16:30']);
+        $after = $this->booking('C', ['start_time' => '17:00']);
+        $confirm = fn (Booking $b, ?string $coach) => $this->actingAs($this->admin)
+            ->put("/dashboard/bookings/{$b->id}", ['status' => 'confirmed', 'coach' => $coach]);
+
+        $confirm($overlapping, null)->assertSessionHasErrors('coach');
+        $confirm($overlapping, 'puch')->assertSessionHasErrors('coach');
+        $this->assertSame('pending', $overlapping->refresh()->status);
+        $confirm($overlapping, 'imra')->assertSessionHasNoErrors();
+        $this->assertSame('imra', $overlapping->refresh()->coach->slug);
+        $confirm($after, 'puch')->assertSessionHasNoErrors();
+    }
+
+    public function test_coach_on_time_off_cannot_be_confirmed(): void
+    {
+        $booking = $this->booking('A');
+        $booking->coach->timeOffs()->create(['date' => '2030-01-15']);
+
+        $this->actingAs($this->admin)->put("/dashboard/bookings/{$booking->id}", ['status' => 'confirmed', 'coach' => 'puch'])
+            ->assertSessionHasErrors('coach');
+    }
+
+    public function test_swimmers_can_share_a_group_lesson(): void
+    {
+        $this->booking('A', ['status' => 'confirmed'], lesson: 'group');
+        $booking = $this->booking('B', lesson: 'group');
+
+        $this->actingAs($this->admin)->put("/dashboard/bookings/{$booking->id}", ['status' => 'confirmed', 'coach' => 'puch'])
+            ->assertSessionHasNoErrors();
+    }
+
+    public function test_admin_can_assign_a_coach_without_confirming(): void
+    {
+        $booking = $this->booking('A', ['coach_id' => null]);
+
+        $this->actingAs($this->admin)->put("/dashboard/bookings/{$booking->id}", ['status' => 'pending', 'coach' => 'puch'])
+            ->assertSessionHasNoErrors();
+
+        $booking->refresh();
+        $this->assertSame(['pending', 'puch'], [$booking->status, $booking->coach->slug]);
+    }
+
+    public function test_coach_can_confirm_and_cancel_their_own_lesson(): void
+    {
+        $booking = $this->booking('A');
+        $coach = $this->coachUser('puch');
+
+        // a coach can't pass the lesson to someone else
+        $this->actingAs($coach)->put("/dashboard/bookings/{$booking->id}", ['status' => 'confirmed', 'coach' => 'imra'])->assertSessionHasNoErrors();
+        $booking->refresh();
+        $this->assertSame(['confirmed', 'puch', $coach->id], [$booking->status, $booking->coach->slug, $booking->handled_by_id]);
+
+        $this->actingAs($coach)->put("/dashboard/bookings/{$booking->id}", ['status' => 'cancelled'])->assertSessionHasErrors('cancel_reason');
+        $this->actingAs($coach)->put("/dashboard/bookings/{$booking->id}", [
+            'status' => 'cancelled', 'cancelled_by' => 'coach', 'cancel_reason' => 'Sick',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('cancelled', $booking->refresh()->status);
+    }
+
+    public function test_coach_cannot_double_book_themselves(): void
+    {
+        $this->booking('A', ['status' => 'confirmed']);
+        $booking = $this->booking('B');
+
+        $this->actingAs($this->coachUser('puch'))->put("/dashboard/bookings/{$booking->id}", ['status' => 'confirmed'])
+            ->assertSessionHasErrors('coach');
+    }
+
+    public function test_coach_cannot_change_other_unassigned_or_cancelled_bookings(): void
+    {
+        $coach = $this->coachUser('puch');
+        $bookings = [$this->booking('A', coach: 'imra'), $this->booking('B', ['coach_id' => null]), $this->booking('C', ['status' => 'cancelled'])];
+
+        foreach ($bookings as $booking) {
+            $this->actingAs($coach)->put("/dashboard/bookings/{$booking->id}", ['status' => 'confirmed'])->assertForbidden();
+        }
+        $own = $this->booking('D');
+        $this->actingAs($coach)->put("/dashboard/bookings/{$own->id}", ['status' => 'pending'])->assertSessionHasErrors('status');
+        $this->actingAs($coach)->delete("/dashboard/bookings/{$own->id}")->assertForbidden();
+    }
+
+    public function test_location_is_optional_on_a_website_request(): void
+    {
+        $request = ['lesson_type' => 'private', 'length' => 60, 'date' => '2030-01-15', 'start' => '16:00', 'coach' => null, 'name' => 'Dara', 'contact' => '012345678'];
+
+        $this->postJson('/bookings', [...$request, 'ref' => 'AQ-300115-AAA'])->assertCreated();
+        $this->postJson('/bookings', [...$request, 'ref' => 'AQ-300115-BBB', 'location' => 'Olympic pool'])->assertCreated();
+
+        $this->assertSame([null, 'Olympic pool'], Booking::orderBy('ref')->pluck('location')->all());
+    }
+
+    public function test_admin_and_the_lessons_coach_can_set_or_clear_the_location(): void
+    {
+        $booking = $this->booking('A');
+
+        $this->actingAs($this->coachUser('imra'))->put("/dashboard/bookings/{$booking->id}/location", ['location' => 'X'])->assertForbidden();
+        $this->actingAs($this->coachUser('puch'))->put("/dashboard/bookings/{$booking->id}/location", ['location' => 'Olympic pool'])->assertSessionHasNoErrors();
+        $this->assertSame(['Olympic pool', 'pending'], [$booking->refresh()->location, $booking->status]);
+        $this->actingAs($this->admin)->put("/dashboard/bookings/{$booking->id}/location", ['location' => ''])->assertSessionHasNoErrors();
+        $this->assertNull($booking->refresh()->location);
+    }
+
+    public function test_location_can_be_a_long_google_maps_link(): void
+    {
+        $booking = $this->booking('A');
+        $link = 'https://www.google.com/maps/place/Olympic+Pool/@11.5583,104.9121,17z/data='.str_repeat('a', 400);
+
+        $this->actingAs($this->admin)->put("/dashboard/bookings/{$booking->id}/location", ['location' => $link])->assertSessionHasNoErrors();
+        $this->assertSame($link, $booking->refresh()->location);
+    }
+
+    public function test_schedule_page_shows_only_that_coachs_lessons_and_hours(): void
+    {
+        $this->booking('A', ['status' => 'confirmed']);
+        $this->booking('B');
+        $this->booking('C', [], 'imra');
+        $url = '/dashboard/coaches/puch/schedule?date=2030-01-15&coach=imra';
+
+        foreach ([$this->admin, $this->coachUser('puch')] as $user) {
+            $this->actingAs($user)->get($url)->assertInertia(fn (AssertableInertia $page) => $page
+                ->component('dashboard/coach-schedule')
+                ->where('calendar.selected', 'puch')
+                ->where('calendar.bookings', fn ($bookings) => collect($bookings)->pluck('ref')->sort()->values()->all() === ['A', 'B'])
+                ->has('calendar.hours', Coach::where('slug', 'puch')->first()->availabilities()->count()));
+        }
+        $this->actingAs($this->coachUser('imra'))->get($url)->assertForbidden();
+    }
+
+    /** @return array<string, mixed> */
+    private function newBooking(array $changes = []): array
+    {
+        return ['name' => 'Dara', 'contact' => '012345678', 'lesson_type' => 'private', 'length' => 60, 'date' => '2030-01-15',
+            'start' => '16:00', 'status' => 'confirmed', ...$changes];
+    }
+
+    public function test_admin_can_add_a_booking_by_hand(): void
+    {
+        $this->actingAs($this->admin)->post('/dashboard/bookings', $this->newBooking())->assertSessionHasErrors('coach');
+        $this->actingAs($this->admin)->post('/dashboard/bookings', $this->newBooking(['coach' => 'puch', 'location' => 'Olympic pool']))->assertSessionHasNoErrors();
+        $this->actingAs($this->admin)->post('/dashboard/bookings', $this->newBooking(['status' => 'pending']))->assertSessionHasNoErrors();
+        // the coach is already busy then
+        $this->actingAs($this->admin)->post('/dashboard/bookings', $this->newBooking(['coach' => 'puch', 'start' => '16:30']))->assertSessionHasErrors('coach');
+
+        [$confirmed, $pending] = Booking::orderBy('id')->get();
+        $this->assertSame(['confirmed', 'puch', 'Olympic pool'], [$confirmed->status, $confirmed->coach->slug, $confirmed->location]);
+        $this->assertMatchesRegularExpression('/^AQ-300115-[A-Z0-9]{3}$/', $confirmed->ref);
+        $this->assertSame(['pending', null], [$pending->status, $pending->coach_id]);
+        $this->assertSame(2, Booking::count());
+    }
+
+    public function test_coach_can_add_a_booking_only_for_themselves(): void
+    {
+        $coach = $this->coachUser('puch');
+
+        $this->actingAs($coach)->post('/dashboard/bookings', $this->newBooking(['coach' => 'imra']))->assertSessionHasNoErrors();
+        $this->assertSame('puch', Booking::sole()->coach->slug);
+        $this->assertSame('New lesson booked', $this->admin->notifications()->sole()->data['title']);
+        $this->assertSame(0, $coach->notifications()->count());
+
+        $unlinked = User::factory()->create(['role' => 'coach']);
+        $this->actingAs($unlinked)->post('/dashboard/bookings', $this->newBooking())->assertForbidden();
+    }
+
+    private function coachUser(string $slug): User
+    {
+        return User::factory()->create(['role' => 'coach', 'coach_id' => Coach::where('slug', $slug)->value('id')]);
+    }
+
+    public function test_admin_calendar_shows_every_coach_or_one(): void
+    {
+        $this->booking('A');
+        $this->booking('B', coach: 'imra');
+        $this->booking('C', ['status' => 'cancelled']);
+        $this->booking('D', ['date' => '2030-01-29']);
+
+        $this->actingAs($this->admin)->get('/dashboard/calendar?date=2030-01-16')->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('dashboard/calendar')->where('from', '2030-01-14')->where('to', '2030-01-20')->has('bookings', 2));
+        $this->actingAs($this->admin)->get('/dashboard/calendar?date=2030-01-16&view=month&coach=puch')->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('from', '2029-12-31')->where('to', '2030-02-03')->has('bookings', 2)->where('selected', 'puch'));
+        $this->actingAs($this->admin)->get('/dashboard/calendar?date=2030-02-31')->assertOk();
+    }
+
+    public function test_coach_calendar_shows_only_their_own_lessons_with_contact(): void
+    {
+        $this->booking('A');
+        $this->booking('B', coach: 'imra');
+        $coach = User::factory()->create(['role' => 'coach', 'coach_id' => Coach::where('slug', 'puch')->value('id')]);
+
+        $this->actingAs($coach)->get('/dashboard/calendar?date=2030-01-15&coach=imra')->assertInertia(fn (AssertableInertia $page) => $page
+            ->has('bookings', 1)->where('bookings.0.ref', 'A')->where('bookings.0.contact', '012345678')->missing('bookings.0.handledBy')->has('coaches', 1));
+
+        $unlinked = User::factory()->create(['role' => 'coach']);
+        $this->actingAs($unlinked)->get('/dashboard/calendar?date=2030-01-15')->assertInertia(fn (AssertableInertia $page) => $page->has('bookings', 0));
+    }
+}

@@ -46,16 +46,17 @@ return [
             'contact' => [
                 'label' => 'Contact details',
                 'fields' => [
-                    'telegram' => ['type' => 'plain', 'label' => 'Telegram username (without @)', 'default' => 'aquaholicswimclub'],
                     'location' => $text('Location', 'Phnom Penh, Cambodia'),
                 ],
             ],
             'social' => [
                 'label' => 'Social media links',
+                'hint' => 'These links are used for every social icon and button on the website. Leave one empty to hide it.',
                 'fields' => [
                     'facebook' => ['type' => 'url', 'label' => 'Facebook page link', 'default' => ''],
                     'instagram' => ['type' => 'url', 'label' => 'Instagram link', 'default' => ''],
                     'tiktok' => ['type' => 'url', 'label' => 'TikTok link', 'default' => ''],
+                    'telegram' => ['type' => 'url', 'label' => 'Telegram link', 'default' => 'https://t.me/aquaholicswimclub'],
                 ],
             ],
             'footer' => [
@@ -278,7 +279,7 @@ return [
 
     'pricing' => [
         'label' => 'Pricing',
-        'description' => 'The prices themselves are edited under Prices.',
+        'description' => 'The prices themselves are edited under Lessons & prices.',
         'sections' => [
             'hero' => $hero('Clear options for your swimming goals.', 'Pick a session length and group size. Prices in US dollars.'),
             'prices' => [

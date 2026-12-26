@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Site;
 
 use App\Http\Controllers\Controller;
 use App\Models\Enquiry;
+use App\Support\Notify;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -22,7 +23,7 @@ class EnquiryController extends Controller
             'message' => ['nullable', 'string', 'max:3000'],
         ]);
 
-        Enquiry::create($data);
+        Notify::enquiryReceived(Enquiry::create($data));
 
         return response()->json(['saved' => true], 201);
     }

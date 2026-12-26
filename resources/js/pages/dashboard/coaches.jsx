@@ -1,5 +1,6 @@
 import { Link, router, useForm } from '@inertiajs/react';
 import DashboardLayout from '@/layouts/dashboard-layout';
+import { telegramHandle } from '@/lib/site';
 import { Field } from '@/components/dashboard/fields';
 
 export default function Coaches({ coaches }) {
@@ -13,11 +14,12 @@ export default function Coaches({ coaches }) {
     <>
       <div className="panel">
         <table className="d-table">
-          <thead><tr><th>Coach</th><th>Role</th><th>Weekly hours</th><th>Account</th><th>On website</th><th /></tr></thead>
+          <thead><tr><th>Coach</th><th>Role</th><th>Telegram</th><th>Weekly hours</th><th>Account</th><th>On website</th><th /></tr></thead>
           <tbody>{coaches.map(c => (
             <tr key={c.slug}>
               <td><span className="row-person"><span className="own-avatar small">{c.photo ? <img src={c.photo} alt="" /> : c.name[0]}</span>{c.name}</span></td>
               <td>{c.role}</td>
+              <td>{c.telegram ? <a href={c.telegram} target="_blank" rel="noopener">{telegramHandle(c.telegram)}</a> : <span className="muted">—</span>}</td>
               <td>{c.hours ? c.hours + ' blocks' : <span className="muted">none</span>}</td>
               <td>{c.account || <Link href="/dashboard/users">Add account</Link>}</td>
               <td>{c.isActive ? 'Yes' : 'Hidden'}</td>

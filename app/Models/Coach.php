@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
-#[Fillable(['slug', 'name', 'role', 'photo', 'face', 'cover', 'cover_focus', 'bio', 'experience', 'background',
+#[Fillable(['slug', 'name', 'role', 'telegram', 'photo', 'face', 'cover', 'cover_focus', 'bio', 'experience', 'background',
     'qualifications', 'certificates', 'gallery', 'is_active', 'sort_order'])]
 class Coach extends Model
 {
@@ -58,6 +58,7 @@ class Coach extends Model
             'id' => $this->slug,
             'name' => $this->name,
             'role' => $this->role,
+            'telegram' => $this->telegram,
             'photo' => $this->photo,
             'face' => $this->face,
             'cover' => $this->cover,

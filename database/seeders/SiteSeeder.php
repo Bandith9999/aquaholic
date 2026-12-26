@@ -19,7 +19,7 @@ class SiteSeeder extends Seeder
             ['group', 'Group', '1:5', [30 => 10, 45 => 12, 60 => 14]],
         ];
         foreach ($lessons as $i => [$slug, $name, $ratio, $prices]) {
-            LessonType::updateOrCreate(['slug' => $slug], ['name' => $name, 'ratio' => $ratio, 'prices' => $prices, 'sort_order' => $i]);
+            LessonType::withTrashed()->updateOrCreate(['slug' => $slug], ['name' => $name, 'ratio' => $ratio, 'prices' => $prices, 'sort_order' => $i]);
         }
 
         $coaches = [

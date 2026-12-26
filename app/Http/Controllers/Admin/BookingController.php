@@ -5,56 +5,142 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Booking;
 use App\Models\Coach;
+use App\Models\LessonType;
+use App\Models\SessionLength;
+use App\Support\Notify;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** Admin: booking requests. Confirming one blocks that coach's time on the booking page. */
+/** Booking requests: admins manage all, coaches confirm or cancel their own. Confirming one blocks that coach's time on the booking page. */
 class BookingController extends Controller
 {
     public function index(Request $request): Response
     {
         $status = $request->query('status', 'upcoming');
 
-        $bookings = Booking::with(['lessonType', 'coach'])
+        $bookings = Booking::with(['lessonType', 'coach', 'handledBy'])
             ->when($status === 'upcoming', fn ($q) => $q->whereIn('status', ['pending', 'confirmed'])->whereDate('date', '>=', today()))
             ->when(in_array($status, Booking::STATUSES, true), fn ($q) => $q->where('status', $status))
             ->orderBy('date', $status === 'upcoming' ? 'asc' : 'desc')->orderBy('start_time')
             ->paginate(25)->withQueryString()
-            ->through(fn (Booking $b) => [
-                'id' => $b->id, 'ref' => $b->ref, 'status' => $b->status,
-                'date' => $b->date->format('Y-m-d'), 'start' => substr($b->start_time, 0, 5), 'length' => $b->length,
-                'lesson' => $b->lessonType ? $b->lessonType->name.' '.$b->lessonType->ratio : '',
-                'coach' => $b->coach?->slug, 'coachName' => $b->coach?->name,
-                'customer' => $b->customer_name, 'contact' => $b->contact, 'age' => $b->swimmer_age, 'notes' => $b->notes,
-            ]);
+            ->through(fn (Booking $b) => $b->toDashboardArray(forAdmin: true));
 
         return Inertia::render('dashboard/bookings', [
             'bookings' => $bookings,
             'status' => $status,
             'coaches' => Coach::orderBy('name')->get(['slug', 'name']),
+            ...LessonType::bookingChoices(),
         ]);
     }
 
-    public function update(Request $request, Booking $booking): RedirectResponse
+    /** Add a lesson by hand. Admins choose the coach; a coach books only for themselves. */
+    public function store(Request $request): RedirectResponse
     {
+        Gate::authorize('create', Booking::class);
+        $isAdmin = $request->user()->isAdmin();
         $data = $request->validate([
-            'status' => ['required', Rule::in(Booking::STATUSES)],
-            'coach' => ['nullable', Rule::exists('coaches', 'slug'), Rule::requiredIf($request->input('status') === 'confirmed')],
+            'name' => ['required', 'string', 'max:120'],
+            'contact' => ['required', 'string', 'max:120'],
+            'swimmer_age' => ['nullable', 'string', 'max:60'],
+            'lesson_type' => ['required', 'string', Rule::exists('lesson_types', 'slug')->withoutTrashed()],
+            'length' => ['required', 'integer', Rule::in(SessionLength::minutes())],
+            'date' => ['required', 'date_format:Y-m-d', 'after_or_equal:today'],
+            'start' => ['required', 'date_format:H:i'],
+            'coach' => ['nullable', 'string', Rule::exists('coaches', 'slug'), Rule::requiredIf($isAdmin && $request->input('status') === 'confirmed')],
+            'location' => ['nullable', 'string', 'max:1000'],
+            'notes' => ['nullable', 'string', 'max:3000'],
+            'status' => ['required', Rule::in(['pending', 'confirmed'])],
         ], ['coach.required' => 'Choose a coach before confirming.']);
 
-        $booking->update([
+        $coach = $isAdmin ? Coach::where('slug', $data['coach'] ?? null)->first() : $request->user()->coach;
+        $booking = new Booking([
+            'ref' => Booking::newRef($data['date']),
+            'lesson_type_id' => LessonType::where('slug', $data['lesson_type'])->value('id'),
+            'coach_id' => $coach?->id,
+            'date' => $data['date'],
+            'start_time' => $data['start'],
+            'length' => (int) $data['length'],
+            'location' => $data['location'] ?? null,
             'status' => $data['status'],
-            'coach_id' => $data['coach'] ? Coach::where('slug', $data['coach'])->value('id') : $booking->coach_id,
+            'handled_by_id' => $request->user()->id,
+            'handled_at' => now(),
+            'customer_name' => $data['name'],
+            'contact' => $data['contact'],
+            'swimmer_age' => $data['swimmer_age'] ?? null,
+            'notes' => $data['notes'] ?? null,
+        ]);
+        if ($coach && $clash = $booking->clashFor($coach)) {
+            throw ValidationException::withMessages(['coach' => $clash]);
+        }
+        $booking->save();
+        Notify::bookingAdded($booking, $request->user());
+
+        return back()->with('success', 'Booking '.$booking->ref.' added.');
+    }
+
+    /**
+     * Confirm, cancel (by whom and why), or set back to pending: that reopens a cancelled booking,
+     * and with a coach assigns the request to them. Only admins choose the coach. Marking a lesson as
+     * done is in BookingReportController; an admin undoes it here by setting it back to confirmed.
+     */
+    public function update(Request $request, Booking $booking): RedirectResponse
+    {
+        Gate::authorize('update', $booking);
+        $isAdmin = $request->user()->isAdmin();
+        $status = $request->input('status');
+        $data = $request->validate([
+            'status' => ['required', Rule::in($isAdmin ? ['pending', 'confirmed', 'cancelled'] : ['confirmed', 'cancelled'])],
+            'coach' => ['nullable', 'string', Rule::exists('coaches', 'slug'), Rule::requiredIf($isAdmin && $status === 'confirmed')],
+            'cancelled_by' => ['nullable', Rule::in(Booking::CANCELLED_BY), Rule::requiredIf($status === 'cancelled')],
+            'cancel_reason' => ['nullable', 'string', 'max:300', Rule::requiredIf($status === 'cancelled')],
+        ], [
+            'coach.required' => 'Choose a coach before confirming.',
+            'cancelled_by.required' => 'Choose who cancelled.',
+            'cancel_reason.required' => 'Add a reason.',
         ]);
 
-        return back()->with('success', 'Booking '.$booking->ref.' updated.');
+        $changes = ['status' => $status, 'cancelled_by' => null, 'cancel_reason' => null,
+            'handled_by_id' => $request->user()->id, 'handled_at' => now()];
+        $coach = $isAdmin ? Coach::where('slug', $data['coach'] ?? null)->first() : $booking->coach;
+        if ($coach && $status !== 'cancelled') {
+            if ($clash = $booking->clashFor($coach)) {
+                throw ValidationException::withMessages(['coach' => $clash]);
+            }
+            $changes['coach_id'] = $coach->id;
+        } elseif ($status === 'cancelled') {
+            $changes = [...$changes, 'cancelled_by' => $data['cancelled_by'], 'cancel_reason' => $data['cancel_reason']];
+        }
+        [$previousStatus, $previousCoachId] = [$booking->status, $booking->coach_id];
+        $booking->update($changes);
+        Notify::bookingChanged($booking, $request->user(), $previousStatus, $previousCoachId);
+
+        $done = match (true) {
+            $status !== 'pending' => $status,
+            $coach !== null => 'assigned to '.$coach->name,
+            default => 'reopened',
+        };
+
+        return back()->with('success', 'Booking '.$booking->ref.' '.$done.'.');
+    }
+
+    /** Where the lesson takes place, as text or a Google Maps link; empty clears it. */
+    public function updateLocation(Request $request, Booking $booking): RedirectResponse
+    {
+        Gate::authorize('update', $booking);
+        $booking->update($request->validate(['location' => ['present', 'nullable', 'string', 'max:1000']]));
+
+        return back()->with('success', 'Location saved.');
     }
 
     public function destroy(Booking $booking): RedirectResponse
     {
+        Storage::disk('local')->deleteDirectory($booking->reportFolder());
         $booking->delete();
 
         return back()->with('success', 'Booking deleted.');

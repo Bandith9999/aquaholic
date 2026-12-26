@@ -20,7 +20,7 @@ class CoachController extends Controller
         return Inertia::render('dashboard/coaches', [
             'coaches' => Coach::withCount('availabilities')->with('user:id,coach_id,email')
                 ->orderBy('sort_order')->orderBy('id')->get()->map(fn (Coach $c) => [
-                    'slug' => $c->slug, 'name' => $c->name, 'role' => $c->role, 'photo' => $c->photo,
+                    'slug' => $c->slug, 'name' => $c->name, 'role' => $c->role, 'photo' => $c->photo, 'telegram' => $c->telegram,
                     'isActive' => $c->is_active, 'hours' => $c->availabilities_count, 'account' => $c->user?->email,
                 ]),
         ]);

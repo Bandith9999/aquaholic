@@ -83,7 +83,7 @@ class SitePageTest extends TestCase
             ->where('content.hero.title', 'More than swimming.')
             ->where('content.facts.items.0.title', 'All ages')
             ->has('content.hero.slides', 3)
-            ->where('site.content.contact.telegram', 'aquaholicswimclub'));
+            ->where('site.content.social.telegram', 'https://t.me/aquaholicswimclub'));
     }
 
     public function test_saved_text_and_khmer_show_on_the_website(): void
@@ -136,14 +136,17 @@ class SitePageTest extends TestCase
         $this->assertNull(SitePage::where('key', 'site')->first());
     }
 
-    public function test_telegram_username_is_tidied(): void
+    public function test_social_links_can_be_changed_and_emptied(): void
     {
         $content = $this->formContent('site');
-        $content['contact']['telegram'] = '@new_club name';
+        $content['social'] = ['facebook' => 'https://facebook.com/aquaholic', 'instagram' => '', 'tiktok' => '', 'telegram' => ''];
 
-        $this->actingAs($this->admin())->put('/dashboard/website/site', ['content' => $content])->assertRedirect();
+        $this->actingAs($this->admin())->put('/dashboard/website/site', ['content' => $content])->assertSessionHasNoErrors();
 
-        $this->assertSame('new_clubname', SiteContent::forSite('site')['content']['contact']['telegram']);
+        $this->get('/')->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('site.content.social', [
+                'facebook' => 'https://facebook.com/aquaholic', 'instagram' => '', 'tiktok' => '', 'telegram' => '',
+            ]));
     }
 
     public function test_new_picture_sent_apart_from_the_fields_is_saved(): void

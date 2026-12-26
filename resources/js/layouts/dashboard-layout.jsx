@@ -1,6 +1,7 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
-import { CalendarIcon, ClockIcon, GridIcon, InboxIcon, KeyIcon, LayoutIcon, NewspaperIcon, TagIcon, TeamIcon, UserIcon } from '@/components/icons';
+import { NotificationMenu, ProfileMenu } from '@/components/dashboard/header-menus';
+import { CalendarIcon, ClockIcon, GridIcon, InboxIcon, KeyIcon, LayoutIcon, ListIcon, NewspaperIcon, TagIcon, TeamIcon, UserIcon } from '@/components/icons';
 
 /* Signed-in area. Coaches see their own profile and schedule; admins see everything. */
 export default function DashboardLayout({ title, actions, children }) {
@@ -25,18 +26,20 @@ export default function DashboardLayout({ title, actions, children }) {
   const groups = [
     [null, [['/dashboard', 'Overview', GridIcon, true]]],
     ['My coaching', own ? [
+      ...(isAdmin ? [] : [['/dashboard/calendar', 'My calendar', CalendarIcon]]),
       [`/dashboard/coaches/${own.slug}/profile`, 'My profile', UserIcon],
       [`/dashboard/coaches/${own.slug}/schedule`, 'My schedule', ClockIcon],
     ] : []],
     ['Bookings', isAdmin ? [
-      ['/dashboard/bookings', 'Bookings', CalendarIcon],
+      ['/dashboard/calendar', 'Calendar', CalendarIcon],
+      ['/dashboard/bookings', 'Bookings', ListIcon],
       ['/dashboard/enquiries', 'Enquiries', InboxIcon],
     ] : []],
     ['Website', isAdmin ? [
       ['/dashboard/website', 'Website pages', LayoutIcon],
       ['/dashboard/news', 'News', NewspaperIcon],
       ['/dashboard/coaches', 'Coaches', TeamIcon],
-      ['/dashboard/prices', 'Prices', TagIcon],
+      ['/dashboard/prices', 'Lessons & prices', TagIcon],
     ] : []],
     ['Settings', isAdmin ? [['/dashboard/users', 'Accounts', KeyIcon]] : []],
   ].filter(([, links]) => links.length);
@@ -61,23 +64,19 @@ export default function DashboardLayout({ title, actions, children }) {
             </div>
           ))}
         </nav>
-        <div className="dash-user">
-          <b>{user.name}</b>
-          <span>{isAdmin ? 'Admin' : 'Coach'} · {user.email}</span>
-          <div className="dash-user-links">
-            <Link href="/">View website</Link>
-            <Link href="/logout" method="post" as="button" type="button">Sign out</Link>
-          </div>
-        </div>
       </aside>
       <div className="dash-main">
         <header className="dash-top">
           <button className="dash-burger" type="button" aria-label="Open menu" aria-expanded={open} onClick={() => setOpen(o => !o)}><span /><span /><span /></button>
           <h1>{title}</h1>
-          <div className="dash-actions">{actions}</div>
+          <NotificationMenu />
+          <ProfileMenu />
         </header>
         {notice && <p className="dash-flash" role="status">{notice}</p>}
-        <div className="dash-content">{children}</div>
+        <div className={'dash-content' + (actions ? ' has-actions' : '')}>
+          {actions && <div className="dash-actions">{actions}</div>}
+          {children}
+        </div>
       </div>
     </div>
   );

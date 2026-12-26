@@ -6,7 +6,7 @@ export default function CoachProfile({ coach }) {
   const { auth } = usePage().props;
   const isAdmin = auth.user.role === 'admin';
   const form = useForm({
-    name: coach.name, role: coach.role,
+    name: coach.name, role: coach.role, telegram: coach.telegram || '',
     bio: coach.bio.length ? coach.bio : [''],
     experience: coach.experience, background: coach.background, qualifications: coach.qualifications,
     face: coach.face || { x: 50, y: 35, zoom: 1.4 },
@@ -21,7 +21,7 @@ export default function CoachProfile({ coach }) {
     e.preventDefault();
     form.post(`/dashboard/coaches/${coach.id}/profile`, {
       forceFormData: true, preserveScroll: true,
-      onSuccess: page => form.setData(f => ({ ...f, certificates: page.props.coach.certificates, gallery: page.props.coach.gallery, photo_file: null, cover_file: null, remove_photo: false, remove_cover: false, new_certificates: [], new_gallery: [] })),
+      onSuccess: page => form.setData(f => ({ ...f, telegram: page.props.coach.telegram || '', certificates: page.props.coach.certificates, gallery: page.props.coach.gallery, photo_file: null, cover_file: null, remove_photo: false, remove_cover: false, new_certificates: [], new_gallery: [] })),
     });
   };
   const photoUrl = d.photo_file ? URL.createObjectURL(d.photo_file) : d.remove_photo ? null : coach.photo;
@@ -30,10 +30,11 @@ export default function CoachProfile({ coach }) {
   return (
     <form className="dash-form" onSubmit={submit}>
       <div className="panel">
-        <h2>Name and role</h2>
+        <h2>Name, role and Telegram</h2>
         <div className="df-grid">
           <Field label="Name" error={form.errors.name}><input value={d.name} onChange={e => set('name', e.target.value)} required /></Field>
           <Field label="Role" hint="e.g. Swimming coach, Founder" error={form.errors.role}><input value={d.role} onChange={e => set('role', e.target.value)} required /></Field>
+          <Field label="Telegram link (optional)" hint="Shown on the coach's website profile. Leave empty to hide it." error={form.errors.telegram}><input value={d.telegram} onChange={e => set('telegram', e.target.value)} placeholder="https://t.me/username" maxLength={255} /></Field>
         </div>
         {isAdmin && (
           <div className="df-grid">

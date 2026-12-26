@@ -1,16 +1,10 @@
 import { router, useForm } from '@inertiajs/react';
 import DashboardLayout from '@/layouts/dashboard-layout';
+import { CalendarView } from '@/components/dashboard/calendar-view';
 import { Field, fmtDay } from '@/components/dashboard/fields';
+import { TimeSelect, WeeklyHours } from '@/components/dashboard/weekly-hours';
 
-const DAY_NAMES = { mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday', sun: 'Sunday' };
-
-export default function CoachSchedule({ coach, weekdays, hours, timeOff }) {
-  const form = useForm({ hours });
-  const rows = form.data.hours;
-  const setRows = v => form.setData('hours', v);
-  const update = (idx, key, value) => setRows(rows.map((r, i) => (i === idx ? { ...r, [key]: value } : r)));
-  const save = e => { e.preventDefault(); form.put(`/dashboard/coaches/${coach.slug}/schedule`, { preserveScroll: true }); };
-
+export default function CoachSchedule({ coach, weekdays, calendar, timeOff }) {
   const off = useForm({ date: '', start: '', end: '', reason: '' });
   const addOff = e => {
     e.preventDefault();
@@ -20,43 +14,15 @@ export default function CoachSchedule({ coach, weekdays, hours, timeOff }) {
 
   return (
     <>
-      <form className="panel" onSubmit={save}>
-        <h2>Usual weekly hours</h2>
-        <p className="muted">Swimmers can book lessons inside these hours on the Book a lesson page. Confirmed bookings and time off are taken out automatically.</p>
-        <div className="week-grid">
-          {weekdays.map(day => {
-            const mine = rows.map((r, i) => [r, i]).filter(([r]) => r.weekday === day);
-            return (
-              <div className="week-day" key={day}>
-                <b>{DAY_NAMES[day]}</b>
-                {mine.length === 0 && <span className="muted">Not available</span>}
-                {mine.map(([r, i]) => (
-                  <div className="time-row" key={i}>
-                    <input type="time" step="1800" value={r.start} onChange={e => update(i, 'start', e.target.value)} required aria-label={DAY_NAMES[day] + ' from'} />
-                    <span>to</span>
-                    <input type="time" step="1800" value={r.end} onChange={e => update(i, 'end', e.target.value)} required aria-label={DAY_NAMES[day] + ' until'} />
-                    <button type="button" className="d-btn ghost small danger" onClick={() => setRows(rows.filter((_, j) => j !== i))}>Remove</button>
-                  </div>
-                ))}
-                <button type="button" className="d-btn ghost small" onClick={() => setRows([...rows, { weekday: day, start: '08:00', end: '12:00' }])}>+ Add hours</button>
-              </div>
-            );
-          })}
-        </div>
-        {Object.values(form.errors).slice(0, 1).map(err => <p key={err} className="df-error">{err}</p>)}
-        <div className="form-bar">
-          {form.isDirty && <span className="muted">Unsaved changes</span>}
-          <button className="d-btn" type="submit" disabled={form.processing}>{form.processing ? 'Saving…' : 'Save weekly hours'}</button>
-        </div>
-      </form>
+      <CalendarView {...calendar} path={`/dashboard/coaches/${coach.slug}/schedule`} ownCoach />
+      <WeeklyHours coach={coach} weekdays={weekdays} hours={calendar.hours} />
 
       <div className="panel">
         <h2>Time off</h2>
-        <p className="muted">Days or hours when you can't teach. Leave the times empty for the whole day.</p>
         <form className="df-grid four" onSubmit={addOff}>
           <Field label="Date" error={off.errors.date}><input type="date" value={off.data.date} onChange={e => off.setData('date', e.target.value)} required /></Field>
-          <Field label="From (optional)" error={off.errors.start}><input type="time" value={off.data.start} onChange={e => off.setData('start', e.target.value)} /></Field>
-          <Field label="Until (optional)" error={off.errors.end}><input type="time" value={off.data.end} onChange={e => off.setData('end', e.target.value)} /></Field>
+          <Field label="From" error={off.errors.start}><TimeSelect empty="Whole day" value={off.data.start} onChange={v => off.setData(d => ({ ...d, start: v, end: v && d.end > v ? d.end : '' }))} /></Field>
+          <Field label="Until" error={off.errors.end}><TimeSelect empty={off.data.start ? 'Choose…' : 'Whole day'} value={off.data.end} after={off.data.start} onChange={v => off.setData('end', v)} disabled={!off.data.start} required={!!off.data.start} /></Field>
           <Field label="Note (optional)" error={off.errors.reason}><input value={off.data.reason} onChange={e => off.setData('reason', e.target.value)} placeholder="e.g. Holiday" /></Field>
           <div><button className="d-btn" type="submit" disabled={off.processing}>Add time off</button></div>
         </form>

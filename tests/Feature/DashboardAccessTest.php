@@ -57,6 +57,22 @@ class DashboardAccessTest extends TestCase
         $this->actingAs($coach)->put('/dashboard/coaches/imra/schedule', ['hours' => []])->assertForbidden();
     }
 
+    public function test_coach_can_set_their_telegram_link(): void
+    {
+        $coach = $this->coachUser('puch');
+        $save = fn (?string $telegram) => $this->actingAs($coach)
+            ->post('/dashboard/coaches/puch/profile', ['name' => 'Puch', 'role' => 'Swimming coach', 'telegram' => $telegram]);
+        $saved = fn () => Coach::where('slug', 'puch')->value('telegram');
+
+        $save('https://t.me/coach_puch')->assertSessionHasNoErrors();
+        $this->assertSame('https://t.me/coach_puch', $saved());
+        $save('@puch_swim')->assertSessionHasNoErrors();
+        $this->assertSame('https://t.me/puch_swim', $saved());
+        $save('https://example.com/puch')->assertSessionHasErrors('telegram');
+        $save(null)->assertSessionHasNoErrors();
+        $this->assertNull($saved());
+    }
+
     public function test_coach_cannot_open_admin_pages(): void
     {
         $coach = $this->coachUser('puch');
@@ -64,6 +80,32 @@ class DashboardAccessTest extends TestCase
         foreach (['/dashboard/bookings', '/dashboard/enquiries', '/dashboard/coaches', '/dashboard/news', '/dashboard/prices', '/dashboard/users'] as $url) {
             $this->actingAs($coach)->get($url)->assertForbidden();
         }
+    }
+
+    public function test_admin_account_can_have_an_optional_coach_profile(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $save = fn (string $role, ?string $coach) => $this->actingAs($admin)
+            ->put("/dashboard/users/{$admin->id}", ['name' => $admin->name, 'email' => $admin->email, 'role' => $role, 'coach' => $coach]);
+
+        $save('admin', 'puch')->assertSessionHasNoErrors();
+        $this->assertSame('puch', $admin->refresh()->coach->slug);
+        $this->assertSame('admin', $admin->role);
+        $this->get('/dashboard')->assertOk()->assertInertia(fn ($page) => $page->where('auth.user.coach.slug', 'puch'));
+
+        $save('admin', null)->assertSessionHasNoErrors();
+        $this->assertNull($admin->refresh()->coach_id);
+    }
+
+    public function test_coach_account_needs_a_coach_profile(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $coach = $this->coachUser('puch');
+
+        $this->actingAs($admin)
+            ->put("/dashboard/users/{$coach->id}", ['name' => $coach->name, 'email' => $coach->email, 'role' => 'coach', 'coach' => null])
+            ->assertSessionHasErrors('coach');
+        $this->assertNotNull($coach->refresh()->coach_id);
     }
 
     public function test_coach_can_save_weekly_hours(): void

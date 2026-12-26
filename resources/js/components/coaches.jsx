@@ -1,7 +1,7 @@
 /* Coaches page: cards + profile pop-up (portfolio) + full-size image viewer.
    A profile can be opened from a shared link: /coaches#coach-<slug> */
 import { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, CloseIcon } from '@/components/icons';
+import { ChevronLeft, ChevronRight, CloseIcon, TelegramIcon } from '@/components/icons';
 
 const Svg = ({ d }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" dangerouslySetInnerHTML={{ __html: d }} />
@@ -144,6 +144,7 @@ export function CoachGrid({ coaches = [] }) {
           <div className="cm-id"><span className="cm-role">{c.role}</span><h3 className="cm-name" id="coachModalName">{c.name}</h3></div>
         </header>
         <div className="cm-main">
+          {c.telegram && <a className="btn cm-telegram" href={c.telegram} target="_blank" rel="noopener"><TelegramIcon /><span>Message on Telegram</span></a>}
           {bio.length > 0 && <section className="cm-block cm-about"><Heading icon="about" title="About" />{bio.map((p, i) => <p key={i}>{p}</p>)}</section>}
           {panels.length > 0 && <div className="cm-info-grid">{panels}</div>}
           {certs.length > 0 && <section className="cm-block"><Heading icon="certificate" title="Certificates" count={certs.length} />

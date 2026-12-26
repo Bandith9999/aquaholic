@@ -189,9 +189,6 @@ class SiteContent
                     'km' => mb_substr(trim((string) ($value['km'] ?? '')), 0, $limit),
                 ];
 
-            case 'plain':
-                return mb_substr(preg_replace('/[^A-Za-z0-9_]/', '', ltrim(trim((string) $value), '@')), 0, 60);
-
             case 'url':
                 $url = trim((string) $value);
                 if ($url !== '' && (! filter_var($url, FILTER_VALIDATE_URL) || ! preg_match('#^https?://#i', $url))) {

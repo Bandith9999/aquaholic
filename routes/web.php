@@ -2,8 +2,11 @@
 
 use App\Http\Controllers\Admin;
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Dashboard\BookingReportController;
+use App\Http\Controllers\Dashboard\CalendarController;
 use App\Http\Controllers\Dashboard\CoachProfileController;
 use App\Http\Controllers\Dashboard\DashboardController;
+use App\Http\Controllers\Dashboard\NotificationController;
 use App\Http\Controllers\Dashboard\ScheduleController;
 use App\Http\Controllers\Site\BookingRequestController;
 use App\Http\Controllers\Site\EnquiryController;
@@ -49,6 +52,9 @@ Route::post('/logout', [LoginController::class, 'destroy'])->middleware('auth')-
 */
 Route::middleware('auth')->prefix('dashboard')->name('dashboard.')->group(function () {
     Route::get('/', DashboardController::class)->name('index');
+    Route::get('/calendar', CalendarController::class)->name('calendar');
+    Route::post('/notifications/read', [NotificationController::class, 'readAll'])->name('notifications.read');
+    Route::post('/notifications/{notification}', [NotificationController::class, 'open'])->name('notifications.open');
 
     Route::get('/coaches/{coach}/profile', [CoachProfileController::class, 'edit'])->name('coaches.profile');
     Route::post('/coaches/{coach}/profile', [CoachProfileController::class, 'update'])->name('coaches.profile.update');
@@ -58,10 +64,17 @@ Route::middleware('auth')->prefix('dashboard')->name('dashboard.')->group(functi
     Route::post('/coaches/{coach}/time-off', [ScheduleController::class, 'storeTimeOff'])->name('coaches.time-off.store');
     Route::delete('/coaches/{coach}/time-off/{timeOff}', [ScheduleController::class, 'destroyTimeOff'])->name('coaches.time-off.destroy');
 
+    // coaches add, confirm, cancel and finish their own lessons (BookingPolicy)
+    Route::post('/bookings', [Admin\BookingController::class, 'store'])->name('bookings.store');
+    Route::put('/bookings/{booking}', [Admin\BookingController::class, 'update'])->name('bookings.update');
+    Route::put('/bookings/{booking}/location', [Admin\BookingController::class, 'updateLocation'])->name('bookings.location');
+    Route::post('/bookings/{booking}/report', [BookingReportController::class, 'update'])->name('bookings.report');
+    Route::get('/bookings/{booking}/report/{name}', [BookingReportController::class, 'photo'])->name('bookings.report.photo');
+
     Route::middleware('can:admin')->group(function () {
         Route::resource('coaches', Admin\CoachController::class)->only(['index', 'store', 'destroy']);
         Route::resource('users', Admin\UserController::class)->only(['index', 'store', 'update', 'destroy']);
-        Route::resource('bookings', Admin\BookingController::class)->only(['index', 'update', 'destroy']);
+        Route::resource('bookings', Admin\BookingController::class)->only(['index', 'destroy']);
         Route::resource('enquiries', Admin\EnquiryController::class)->only(['index', 'update', 'destroy']);
         Route::resource('news', Admin\NewsPostController::class)->except(['show'])->parameters(['news' => 'newsPost']);
         Route::get('/prices', [Admin\LessonTypeController::class, 'index'])->name('prices.index');

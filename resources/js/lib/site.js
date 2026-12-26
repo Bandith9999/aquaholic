@@ -1,8 +1,15 @@
-/* The club's Telegram username: set from Dashboard → Website pages → Header & footer */
-let telegramUser = 'aquaholicswimclub';
-export const setTelegramUser = user => { if (user) telegramUser = user; };
-export const telegramUrl = text => `https://t.me/${telegramUser}?text=${encodeURIComponent(text)}`;
-export const telegramHi = () => `https://t.me/${telegramUser}?text=Hi!%20I%27m%20interested%20in%20Aquaholic%20Swim%20Club!`;
+/* The club's Telegram link: set from Dashboard → Website pages → Header & footer. Empty = no Telegram on the site. */
+let telegramLink = '';
+export const setTelegramLink = link => { telegramLink = link || ''; };
+export const hasTelegram = () => telegramLink !== '';
+export const telegramUrl = text => telegramLink + (telegramLink.includes('?') ? '&' : '?') + 'text=' + encodeURIComponent(text);
+export const telegramHi = () => telegramUrl("Hi! I'm interested in Aquaholic Swim Club!");
+/* "@name" for a t.me/name link; other Telegram links (invites, phone numbers) have no name to show */
+export const telegramHandle = link => {
+  const name = link.match(/^https?:\/\/(?:www\.)?(?:t|telegram)\.me\/([A-Za-z]\w*)\/?(?:[?#].*)?$/i)?.[1];
+  return name ? '@' + name : 'Message on Telegram';
+};
+export const telegramName = () => telegramHandle(telegramLink);
 
 /* read the XSRF cookie Laravel sets, for small fetch() calls that must not leave the page */
 function xsrf() {

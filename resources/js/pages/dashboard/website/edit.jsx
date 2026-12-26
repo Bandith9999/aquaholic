@@ -37,6 +37,7 @@ export default function WebsitePageEdit({ page, sections, content }) {
       {sections.map(section => (
         <section className="panel cf-section" id={'section-' + section.key} key={section.key}>
           <h2>{section.label}</h2>
+          {section.hint && <p className="df-hint">{section.hint}</p>}
           {section.fields.map(field => (
             <ContentField key={field.key} field={field} value={form.data.content[section.key][field.key]} errors={errors}
               path={`content.${section.key}.${field.key}`} onChange={v => setField(section.key, field.key, v)} />

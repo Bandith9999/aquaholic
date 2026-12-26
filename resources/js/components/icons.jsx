@@ -16,6 +16,7 @@ export const TrendIcon = () => <Svg width="1.8"><path d="m22 7-8.5 8.5-5-5L2 17"
 export const BuoyIcon = () => <Svg width="1.8"><circle cx="12" cy="12" r="10" /><circle cx="12" cy="12" r="4" /><path d="m4.93 4.93 4.24 4.24" /><path d="m14.83 9.17 4.24-4.24" /><path d="m14.83 14.83 4.24 4.24" /><path d="m9.17 14.83-4.24 4.24" /></Svg>;
 export const ChevronLeft = () => <Svg width="2.2"><path d="M15 18l-6-6 6-6" /></Svg>;
 export const ChevronRight = () => <Svg width="2.2"><path d="M9 18l6-6-6-6" /></Svg>;
+export const ChevronDown = () => <Svg width="2.2"><path d="m6 9 6 6 6-6" /></Svg>;
 export const CheckIcon = () => <Svg width="2.2"><path d="M20 6 9 17l-5-5" /></Svg>;
 export const CloseIcon = () => <Svg><path d="M6 6l12 12M18 6 6 18" /></Svg>;
 export const UserIcon = () => <Svg><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></Svg>;
@@ -23,6 +24,8 @@ export const UserIcon = () => <Svg><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-
 /* Dashboard menu */
 export const GridIcon = () => <Svg><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></Svg>;
 export const CalendarIcon = () => <Svg><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></Svg>;
+export const BellIcon = () => <Svg><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a2 2 0 0 0 3.4 0" /></Svg>;
+export const ListIcon = () => <Svg><path d="M9 6h12M9 12h12M9 18h12" /><path d="m3 6 1 1 2-2M3 12l1 1 2-2M3 18l1 1 2-2" /></Svg>;
 export const ClockIcon = () => <Svg><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></Svg>;
 export const InboxIcon = () => <Svg><path d="M22 12h-6l-2 3h-4l-2-3H2" /><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" /></Svg>;
 export const LayoutIcon = () => <Svg><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M3 9h18M9 21V9" /></Svg>;

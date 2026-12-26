@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Coach;
 use App\Models\CoachAvailability;
 use App\Models\CoachTimeOff;
+use App\Support\CalendarData;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -15,19 +16,17 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** A coach's usual weekly hours and time off, used by the booking page. */
+/** A coach's calendar with their lessons, and the weekly hours and time off used by the booking page. */
 class ScheduleController extends Controller
 {
-    public function edit(Coach $coach): Response
+    public function edit(Request $request, Coach $coach): Response
     {
         Gate::authorize('manageSchedule', $coach);
 
         return Inertia::render('dashboard/coach-schedule', [
             'coach' => $coach->only(['slug', 'name']),
             'weekdays' => CoachAvailability::WEEKDAYS,
-            'hours' => $coach->availabilities->map(fn ($a) => [
-                'weekday' => $a->weekday, 'start' => substr($a->start_time, 0, 5), 'end' => substr($a->end_time, 0, 5),
-            ]),
+            'calendar' => CalendarData::for($request, $coach),
             'timeOff' => $coach->timeOffs()->whereDate('date', '>=', today())->get()->map(fn ($o) => [
                 'id' => $o->id, 'date' => $o->date->format('Y-m-d'),
                 'start' => $o->start_time ? substr($o->start_time, 0, 5) : null,

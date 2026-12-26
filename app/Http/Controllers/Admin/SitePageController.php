@@ -45,6 +45,7 @@ class SitePageController extends Controller
             'sections' => collect($definition['sections'])->map(fn (array $section, string $key) => [
                 'key' => $key,
                 'label' => $section['label'],
+                'hint' => $section['hint'] ?? null,
                 'fields' => collect($section['fields'])->map(fn (array $field, string $fieldKey) => [
                     'key' => $fieldKey,
                     ...collect($field)->except('default')->all(),

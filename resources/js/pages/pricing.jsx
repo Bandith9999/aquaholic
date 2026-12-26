@@ -7,6 +7,7 @@ export default function Pricing({ lessons, lengths, packageDiscounts, content })
   const [mode, setMode] = useState('single');
   const maxSave = Math.max(0, ...Object.values(packageDiscounts));
   const prices = content.prices;
+  const columns = lessons.length <= 4 || lessons.length % 4 === 0 ? Math.min(lessons.length, 4) : 3;
 
   return (
     <>
@@ -16,9 +17,9 @@ export default function Pricing({ lessons, lengths, packageDiscounts, content })
       <div className="section-head center">{prices.title && <h2>{prices.title}</h2>}{prices.text && <p className="en-only">{prices.text}</p>}</div>
       <div className="price-toggle" role="group" aria-label="Show prices for">
         <button type="button" data-mode="single" aria-pressed={mode === 'single'} onClick={() => setMode('single')}>Single session</button>
-        <button type="button" data-mode="pack" aria-pressed={mode === 'pack'} onClick={() => setMode('pack')}>10-session package <small>{'save up to $' + maxSave}</small></button>
+        <button type="button" data-mode="pack" aria-pressed={mode === 'pack'} onClick={() => setMode('pack')}>10-session package {maxSave > 0 && <small>{'save up to $' + maxSave}</small>}</button>
       </div>
-      <div className="price-cards">
+      <div className="price-cards" style={{ '--cols': columns, '--cols-tablet': Math.min(columns, 2) }}>
         {lessons.map(l => {
           const n = Number(l.ratio.split(':')[1]);
           return (
@@ -30,7 +31,7 @@ export default function Pricing({ lessons, lengths, packageDiscounts, content })
                   const save = packageDiscounts[len] || 0;
                   return (
                     <li key={len}><span className="pc-len">{len + ' min'}</span>
-                      <b><span className="p-single">{'$' + single}</span><span className="p-pack">{'$' + (single * 10 - save)}<small>{'save $' + save}</small></span></b></li>
+                      <b><span className="p-single">{'$' + single}</span><span className="p-pack">{'$' + (single * 10 - save)}{save > 0 && <small>{'save $' + save}</small>}</span></b></li>
                   );
                 })}
               </ul>

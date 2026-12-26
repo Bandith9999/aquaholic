@@ -1,8 +1,9 @@
 import { Link, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
-import { setTelegramUser, telegramHi } from '@/lib/site';
+import { setTelegramLink } from '@/lib/site';
 import { playSplashTap, prepareSplash, splashAt } from '@/lib/splash';
-import { FacebookIcon, InstagramIcon, PinIcon, ChatIcon, TelegramIcon, TikTokIcon } from '@/components/icons';
+import { PinIcon, ChatIcon } from '@/components/icons';
+import { SocialLinks, activeNetworks } from '@/components/social-links';
 
 const NAV = [
   ['/', 'Home'],
@@ -13,8 +14,6 @@ const NAV = [
   ['/news', 'News'],
   ['/contact', 'Contact'],
 ];
-
-const external = link => (link ? { target: '_blank', rel: 'noopener' } : {});
 
 function setLang(next) {
   if (next === window.AQUA_LANG) return;
@@ -30,7 +29,8 @@ export default function SiteLayout({ children }) {
   const contact = site.contact || {};
   const social = site.social || {};
   const footer = site.footer || {};
-  setTelegramUser(contact.telegram);
+  const socialCount = activeNetworks(social).length;
+  setTelegramLink(social.telegram);
   // Khmer typed in the dashboard, for the language switch (public/assets/js/i18n.js)
   if (typeof window !== 'undefined' && window.AQUA_ADD_KM) window.AQUA_ADD_KM({ ...(props.site?.translations || {}), ...(props.translations || {}) });
   useEffect(() => { window.AQUA_RETRANSLATE?.(); }, [url]);
@@ -152,26 +152,20 @@ export default function SiteLayout({ children }) {
             <h4>Get in touch</h4>
             {contact.location && <div className="contact-line"><PinIcon /><span>{contact.location}</span></div>}
             <Link className="contact-line" href="/contact"><ChatIcon /><span>Send an enquiry</span></Link>
-            <div className="socials">
-              <a href={social.facebook || '#'} {...external(social.facebook)} aria-label="Aquaholic on Facebook"><FacebookIcon /></a>
-              <a href={social.instagram || '#'} {...external(social.instagram)} aria-label="Aquaholic on Instagram"><InstagramIcon /></a>
-              <a href={social.tiktok || '#'} {...external(social.tiktok)} aria-label="Aquaholic on TikTok"><TikTokIcon /></a>
-              <a href={telegramHi()} target="_blank" rel="noopener" aria-label="Aquaholic on Telegram"><TelegramIcon /></a>
-            </div>
+            {socialCount > 0 && <div className="socials"><SocialLinks social={social} /></div>}
           </div>
         </div>
         <div className="foot-bottom"><div className="container foot-bottom-inner"><span>© {new Date().getFullYear()} Aquaholic Swim Club. All rights reserved.</span>{footer.slogan && <span>{footer.slogan}</span>}<span className="staff-links"><Link href={user ? '/dashboard' : '/login'}>{user ? 'Dashboard' : 'Log in'}</Link></span></div></div>
       </footer>
 
-      <nav ref={dock} className={'social-dock' + (scrolled ? ' show' : '') + (dockOpen ? ' open' : '')} aria-label="Aquaholic on social media"
-        onPointerDown={e => { pointer.current = e.pointerType; }} onClick={onDockClick}>
-        <a className="sd-fb" data-label="Facebook" href={social.facebook || '#'} {...external(social.facebook)} aria-label="Aquaholic on Facebook"><FacebookIcon /></a>
-        <a className="sd-ig" data-label="Instagram" href={social.instagram || '#'} {...external(social.instagram)} aria-label="Aquaholic on Instagram"><InstagramIcon /></a>
-        <a className="sd-tt" data-label="TikTok" href={social.tiktok || '#'} {...external(social.tiktok)} aria-label="Aquaholic on TikTok"><TikTokIcon /></a>
-        <a className="sd-tg" data-label="Telegram" href={telegramHi()} target="_blank" rel="noopener" aria-label="Aquaholic on Telegram"><TelegramIcon /></a>
-      </nav>
+      {socialCount > 0 && (
+        <nav ref={dock} className={'social-dock' + (scrolled ? ' show' : '') + (dockOpen ? ' open' : '')} aria-label="Aquaholic on social media"
+          style={{ '--n': socialCount }} onPointerDown={e => { pointer.current = e.pointerType; }} onClick={onDockClick}>
+          <SocialLinks social={social} dock />
+        </nav>
+      )}
 
-      <button ref={toTop} className={'to-top' + (showTop ? ' show' : '')} type="button" aria-label="Back to top" onClick={goTop}>
+      <button ref={toTop} className={'to-top' + (showTop ? ' show' : '')} type="button" style={{ '--n': socialCount }} aria-label="Back to top" onClick={goTop}>
         <svg className="swimmer" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path className="chev" d="M8.4 4.8 12 1.4l3.6 3.4" /><g className="body"><g className="ripples" strokeWidth="1.3"><path d="M2.8 19.6c1-.8 2.1-.8 3.1 0" /><path d="M18.1 19.6c1-.8 2.1-.8 3.1 0" /></g><circle cx="12" cy="8.7" r="1.95" fill="currentColor" stroke="none" /><path d="M9.3 11.5h5.4" /><path d="M10.2 11.5Q12 10.9 13.8 11.5L13 16.3Q12 16.8 11 16.3Z" fill="currentColor" /><path className="arm-l" d="M9.3 11.5V7.1" /><path className="arm-r" d="M14.7 11.5V7.1" /><g className="kick"><path d="M11.4 16.5l-.45 5" /><path d="M12.6 16.5l.45 5" /></g></g></svg>
         <span className="to-top-label">Back to top</span>
       </button>

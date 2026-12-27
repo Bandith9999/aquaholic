@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Dashboard;
 
 use App\Http\Controllers\Controller;
 use App\Models\Coach;
+use App\Models\User;
 use App\Support\PublicUpload;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -111,6 +112,8 @@ class CoachProfileController extends Controller
             $attrs += array_intersect_key($data, array_flip(['is_active', 'sort_order']));
         }
 
+        // their account has the same name, unless it was given another one
+        User::where('coach_id', $coach->id)->where('name', $coach->name)->update(['name' => $attrs['name']]);
         $coach->update($attrs);
 
         return back()->with('success', 'Profile saved.');

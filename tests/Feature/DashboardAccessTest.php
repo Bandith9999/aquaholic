@@ -41,7 +41,7 @@ class DashboardAccessTest extends TestCase
     {
         $admin = User::factory()->create(['role' => 'admin']);
 
-        foreach (['/dashboard', '/dashboard/bookings', '/dashboard/enquiries', '/dashboard/coaches', '/dashboard/news',
+        foreach (['/dashboard', '/dashboard/bookings', '/dashboard/enquiries', '/dashboard/news',
             '/dashboard/prices', '/dashboard/users', '/dashboard/coaches/puch/profile', '/dashboard/coaches/puch/schedule'] as $url) {
             $this->actingAs($admin)->get($url)->assertOk();
         }
@@ -132,15 +132,50 @@ class DashboardAccessTest extends TestCase
         $this->assertNull($admin->refresh()->coach_id);
     }
 
-    public function test_coach_account_needs_a_coach_profile(): void
+    public function test_a_coach_account_and_its_profile_are_made_together(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
-        $coach = $this->coachUser('puch');
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $account = ['name' => 'Sokha', 'username' => 'sokha', 'password' => 'password123', 'role' => 'coach'];
 
-        $this->actingAs($admin)
-            ->put("/dashboard/users/{$coach->id}", ['name' => $coach->name, 'username' => $coach->username, 'role' => 'coach', 'coach' => null])
-            ->assertSessionHasErrors('coach');
-        $this->assertNotNull($coach->refresh()->coach_id);
+        $this->post('/dashboard/users', $account)->assertRedirect('/dashboard/coaches/sokha/profile');
+        $user = User::firstWhere('username', 'sokha');
+        $this->assertSame(['sokha', 'Sokha', 'Swimming coach'], [$user->coach->slug, $user->coach->name, $user->coach->role]);
+
+        // saving again keeps the profile, and a new name is used for both
+        $this->put("/dashboard/users/{$user->id}", ['name' => 'Sokha Chan', 'username' => 'sokha', 'role' => 'coach'])->assertSessionHasNoErrors();
+        $this->assertSame(['Sokha Chan', 'sokha'], [$user->coach->refresh()->name, $user->refresh()->coach->slug]);
+        $this->post('/dashboard/coaches/sokha/profile', ['name' => 'Sokha C', 'role' => 'Swimming coach'])->assertSessionHasNoErrors();
+        $this->assertSame('Sokha C', $user->refresh()->name);
+
+        // a name that is taken makes no half account
+        $this->post('/dashboard/users', [...$account, 'name' => 'Dara'])->assertSessionHasErrors('username');
+        $this->assertDatabaseMissing('coaches', ['name' => 'Dara']);
+    }
+
+    public function test_a_coach_without_a_login_is_listed_and_can_get_one(): void
+    {
+        $this->coachUser('puch');
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $row = fn (string $slug) => collect($this->get('/dashboard/users')->inertiaProps('users'))->where('coach.slug', $slug)->sole();
+        $account = ['name' => 'Imra', 'username' => 'imra', 'password' => 'password123', 'role' => 'coach'];
+        $count = Coach::count();
+
+        $this->assertNull($row('imra')['id']);
+        $this->assertNotNull($row('puch')['id']);
+        $this->post('/dashboard/users', $account)->assertSessionHasErrors('name'); // not a second Imra
+        $this->post('/dashboard/users', [...$account, 'coach' => 'puch'])->assertSessionHasErrors('coach');
+        $this->post('/dashboard/users', [...$account, 'coach' => 'imra'])->assertSessionHasNoErrors();
+        $this->assertSame('imra', $row('imra')['username']);
+        $this->assertSame($count, Coach::count());
+        $this->get('/dashboard/coaches')->assertRedirect('/dashboard/users');
+    }
+
+    public function test_an_admin_can_get_a_new_coach_profile(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->post('/dashboard/users', ['name' => 'Second Boss', 'username' => 'boss2', 'password' => 'password123', 'role' => 'admin', 'coach' => '+new'])
+            ->assertRedirect('/dashboard/coaches/second-boss/profile');
+        $this->assertSame('admin', Coach::firstWhere('slug', 'second-boss')->user->role);
     }
 
     public function test_coach_can_save_weekly_hours(): void

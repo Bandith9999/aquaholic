@@ -356,9 +356,11 @@ class BookingProcessTest extends TestCase
         $this->booking('D', ['date' => '2030-01-29']);
 
         $this->actingAs($this->admin)->get('/dashboard/calendar?date=2030-01-16')->assertInertia(fn (AssertableInertia $page) => $page
-            ->component('dashboard/calendar')->where('from', '2030-01-14')->where('to', '2030-01-20')->has('bookings', 2));
+            ->component('dashboard/calendar')->where('calendar.from', '2030-01-14')->where('calendar.to', '2030-01-20')->has('calendar.bookings', 2)
+            ->where('schedule', null)); // weekly hours and time off only come with one coach
         $this->actingAs($this->admin)->get('/dashboard/calendar?date=2030-01-16&view=month&coach=puch')->assertInertia(fn (AssertableInertia $page) => $page
-            ->where('from', '2029-12-31')->where('to', '2030-02-03')->has('bookings', 2)->where('selected', 'puch'));
+            ->where('calendar.from', '2029-12-31')->where('calendar.to', '2030-02-03')->has('calendar.bookings', 2)->where('calendar.selected', 'puch')
+            ->where('schedule.coach.slug', 'puch')->has('schedule.weekdays', 7)->has('schedule.timeOff'));
         $this->actingAs($this->admin)->get('/dashboard/calendar?date=2030-02-31')->assertOk();
     }
 
@@ -374,6 +376,6 @@ class BookingProcessTest extends TestCase
             ->missing('calendar.bookings.0.handledBy')->has('calendar.coaches', 1));
 
         $unlinked = User::factory()->create(['role' => 'coach']);
-        $this->actingAs($unlinked)->get('/dashboard/calendar?date=2030-01-15')->assertInertia(fn (AssertableInertia $page) => $page->has('bookings', 0));
+        $this->actingAs($unlinked)->get('/dashboard/calendar?date=2030-01-15')->assertInertia(fn (AssertableInertia $page) => $page->has('calendar.bookings', 0)->where('schedule', null));
     }
 }

@@ -6,6 +6,8 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 #[Fillable(['slug', 'name', 'role', 'telegram', 'photo', 'face', 'cover', 'cover_focus', 'bio', 'experience', 'background',
     'qualifications', 'certificates', 'gallery', 'is_active', 'sort_order'])]
@@ -31,6 +33,17 @@ class Coach extends Model
         return 'slug';
     }
 
+    /** A new, still empty profile, last on the Coaches page. */
+    public static function createNamed(string $name): self
+    {
+        $base = $slug = Str::slug($name) ?: 'coach';
+        for ($i = 2; self::where('slug', $slug)->exists(); $i++) {
+            $slug = $base.'-'.$i;
+        }
+
+        return self::create(['slug' => $slug, 'name' => $name, 'role' => 'Swimming coach', 'sort_order' => (int) self::max('sort_order') + 1]);
+    }
+
     public function availabilities(): HasMany
     {
         return $this->hasMany(CoachAvailability::class)->orderBy('start_time');
@@ -39,6 +52,25 @@ class Coach extends Model
     public function timeOffs(): HasMany
     {
         return $this->hasMany(CoachTimeOff::class)->orderBy('date');
+    }
+
+    /**
+     * What the weekly hours and time off forms need.
+     *
+     * @return array{coach: array<string, string>, weekdays: list<string>, timeOff: Collection<int, array<string, mixed>>}
+     */
+    public function toScheduleArray(): array
+    {
+        return [
+            'coach' => $this->only(['slug', 'name']),
+            'weekdays' => CoachAvailability::WEEKDAYS,
+            'timeOff' => $this->timeOffs()->whereDate('date', '>=', today())->get()->map(fn (CoachTimeOff $off) => [
+                'id' => $off->id, 'date' => $off->date->format('Y-m-d'),
+                'start' => $off->start_time ? substr($off->start_time, 0, 5) : null,
+                'end' => $off->end_time ? substr($off->end_time, 0, 5) : null,
+                'reason' => $off->reason,
+            ]),
+        ];
     }
 
     public function bookings(): HasMany

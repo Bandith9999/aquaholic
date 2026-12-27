@@ -31,7 +31,7 @@ export default function Overview({ coach, lessons, coaches, stats, coachStats, s
           <Link className="stat-card" href="/dashboard/bookings?status=pending"><b>{stats.pendingBookings}</b><span>Booking requests to confirm</span></Link>
           <Link className="stat-card" href="/dashboard/bookings?status=notes"><b>{stats.notesWaiting}</b><span>Coach notes to approve</span></Link>
           <Link className="stat-card" href="/dashboard/enquiries"><b>{stats.newEnquiries}</b><span>New questions</span></Link>
-          <Link className="stat-card" href="/dashboard/coaches"><b>{stats.coaches}</b><span>Coaches</span></Link>
+          <Link className="stat-card" href="/dashboard/users"><b>{stats.coaches}</b><span>Coaches</span></Link>
           <Link className="stat-card" href="/dashboard/news"><b>{stats.news}</b><span>News posts</span></Link>
         </div>
       )}

@@ -58,7 +58,6 @@ export default function DashboardLayout({ title, actions, children }) {
       ['/dashboard/finance', 'Financial report'],
     ], WalletIcon],
     ['People', [
-      ['/dashboard/coaches', 'Coaches'],
       ['/dashboard/customers', 'Parent accounts'],
       ['/dashboard/users', 'Staff accounts'],
     ], TeamIcon],
@@ -72,10 +71,10 @@ export default function DashboardLayout({ title, actions, children }) {
     [null, [['/dashboard', 'Overview', GridIcon, true]]],
     ...(own ? [['My coaching', [mySchedule, [`/dashboard/pay/${own.slug}`, 'My pay', WalletIcon], myProfile]]] : []),
   ];
-  // the longest matching link is the active one (so My profile wins over Coaches)
+  // the longest matching link is the active one; another coach's profile or schedule belongs to Staff accounts
   const activeHref = groups.flatMap(([, links]) => links)
     .filter(([href, , , exact]) => (exact ? path === href : path === href || path.startsWith(href + '/')))
-    .sort((a, b) => b[0].length - a[0].length)[0]?.[0];
+    .sort((a, b) => b[0].length - a[0].length)[0]?.[0] ?? (path.startsWith('/dashboard/coaches/') ? '/dashboard/users' : undefined);
 
   // one dropdown is open at a time: the one of this page, or Bookings
   const activeGroup = groups.find(([heading, links]) => heading && links.some(([href]) => href === activeHref))?.[0];

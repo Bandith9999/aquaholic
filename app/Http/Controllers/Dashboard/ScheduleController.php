@@ -24,15 +24,8 @@ class ScheduleController extends Controller
         Gate::authorize('manageSchedule', $coach);
 
         return Inertia::render('dashboard/coach-schedule', [
-            'coach' => $coach->only(['slug', 'name']),
-            'weekdays' => CoachAvailability::WEEKDAYS,
+            ...$coach->toScheduleArray(),
             'calendar' => CalendarData::for($request, $coach),
-            'timeOff' => $coach->timeOffs()->whereDate('date', '>=', today())->get()->map(fn ($o) => [
-                'id' => $o->id, 'date' => $o->date->format('Y-m-d'),
-                'start' => $o->start_time ? substr($o->start_time, 0, 5) : null,
-                'end' => $o->end_time ? substr($o->end_time, 0, 5) : null,
-                'reason' => $o->reason,
-            ]),
         ]);
     }
 

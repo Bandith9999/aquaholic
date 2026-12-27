@@ -1,79 +1,105 @@
-import { router, useForm, usePage } from '@inertiajs/react';
+import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import DashboardLayout from '@/layouts/dashboard-layout';
 import { CloseIcon } from '@/components/icons';
 import { Field } from '@/components/dashboard/fields';
+import { telegramHandle } from '@/lib/site';
 
-/* Create or edit a staff account in a pop-up. */
-function UserDialog({ user, coaches, onClose }) {
+const NEW_PROFILE = '+new'; // UserController::NEW_PROFILE
+
+/* Create or edit a staff account in a pop-up. person: a row of the list, without an id when that coach has no login yet. */
+function UserDialog({ person, freeCoaches, onClose }) {
   const ref = useRef(null);
   useEffect(() => { ref.current.showModal(); }, []);
-  const form = useForm({ name: user?.name || '', username: user?.username || '', password: '', role: user?.role || 'coach', coach: user?.coach || '' });
+  const isNew = !person?.id;
+  const ownCoach = person?.coach;
+  const form = useForm({ name: person?.name || '', username: person?.username || '', password: '', role: person?.role || 'coach', coach: ownCoach?.slug || '' });
   const submit = e => {
     e.preventDefault();
     const opts = { preserveScroll: true, onSuccess: onClose };
-    user ? form.put(`/dashboard/users/${user.id}`, opts) : form.post('/dashboard/users', opts);
+    isNew ? form.post('/dashboard/users', opts) : form.put(`/dashboard/users/${person.id}`, opts);
   };
+  const setRole = role => form.setData(data => ({ ...data, role, coach: ownCoach?.slug || '' }));
+  const hasChoice = form.data.role === 'admin' && !(isNew && ownCoach); // an admin may coach too
   return (
     <dialog ref={ref} className="bd is-wide" aria-labelledby="ud-title" onClose={onClose}>
       <form className="bd-body" onSubmit={submit}>
         <header className="bd-head">
-          <h2 id="ud-title">{user ? 'Edit account' : 'Create account'}</h2>
+          <h2 id="ud-title">{!isNew ? 'Edit account' : ownCoach ? 'Create login for ' + ownCoach.name : 'Create account'}</h2>
           <button type="button" className="bd-close" aria-label="Close" onClick={onClose}><CloseIcon /></button>
         </header>
         <div className="df-grid">
-          <Field label="Name" error={form.errors.name}><input value={form.data.name} onChange={e => form.setData('name', e.target.value)} required autoFocus /></Field>
-          <Field label="Username" hint="For logging in, no spaces" error={form.errors.username}><input value={form.data.username} onChange={e => form.setData('username', e.target.value)} autoCapitalize="none" spellCheck="false" autoComplete="off" minLength={3} maxLength={60} required /></Field>
-          <Field label={user ? 'New password (optional)' : 'Password'} hint="At least 8 characters" error={form.errors.password}>
-            <input type="password" autoComplete="new-password" value={form.data.password} onChange={e => form.setData('password', e.target.value)} required={!user} /></Field>
+          <Field label="Name" error={form.errors.name}><input value={form.data.name} onChange={e => form.setData('name', e.target.value)} maxLength={80} required autoFocus={!ownCoach} /></Field>
           <Field label="Role" error={form.errors.role}>
-            <select value={form.data.role} onChange={e => form.setData('role', e.target.value)}>
+            <select value={form.data.role} onChange={e => setRole(e.target.value)}>
               <option value="coach">Coach: own lessons only</option>
               <option value="admin">Admin: everything</option>
             </select></Field>
-          <Field label="Coach profile" hint={form.data.role === 'admin' ? 'Optional, if this admin also coaches' : undefined} error={form.errors.coach}>
-            <select value={form.data.coach} onChange={e => form.setData('coach', e.target.value)} required={form.data.role === 'coach'}>
-              <option value="">{form.data.role === 'coach' ? 'Choose…' : 'None'}</option>
-              {coaches.map(c => <option key={c.slug} value={c.slug}>{c.name}</option>)}
-            </select></Field>
+          <Field label="Username" hint="For logging in, no spaces" error={form.errors.username}><input value={form.data.username} onChange={e => form.setData('username', e.target.value)} autoCapitalize="none" spellCheck="false" autoComplete="off" minLength={3} maxLength={60} required autoFocus={isNew && !!ownCoach} /></Field>
+          <Field label={isNew ? 'Password' : 'New password (optional)'} hint="At least 8 characters" error={form.errors.password}>
+            <input type="password" autoComplete="new-password" value={form.data.password} onChange={e => form.setData('password', e.target.value)} required={isNew} /></Field>
+          {hasChoice && <Field label="Does this admin also coach?" error={form.errors.coach}>
+            <select value={form.data.coach} onChange={e => form.setData('coach', e.target.value)}>
+              <option value="">No</option>
+              {!ownCoach && <option value={NEW_PROFILE}>Yes, with a new coach profile</option>}
+              {[...(ownCoach ? [ownCoach] : []), ...freeCoaches].map(c => <option key={c.slug} value={c.slug}>Yes, as {c.name}</option>)}
+            </select></Field>}
         </div>
+        {!hasChoice && form.errors.coach && <p className="df-error">{form.errors.coach}</p>}
         <footer className="bd-foot">
           <button type="button" className="d-btn ghost" onClick={onClose}>Close</button>
-          <button className="d-btn" type="submit" disabled={form.processing}>{form.processing ? 'Saving…' : user ? 'Save' : 'Create account'}</button>
+          <button className="d-btn" type="submit" disabled={form.processing}>{form.processing ? 'Saving…' : !isNew ? 'Save' : ownCoach ? 'Create login' : 'Create account'}</button>
         </footer>
       </form>
     </dialog>
   );
 }
 
-export default function Users({ users, coaches }) {
+/* Admins and coaches in one list; a coach without a login is listed too. */
+export default function Users({ users }) {
   const { auth, errors } = usePage().props;
-  const [dialog, setDialog] = useState(null); // { user }, without a user for a new account
+  const [dialog, setDialog] = useState(null); // { person }, without a person for a new account
   const setDisabled = (u, disabled) => {
     if (!disabled || confirm(`Disable the account of ${u.name}? They can't log in until you enable it again. Lessons and notes are kept.`)) router.put(`/dashboard/users/${u.id}/status`, { disabled }, { preserveScroll: true });
   };
+  const remove = c => {
+    if (confirm(`Remove ${c.name}? Their profile, photos and hours are deleted.`)) router.delete(`/dashboard/coaches/${c.slug}`, { preserveScroll: true });
+  };
+  const none = <span className="muted">—</span>;
 
   return (
     <>
-      {errors.user && <p className="df-error">{errors.user}</p>}
+      {(errors.user || errors.coach) && !dialog && <p className="df-error">{errors.user || errors.coach}</p>}
       <div className="dash-intro">
         <div className="dash-actions"><button type="button" className="d-btn" onClick={() => setDialog({})}>+ Create account</button></div>
       </div>
       <div className="panel">
         <table className="d-table">
-          <thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Coach profile</th><th /></tr></thead>
-          <tbody>{users.map(u => (
-            <tr key={u.id}>
-              <td>{u.name}{u.isDisabled && <span className="badge cancelled ac-off">Disabled</span>}</td><td>{u.username}</td><td><span className={'badge' + (u.role === 'admin' ? ' admin' : '')}>{u.role}</span></td><td>{u.coachName || '—'}</td>
-              <td className="right nowrap">
-                <button type="button" className="d-btn ghost small" onClick={() => setDialog({ user: u })}>Edit</button>{' '}
-                {u.id !== auth.user.id && <button type="button" className={'d-btn small' + (u.isDisabled ? '' : ' ghost danger')} onClick={() => setDisabled(u, !u.isDisabled)}>{u.isDisabled ? 'Enable' : 'Disable'}</button>}
-              </td>
-            </tr>
-          ))}</tbody>
+          <thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Telegram</th><th>Weekly hours</th><th>On website</th><th /></tr></thead>
+          <tbody>{users.map(u => {
+            const c = u.coach;
+            return (
+              <tr key={u.id || c.slug}>
+                <td><span className="row-person"><span className="own-avatar small">{c?.photo ? <img src={c.photo} alt="" /> : u.name[0]}</span>{u.name}</span></td>
+                <td>{u.username || <span className="muted">No login yet</span>}{u.isDisabled && <span className="badge cancelled ac-off">Disabled</span>}</td>
+                <td><span className={'badge' + (u.role === 'admin' ? ' admin' : '')}>{u.role}</span></td>
+                <td>{c?.telegram ? <a href={c.telegram} target="_blank" rel="noopener">{telegramHandle(c.telegram)}</a> : none}</td>
+                <td>{c?.hours ? c.hours + (c.hours === 1 ? ' block' : ' blocks') : none}</td>
+                <td>{!c ? none : c.isActive ? 'Yes' : 'Hidden'}</td>
+                <td className="right nowrap bk-actions">
+                  {!u.id && <><button type="button" className="d-btn small" onClick={() => setDialog({ person: u })}>Create login</button>{' '}</>}
+                  {c && <><Link className="d-btn ghost small" href={`/dashboard/coaches/${c.slug}/profile`}>Profile</Link>{' '}</>}
+                  {u.id
+                    ? <button type="button" className="d-btn ghost small" onClick={() => setDialog({ person: u })}>Edit</button>
+                    : <button type="button" className="d-btn ghost small danger" onClick={() => remove(c)}>Remove</button>}{' '}
+                  {u.id && u.id !== auth.user.id && <button type="button" className={'d-btn small' + (u.isDisabled ? '' : ' ghost danger')} onClick={() => setDisabled(u, !u.isDisabled)}>{u.isDisabled ? 'Enable' : 'Disable'}</button>}
+                </td>
+              </tr>
+            );
+          })}</tbody>
         </table>
       </div>
-      {dialog && <UserDialog user={dialog.user} coaches={coaches} onClose={() => setDialog(null)} />}
+      {dialog && <UserDialog person={dialog.person} freeCoaches={users.filter(u => !u.id).map(u => u.coach)} onClose={() => setDialog(null)} />}
     </>
   );
 }

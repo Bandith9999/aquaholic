@@ -115,7 +115,8 @@ Route::middleware(['auth:web', 'auth.session'])->prefix('dashboard')->name('dash
         Route::post('/pay/{coach}', [CoachPayController::class, 'store'])->name('pay.store');
         Route::put('/pay/{coach}/rate', [CoachPayController::class, 'updateRate'])->name('pay.rate');
         Route::put('/pay/{coach}/{payment}/cancel', [CoachPayController::class, 'cancel'])->name('pay.cancel');
-        Route::resource('coaches', Admin\CoachController::class)->only(['index', 'store', 'destroy']);
+        Route::redirect('/coaches', '/dashboard/users');
+        Route::resource('coaches', Admin\CoachController::class)->only(['destroy']);
         Route::resource('users', Admin\UserController::class)->only(['index', 'store', 'update']);
         Route::put('/users/{user}/status', [Admin\UserController::class, 'updateStatus'])->name('users.status');
         // user accounts and their swimmers; a coach moves a swimmer's step in the lesson report

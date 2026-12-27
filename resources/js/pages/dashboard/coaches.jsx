@@ -1,12 +1,37 @@
 import { Link, router, useForm, usePage } from '@inertiajs/react';
+import { useEffect, useRef, useState } from 'react';
 import DashboardLayout from '@/layouts/dashboard-layout';
 import { telegramHandle } from '@/lib/site';
-import { Field } from '@/components/dashboard/fields';
+import { CloseIcon } from '@/components/icons';
+import { Field, TextInput } from '@/components/dashboard/fields';
+
+/* Add a coach in a pop-up; their profile page opens next. */
+function CoachDialog({ onClose }) {
+  const ref = useRef(null);
+  const form = useForm({ name: '', role: 'Swimming coach' });
+  useEffect(() => { ref.current.showModal(); }, []);
+  const submit = e => { e.preventDefault(); form.post('/dashboard/coaches'); };
+  return (
+    <dialog ref={ref} className="bd" aria-labelledby="cd-title" onClose={onClose}>
+      <form className="bd-body" onSubmit={submit}>
+        <header className="bd-head">
+          <h2 id="cd-title">Add coach</h2>
+          <button type="button" className="bd-close" aria-label="Close" onClick={onClose}><CloseIcon /></button>
+        </header>
+        <Field label="Name" error={form.errors.name}><TextInput form={form} name="name" required maxLength={80} autoFocus autoComplete="off" /></Field>
+        <Field label="Role" error={form.errors.role}><TextInput form={form} name="role" required maxLength={80} /></Field>
+        <footer className="bd-foot">
+          <button type="button" className="d-btn ghost" onClick={onClose}>Close</button>
+          <button className="d-btn" type="submit" disabled={form.processing}>{form.processing ? 'Saving…' : 'Add coach'}</button>
+        </footer>
+      </form>
+    </dialog>
+  );
+}
 
 export default function Coaches({ coaches }) {
   const { errors } = usePage().props;
-  const form = useForm({ name: '', role: 'Swimming coach' });
-  const add = e => { e.preventDefault(); form.post('/dashboard/coaches'); };
+  const [isAdding, setIsAdding] = useState(false);
   const remove = c => {
     if (confirm(`Remove ${c.name}? Their profile, photos, hours and account link are deleted.`)) router.delete(`/dashboard/coaches/${c.slug}`, { preserveScroll: true });
   };
@@ -14,6 +39,9 @@ export default function Coaches({ coaches }) {
   return (
     <>
       {errors.coach && <p className="df-error">{errors.coach}</p>}
+      <div className="dash-intro">
+        <div className="dash-actions"><button type="button" className="d-btn" onClick={() => setIsAdding(true)}>+ Add coach</button></div>
+      </div>
       <div className="panel">
         <table className="d-table">
           <thead><tr><th>Coach</th><th>Role</th><th>Telegram</th><th>Weekly hours</th><th>Account</th><th>On website</th><th /></tr></thead>
@@ -34,14 +62,7 @@ export default function Coaches({ coaches }) {
           ))}</tbody>
         </table>
       </div>
-      <form className="panel" onSubmit={add}>
-        <h2>Add a coach</h2>
-        <div className="df-grid three">
-          <Field label="Name" error={form.errors.name}><input value={form.data.name} onChange={e => form.setData('name', e.target.value)} required /></Field>
-          <Field label="Role" error={form.errors.role}><input value={form.data.role} onChange={e => form.setData('role', e.target.value)} required /></Field>
-          <div><button className="d-btn" type="submit" disabled={form.processing}>Add coach</button></div>
-        </div>
-      </form>
+      {isAdding && <CoachDialog onClose={() => setIsAdding(false)} />}
     </>
   );
 }

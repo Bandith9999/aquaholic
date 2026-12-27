@@ -7,19 +7,24 @@ use App\Models\Customer;
 use App\Models\Swimmer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
-/** Admins add and change a user account's swimmers. They are listed on the User accounts page (CustomerController). */
+/** Admins add and change a parent account's swimmers. They are listed on the Parent accounts page (CustomerController). */
 class SwimmerController extends Controller
 {
     public function store(Request $request): RedirectResponse
     {
         $customer = Customer::find($request->integer('customer'));
         if (! $customer) {
-            throw ValidationException::withMessages(['customer' => 'Choose a user account.']);
+            throw ValidationException::withMessages(['customer' => 'Choose a parent account.']);
         }
-        $customer->swimmers()->create($request->validate(Swimmer::rules($customer)));
+        $data = $request->validate([...Swimmer::rules($customer), 'booked_as' => ['nullable', 'string', 'max:120']]);
+        $swimmer = $customer->swimmers()->create(Arr::except($data, 'booked_as'));
+        // lessons the parent booked for this new swimmer go on their record
+        $customer->bookings()->whereNull('swimmer_id')->whereIn('swimmer_name', array_filter([$swimmer->name, $data['booked_as'] ?? null]))
+            ->update(['swimmer_id' => $swimmer->id]);
 
         return back()->with('success', 'Swimmer added.');
     }

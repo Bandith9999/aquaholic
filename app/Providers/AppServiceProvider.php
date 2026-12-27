@@ -25,8 +25,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        // a disabled user account is signed out everywhere at once and can't come back until it is enabled
-        Auth::provider('enabled-customers', fn (Application $app, array $config) => (new EloquentUserProvider($app['hash'], $config['model']))
+        // a disabled account (staff or user) is signed out everywhere at once and can't come back until it is enabled
+        Auth::provider('enabled-accounts', fn (Application $app, array $config) => (new EloquentUserProvider($app['hash'], $config['model']))
             ->withQuery(fn (Builder $query) => $query->whereNull('disabled_at')));
 
         // Admins are allowed everything.

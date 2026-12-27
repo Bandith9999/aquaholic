@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Coach;
+use App\Support\CoachPay;
 use App\Support\PublicUpload;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -18,10 +19,10 @@ class CoachController extends Controller
     public function index(): Response
     {
         return Inertia::render('dashboard/coaches', [
-            'coaches' => Coach::withCount('availabilities')->with('user:id,coach_id,email')
+            'coaches' => Coach::withCount('availabilities')->with('user:id,coach_id,username,disabled_at')
                 ->orderBy('sort_order')->orderBy('id')->get()->map(fn (Coach $c) => [
                     'slug' => $c->slug, 'name' => $c->name, 'role' => $c->role, 'photo' => $c->photo, 'telegram' => $c->telegram,
-                    'isActive' => $c->is_active, 'hours' => $c->availabilities_count, 'account' => $c->user?->email,
+                    'isActive' => $c->is_active, 'hours' => $c->availabilities_count, 'account' => $c->user?->username, 'isAccountDisabled' => $c->user?->disabled_at !== null,
                 ]),
         ]);
     }
@@ -44,6 +45,9 @@ class CoachController extends Controller
 
     public function destroy(Coach $coach): RedirectResponse
     {
+        if ($coach->payments()->exists() || CoachPay::balance($coach) != 0) {
+            return back()->withErrors(['coach' => $coach->name.' has pay records, so they can\'t be removed. Hide them from the website in their profile instead.']);
+        }
         PublicUpload::delete($coach->photo);
         PublicUpload::delete($coach->cover);
         File::deleteDirectory(public_path('uploads/coaches/'.$coach->slug));

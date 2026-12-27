@@ -16,7 +16,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 /**
  * Marks a lesson as done once it has ended, with an optional note and photos. The user sees the note
  * once an admin approves it. The photos show swimmers, so they are kept out of public/uploads and only
- * sent to admins and the lesson's coach.
+ * sent to admins, the lesson's coach and the coach of the swimmer's next lesson.
  */
 class BookingReportController extends Controller
 {
@@ -83,7 +83,7 @@ class BookingReportController extends Controller
 
     public function photo(Booking $booking, string $name): StreamedResponse
     {
-        Gate::authorize('viewReport', $booking);
+        Gate::authorize('viewPhoto', $booking);
         $path = $booking->reportFolder().'/'.$name;
         abort_unless(in_array($name, $booking->report_photos ?? [], true) && Storage::disk('local')->exists($path), 404);
 

@@ -21,6 +21,10 @@ class BookingRequestController extends Controller
 {
     public function store(Request $request): JsonResponse
     {
+        $customer = Auth::guard('customer')->user();
+        // one of their own swimmers, themselves, or a new one by name
+        $swimmer = $customer->swimmers()->find($request->integer('swimmer'));
+        $isForMe = ! $swimmer && $request->boolean('for_me');
         $data = $request->validate([
             'ref' => ['required', 'string', 'max:20', 'regex:/^AQ-\d{6}-[A-Z0-9]{3}$/', 'unique:bookings,ref'],
             'lesson_type' => ['required', 'string', Rule::exists('lesson_types', 'slug')->withoutTrashed()],
@@ -31,13 +35,15 @@ class BookingRequestController extends Controller
             'name' => ['required', 'string', 'max:120'],
             'contact' => ['required', 'string', 'max:120'],
             'swimmer_age' => ['nullable', 'string', 'max:60'],
-            'swimmer' => ['nullable', 'integer'],
+            'swimmer_name' => [Rule::requiredIf(! $swimmer && ! $isForMe), 'nullable', 'string', 'max:120'],
             'location' => ['nullable', 'string', 'max:1000'],
             'notes' => ['nullable', 'string', 'max:3000'],
         ]);
 
-        $customer = Auth::guard('customer')->user();
-        $swimmer = isset($data['swimmer']) ? $customer->swimmers()->find($data['swimmer']) : null; // only their own
+        if ($isForMe) {
+            $swimmer = $customer->ownSwimmer($data['name'], $data['swimmer_age'] ?? null);
+        }
+        $swimmer ??= $customer->swimmers()->where('name', $data['swimmer_name'])->first(); // typed, but already on the account
         $booking = Booking::create([
             'ref' => $data['ref'],
             'lesson_type_id' => LessonType::where('slug', $data['lesson_type'])->value('id'),
@@ -49,6 +55,7 @@ class BookingRequestController extends Controller
             'length' => $data['length'],
             'customer_name' => $data['name'],
             'contact' => $data['contact'],
+            'swimmer_name' => $swimmer ? null : $data['swimmer_name'],
             'swimmer_age' => $swimmer?->age ?? $data['swimmer_age'] ?? null,
             'location' => $data['location'] ?? null,
             'notes' => $data['notes'] ?? null,

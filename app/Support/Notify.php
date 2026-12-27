@@ -3,6 +3,8 @@
 namespace App\Support;
 
 use App\Models\Booking;
+use App\Models\CoachPayment;
+use App\Models\Customer;
 use App\Models\Enquiry;
 use App\Models\User;
 use App\Notifications\DashboardNotice;
@@ -13,7 +15,7 @@ use Illuminate\Support\Str;
 
 /**
  * Who hears about what in the dashboard: admins about every booking and enquiry, coaches
- * only about their own lessons. The person who made a change is not told about it.
+ * only about their own lessons. The person who made a change is not told about it, nor are disabled accounts.
  */
 class Notify
 {
@@ -81,7 +83,7 @@ class Notify
         return $requests->count();
     }
 
-    /** A coach wrote or changed a note. With a user account it waits for an admin, and the notice opens that note. */
+    /** A coach wrote or changed a note. With a parent account it waits for an admin, and the notice opens that note. */
     public static function coachNote(Booking $booking): void
     {
         if ($booking->noteStatus() === 'waiting') {
@@ -91,9 +93,23 @@ class Notify
         }
     }
 
+    /** Money paid to a coach, or a payment an admin cancelled. */
+    public static function coachPaid(CoachPayment $payment, User $actor): void
+    {
+        [$kind, $title] = $payment->cancelled_at ? ['cancelled', 'Payment cancelled'] : ['done', 'Payment received'];
+        $body = '$'.number_format((float) $payment->amount, 2).', '.$payment->paid_on->format('D j M').($payment->reference ? '. '.$payment->reference : '');
+        Notification::send(self::coachUsers($payment->coach_id)->except($actor->id), new DashboardNotice($kind, $title, $body, '/dashboard/pay/'.$payment->coach->slug));
+    }
+
+    /** A parent signed up with the phone number of an account an admin added. The number is not proven, so admins check it. */
+    public static function accountClaimed(Customer $customer): void
+    {
+        Notification::send(self::admins(), new DashboardNotice('confirmed', 'Parent signed up', $customer->name.' now uses the account for '.$customer->phone, '/dashboard/customers/'.$customer->id));
+    }
+
     public static function enquiryReceived(Enquiry $enquiry): void
     {
-        Notification::send(self::admins(), new DashboardNotice('enquiry', 'New enquiry', $enquiry->name, '/dashboard/enquiries'));
+        Notification::send(self::admins(), new DashboardNotice('enquiry', 'New question', $enquiry->name.': '.Str::limit($enquiry->message, 80), '/dashboard/enquiries'));
     }
 
     /** @param  Collection<int, User>  $users */
@@ -111,12 +127,12 @@ class Notify
     /** @return Collection<int, User> */
     private static function admins(): Collection
     {
-        return User::where('role', 'admin')->get();
+        return User::where('role', 'admin')->whereNull('disabled_at')->get();
     }
 
     /** @return Collection<int, User> */
     private static function coachUsers(?int $coachId): Collection
     {
-        return $coachId ? User::where('coach_id', $coachId)->get() : new Collection;
+        return $coachId ? User::where('coach_id', $coachId)->whereNull('disabled_at')->get() : new Collection;
     }
 }

@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 /**
- * Made-up user accounts, swimmers, lessons and enquiries for trying the dashboard on your own computer:
+ * Made-up parent accounts, swimmers, lessons and enquiries for trying the dashboard on your own computer:
  * php artisan db:seed --class=TestDataSeeder
  * Running it again replaces the test data only; everything else stays. It refuses to run on the live site.
  */
@@ -47,10 +47,10 @@ class TestDataSeeder extends Seeder
             $this->accounts();
             $this->bookings();
             $this->enquiries();
-            User::updateOrCreate(['username' => 'testcoach'], ['name' => 'Test Coach', 'email' => 'testcoach@aquaholic.local',
+            User::updateOrCreate(['username' => 'testcoach'], ['name' => 'Test Coach',
                 'password' => 'password123', 'role' => 'coach', 'coach_id' => Coach::where('slug', 'puch')->value('id')]);
         });
-        $this->command?->info(self::ACCOUNTS.' user accounts, '.self::BOOKINGS.' lessons and 12 enquiries added. Coach login: testcoach / password123');
+        $this->command?->info(self::ACCOUNTS.' parent accounts, '.self::BOOKINGS.' lessons and 12 enquiries added. Coach login: testcoach / password123');
     }
 
     private function accounts(): void
@@ -146,8 +146,6 @@ class TestDataSeeder extends Seeder
             Enquiry::create([
                 'name' => self::FAMILY[$i % 10].' '.self::PARENTS[$i % 12],
                 'contact' => '012 700 '.sprintf('%03d', $i),
-                'swimmer_age' => (string) ($i + 3),
-                'level' => Swimmer::LEVELS[$i % 4],
                 'message' => 'Test enquiry: which day is best for a beginner?',
                 'is_handled' => $i % 3 === 0,
             ]);

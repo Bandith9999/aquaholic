@@ -4,10 +4,11 @@ import DashboardLayout from '@/layouts/dashboard-layout';
 import { fmtDate, fmtDay } from '@/components/dashboard/fields';
 import { BookingDialog, ConflictBadge, NoteStatus, statusLabel } from '@/components/dashboard/booking-dialog';
 import { NewBookingDialog } from '@/components/dashboard/new-booking-dialog';
+import { ParentDialog } from '@/components/dashboard/parent-dialog';
 import { UserAvatar } from '@/components/dashboard/user-avatar';
 import { ChevronLeft, ChevronRight } from '@/components/icons';
 import { SwimmerForm } from '@/components/swimmer-form';
-import { LIST_URL, SIGN_UP } from '@/lib/user-accounts';
+import { LIST_URL, NOT_SIGNED_UP, SIGN_UP } from '@/lib/user-accounts';
 
 const SWIMMERS = '/dashboard/swimmers';
 const FIRST = 8; // sessions shown before "Show all"
@@ -74,12 +75,15 @@ function Record({ sessions, onReport, onView, renderExtra }) {
   );
 }
 
-/* One user account: a tab for each swimmer with their progress and session record. */
+/* One parent account: a tab for each swimmer with their progress and session record. */
 export default function Customer({ customer: c, sessions, levels, coaches, lessonTypes, lengths }) {
   const [tab, setTab] = useState(c.swimmers[0]?.id ?? 'other'); // a swimmer's id, or 'other': lessons without a swimmer
-  const [form, setForm] = useState(null); // 'new' or 'edit'
+  // from a booking's "Add to parent account": ?add= is that booking
+  const [adding, setAdding] = useState(() => sessions.find(b => b.newSwimmer && String(b.id) === new URLSearchParams(typeof window === 'undefined' ? '' : location.search).get('add')) || null);
+  const [form, setForm] = useState(adding ? 'new' : null); // 'new' or 'edit'
   const [dialog, setDialog] = useState(null); // { booking, step }
   const [booking, setBooking] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
   const [listUrl] = useState(() => (typeof window === 'undefined' ? null : sessionStorage.getItem(LIST_URL)) || '/dashboard/customers');
 
   const other = sessions.filter(b => !b.swimmerId);
@@ -92,35 +96,40 @@ export default function Customer({ customer: c, sessions, levels, coaches, lesso
   const open = id => { setTab(id); setForm(null); };
   const report = b => setDialog({ booking: b, step: 'report' });
   const view = b => setDialog({ booking: b, step: 'view' });
-  const formProps = { path: SWIMMERS, levels, customer: c.id, owner: c.name, ownerTaken: c.swimmers.some(s => s.is_owner), onDone: () => setForm(null) };
-  const details = [c.contact, c.email, SIGN_UP[c.provider], 'Joined ' + fmtDate(c.joined)].filter(Boolean);
+  const formProps = { path: SWIMMERS, levels, customer: c.id, owner: c.name, ownerTaken: c.swimmers.some(s => s.is_owner), onDone: () => { setForm(null); setAdding(null); } };
+  const details = [c.phone, c.contact !== c.phone && c.contact, c.email, c.isUnclaimed ? NOT_SIGNED_UP : SIGN_UP[c.provider], (c.isUnclaimed ? 'Created ' : 'Joined ') + fmtDate(c.joined)].filter(Boolean);
   const removeSwimmer = () => { if (confirm(`Delete the swimmer ${swimmer.name}? Their lessons are kept.`)) router.delete(`${SWIMMERS}/${swimmer.id}`, { preserveScroll: true }); };
+  const addFrom = b => { setAdding(b); setForm('new'); scrollTo({ top: 0, behavior: 'smooth' }); };
   const setDisabled = disabled => {
     if (!disabled || confirm(`Disable the account of ${c.name}? They can't sign in or book until you enable it again. Swimmers and lessons are kept.`)) router.put(`/dashboard/customers/${c.id}/status`, { disabled }, { preserveScroll: true });
   };
-  const assign = b => c.swimmers.length > 0 && (
-    <select className="ac-assign" aria-label="Choose the swimmer for this lesson" value="" onChange={e => router.put(`/dashboard/bookings/${b.id}/swimmer`, { swimmer: e.target.value }, { preserveScroll: true })}>
+  const assign = b => <>
+    {b.newSwimmer && <button type="button" className="d-btn small" onClick={() => addFrom(b)}>+ Add {b.newSwimmer}</button>}
+    {c.swimmers.length > 0 && <select className="ac-assign" aria-label="Choose the swimmer for this lesson" value="" onChange={e => router.put(`/dashboard/bookings/${b.id}/swimmer`, { swimmer: e.target.value }, { preserveScroll: true })}>
       <option value="">Choose swimmer</option>
       {c.swimmers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-    </select>
-  );
+    </select>}
+  </>;
 
   return (
     <>
-      <Link className="ua-back" href={listUrl}>← All user accounts</Link>
+      <Link className="ua-back" href={listUrl}>← All parent accounts</Link>
       <header className="ac-head">
         <UserAvatar user={c} />
         <div><h2>{c.name}{c.isDisabled && <span className="badge cancelled ac-off">Disabled</span>}</h2><p className="muted sw-details">{details.map(d => <span key={d}>{d}</span>)}</p></div>
-        <button type="button" className={'d-btn small ' + (c.isDisabled ? '' : 'ghost danger')} onClick={() => setDisabled(!c.isDisabled)}>{c.isDisabled ? 'Enable account' : 'Disable account'}</button>
+        <div className="sw-actions">
+          {c.isUnclaimed && <button type="button" className="d-btn ghost small" onClick={() => setIsEditing(true)}>Edit account</button>}
+          <button type="button" className={'d-btn small ' + (c.isDisabled ? '' : 'ghost danger')} onClick={() => setDisabled(!c.isDisabled)}>{c.isDisabled ? 'Enable account' : 'Disable account'}</button>
+        </div>
       </header>
 
       <div className="tabs ac-tabs" role="group" aria-label="Swimmers">
         {c.swimmers.map(s => <button key={s.id} type="button" className={swimmer?.id === s.id && form !== 'new' ? 'active' : undefined} aria-pressed={swimmer?.id === s.id} onClick={() => open(s.id)}>{s.name}</button>)}
         {other.length > 0 && <button type="button" className={!swimmer && form !== 'new' ? 'active' : undefined} aria-pressed={!swimmer} onClick={() => open('other')}>No swimmer chosen ({other.length})</button>}
-        <button type="button" className={'ac-add' + (form === 'new' ? ' active' : '')} onClick={() => setForm('new')}>+ Add swimmer</button>
+        <button type="button" className={'ac-add' + (form === 'new' ? ' active' : '')} onClick={() => { setAdding(null); setForm('new'); }}>+ Add swimmer</button>
       </div>
 
-      {form === 'new' && <section className="panel"><h2>New swimmer</h2><SwimmerForm key="new" {...formProps} /></section>}
+      {form === 'new' && <section className="panel"><h2>New swimmer</h2><SwimmerForm key={adding?.id ?? 'new'} {...formProps} bookedAs={adding?.newSwimmer} isForOwner={!!adding && !adding.bookedBy} age={adding?.age} /></section>}
 
       {form !== 'new' && swimmer && (
         <section className="panel">
@@ -160,10 +169,11 @@ export default function Customer({ customer: c, sessions, levels, coaches, lesso
         </section>
       )}
 
+      {isEditing && <ParentDialog account={c} onClose={() => setIsEditing(false)} />}
       {dialog && <BookingDialog {...dialog} coaches={coaches} onClose={() => setDialog(null)} />}
-      {booking && <NewBookingDialog {...{ lessonTypes, lengths, coaches, swimmer }} contact={c.contact} onClose={() => setBooking(false)} />}
+      {booking && <NewBookingDialog {...{ lessonTypes, lengths, coaches, swimmer }} contact={c.phone || c.contact} onClose={() => setBooking(false)} />}
     </>
   );
 }
 
-Customer.layout = page => <DashboardLayout title="User account">{page}</DashboardLayout>;
+Customer.layout = page => <DashboardLayout title="Parent account">{page}</DashboardLayout>;

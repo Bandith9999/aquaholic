@@ -56,7 +56,7 @@ class CustomerAccountTest extends TestCase
         $this->signInWith('google', ['email' => 'dara@example.com', 'email_verified' => true])->assertRedirect('/account');
         $this->assertAuthenticated('customer');
         $this->assertGuest('web');
-        $this->get('/account')->assertOk();
+        $this->get('/account')->assertRedirect('/account/setup'); // signed in; the phone number and password come next
         $this->post('/sign-out')->assertRedirect('/');
         $this->assertGuest('customer');
         $this->get('/account')->assertRedirect('/sign-in');
@@ -76,7 +76,7 @@ class CustomerAccountTest extends TestCase
         app('auth')->forgetGuards();
         $this->get('/account')->assertRedirect('/sign-in');
         app('auth')->forgetGuards();
-        $this->withUnencryptedCookie($cookie->getName(), $cookie->getValue())->get('/account')->assertOk();
+        $this->withUnencryptedCookie($cookie->getName(), $cookie->getValue())->get('/account')->assertRedirect('/account/setup');
     }
 
     public function test_telegram_sign_up_keeps_the_username_as_contact(): void
@@ -151,6 +151,28 @@ class CustomerAccountTest extends TestCase
         $this->get('/sign-in/facebook')->assertNotFound();
     }
 
+    public function test_parents_and_staff_share_one_sign_in_page(): void
+    {
+        foreach (['/sign-in', '/login'] as $url) {
+            $this->get($url)->assertInertia(fn (AssertableInertia $page) => $page->component('sign-in')->has('account.providers'));
+        }
+
+        // someone signed in as a parent can still log in as staff
+        $this->actingAs(Customer::factory()->create(), 'customer');
+        app('auth')->shouldUse('web');
+        $this->get('/sign-in')->assertRedirect('/account');
+        $this->get('/login')->assertInertia(fn (AssertableInertia $page) => $page->component('sign-in'));
+    }
+
+    public function test_signed_in_staff_go_to_the_dashboard_unless_they_came_to_book(): void
+    {
+        foreach (['admin', 'coach'] as $role) {
+            $this->actingAs(User::factory()->create(['role' => $role]), 'web');
+            $this->get('/sign-in')->assertRedirect('/dashboard');
+            $this->get('/sign-in?next=/book')->assertOk();
+        }
+    }
+
     public function test_swimmers_cannot_open_the_dashboard(): void
     {
         $this->actingAs(Customer::factory()->create(), 'customer');
@@ -165,19 +187,19 @@ class CustomerAccountTest extends TestCase
     {
         $this->travelTo('2030-01-10');
         $booking = ['ref' => 'AQ-300115-ABC', 'lesson_type' => 'private', 'length' => 60, 'date' => '2030-01-15', 'start' => '16:00', 'coach' => null,
-            'name' => 'Dara', 'contact' => '012345678'];
+            'name' => 'Dara', 'swimmer_name' => 'Dara', 'contact' => '012345678'];
 
         foreach (['/', '/coaches', '/pricing', '/book', '/contact'] as $url) {
             $this->get($url)->assertOk();
         }
         $this->postJson('/bookings', $booking)->assertUnauthorized();
-        $this->postJson('/enquiries', ['name' => 'Dara'])->assertUnauthorized();
-        $this->post('/enquiries', ['name' => 'Dara'])->assertRedirect();
+        $this->postJson('/enquiries', ['message' => 'Which day is best?'])->assertUnauthorized();
+        $this->post('/enquiries', ['message' => 'Which day is best?'])->assertRedirect();
         $this->assertSame([0, 0], [Booking::count(), Enquiry::count()]);
 
         $this->actingAs(Customer::factory()->create(), 'customer');
         $this->postJson('/bookings', $booking)->assertCreated();
-        $this->postJson('/enquiries', ['name' => 'Dara'])->assertCreated();
+        $this->postJson('/enquiries', ['message' => 'Which day is best?'])->assertCreated();
     }
 
     public function test_signing_in_goes_back_to_the_page_that_asked_for_it(): void
@@ -196,7 +218,7 @@ class CustomerAccountTest extends TestCase
         [$dara, $sokha] = Customer::factory()->count(2)->create();
         $this->travelTo('2030-01-10');
         $request = ['ref' => 'AQ-300115-ABC', 'lesson_type' => 'private', 'length' => 60, 'date' => '2030-01-15', 'start' => '16:00', 'coach' => null,
-            'name' => 'Dara', 'contact' => '012345678'];
+            'name' => 'Dara', 'swimmer_name' => 'Dara', 'contact' => '012345678'];
 
         $this->actingAs($dara, 'customer')->postJson('/bookings', $request)->assertCreated();
         $this->assertSame('012345678', $dara->refresh()->contact);

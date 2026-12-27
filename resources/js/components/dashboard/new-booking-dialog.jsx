@@ -1,5 +1,5 @@
 /* Add a lesson by hand, e.g. after a phone call. Admins choose the coach; a coach books for themselves.
-   swimmer, contact: filled in when booking from a user account. */
+   swimmer, contact: filled in when booking from a parent account. */
 import { useForm, usePage } from '@inertiajs/react';
 import { useEffect, useRef } from 'react';
 import { CloseIcon } from '@/components/icons';

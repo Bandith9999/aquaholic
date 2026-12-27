@@ -1,4 +1,4 @@
-import { Head, usePage } from '@inertiajs/react';
+import { Head, useForm, usePage } from '@inertiajs/react';
 import SiteLayout from '@/layouts/site-layout';
 import { TelegramIcon } from '@/components/icons';
 
@@ -12,6 +12,27 @@ const GoogleLogo = () => (
 );
 const BUTTONS = { google: ['Continue with Google', GoogleLogo], telegram: ['Continue with Telegram', TelegramIcon] };
 
+/* Parents log in with their phone number, admins and coaches with a username. */
+function LoginForm({ next }) {
+  const form = useForm({ username: '', password: '', remember: false, next });
+  const submit = e => { e.preventDefault(); form.post('/login', { onFinish: () => form.reset('password') }); };
+  return (
+    <form className="acc-login" onSubmit={submit}>
+      <label className="df"><span className="df-label">Phone number or username</span>
+        <input type="text" autoComplete="username" autoCapitalize="none" spellCheck="false" maxLength={60} required value={form.data.username} onChange={e => form.setData('username', e.target.value)} />
+        {form.errors.username && <small className="df-error" role="alert">{form.errors.username}</small>}
+      </label>
+      <label className="df"><span className="df-label">Password</span>
+        <input type="password" autoComplete="current-password" required value={form.data.password} onChange={e => form.setData('password', e.target.value)} />
+        {form.errors.password && <small className="df-error" role="alert">{form.errors.password}</small>}
+      </label>
+      <label className="df-check"><input type="checkbox" checked={form.data.remember} onChange={e => form.setData('remember', e.target.checked)} /> <span>Keep me signed in</span></label>
+      <button className="d-btn" type="submit" disabled={form.processing}>{form.processing ? 'Logging in…' : 'Log in'}</button>
+    </form>
+  );
+}
+
+/* One page for everyone. Parents sign up with Google or Telegram, then can also log in with their phone number. */
 export default function SignIn({ next }) {
   const { errors, account } = usePage().props;
   const providers = account?.providers || [];
@@ -20,14 +41,14 @@ export default function SignIn({ next }) {
       <Head title="Sign in | Aquaholic Swim Club" />
       <div className="acc-card">
         <h1>Sign in or sign up</h1>
-        <p>Sign in to book lessons and send enquiries.</p>
         {errors.sign_in && <p className="acc-error" role="alert">{errors.sign_in}</p>}
         {/* plain links: these leave the site */}
         {providers.map(id => {
           const [label, Icon] = BUTTONS[id];
           return <a key={id} className={'acc-provider is-' + id} href={`/sign-in/${id}` + (next ? '?next=' + next : '')}><Icon /><span>{label}</span></a>;
         })}
-        {!providers.length && <p className="acc-error">Sign in is not available yet.</p>}
+        {providers.length > 0 && <div className="acc-or"><span>or log in</span></div>}
+        <LoginForm next={next} />
       </div>
     </section>
   );

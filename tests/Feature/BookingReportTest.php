@@ -6,6 +6,7 @@ use App\Models\Booking;
 use App\Models\Coach;
 use App\Models\Customer;
 use App\Models\LessonType;
+use App\Models\Swimmer;
 use App\Models\User;
 use Database\Seeders\SiteSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -58,8 +59,8 @@ class BookingReportTest extends TestCase
         $this->assertCount(2, $lesson->report_photos);
         Storage::disk('local')->assertExists($lesson->reportFolder().'/'.$lesson->report_photos[0]);
         $this->assertSame(['New coach note'], $this->admin->notifications()->get()->pluck('data.title')->all());
-        $this->get('/dashboard/calendar?date=2030-01-15')->assertInertia(fn (AssertableInertia $page) => $page
-            ->where('bookings.0.status', 'done')->where('bookings.0.reportNote', 'Swam 25 m without help.')->has('bookings.0.reportPhotos', 2));
+        $this->get('/dashboard/coaches/puch/schedule?date=2030-01-15')->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('calendar.bookings.0.status', 'done')->where('calendar.bookings.0.reportNote', 'Swam 25 m without help.')->has('calendar.bookings.0.reportPhotos', 2));
     }
 
     public function test_admin_can_mark_as_done_without_a_report_and_undo_it(): void
@@ -187,5 +188,46 @@ class BookingReportTest extends TestCase
             'photos' => [['file' => UploadedFile::fake()->create('a.pdf', 10, 'application/pdf')]],
         ])->assertSessionHasErrors('photos.0.file');
         $this->assertSame('confirmed', $lesson->refresh()->status);
+    }
+
+    public function test_the_coach_of_the_next_lesson_sees_the_swimmers_history(): void
+    {
+        $swimmer = Swimmer::factory()->create(['notes' => 'Afraid of deep water']);
+        $lesson = fn (string $ref, array $more) => Booking::create(['ref' => $ref, 'lesson_type_id' => LessonType::value('id'), 'coach_id' => $this->puch->coach_id,
+            'customer_id' => $swimmer->customer_id, 'swimmer_id' => $swimmer->id, 'date' => '2030-01-10', 'start_time' => '16:00', 'length' => 60,
+            'customer_name' => 'Parent', 'contact' => '012345678', 'status' => 'done', ...$more]);
+        $first = $lesson('A', ['report_note' => 'Work on breathing.', 'report_photos' => ['a.jpg']]); // no admin has approved the note
+        Storage::disk('local')->put($first->reportFolder().'/a.jpg', 'x');
+        $lesson('B', ['date' => '2030-01-12']);
+        $lesson('C', ['date' => '2030-01-13', 'status' => 'cancelled', 'report_note' => 'Hidden']);
+        $lesson('D', ['swimmer_id' => Swimmer::factory()->create()->id, 'report_note' => 'Another swimmer']);
+        $photo = "/dashboard/bookings/{$first->id}/report/a.jpg";
+        $this->actingAs($this->imra)->get($photo)->assertForbidden();
+
+        // imra stands in for puch
+        $next = $lesson('E', ['date' => '2030-01-20', 'coach_id' => $this->imra->coach_id, 'status' => 'confirmed']);
+        $url = "/dashboard/bookings/{$next->id}/history";
+        $this->get('/dashboard')->assertInertia(fn (AssertableInertia $page) => $page->where('lessons.0.lessonsBefore', 2));
+        $response = $this->getJson($url)->assertOk()->assertJsonCount(2, 'lessons')->assertJsonPath('staffNote', 'Afraid of deep water')
+            ->assertJsonPath('lessons.0.note', null)->assertJsonPath('lessons.1.note', 'Work on breathing.')->assertJsonPath('lessons.1.photos', [$photo]);
+        $this->assertStringNotContainsString('price', $response->content());
+        $this->assertStringNotContainsString('pay', $response->content());
+        $this->get($photo)->assertOk();
+
+        $this->actingAs($this->puch)->getJson($url)->assertForbidden();
+        $this->actingAs($this->admin)->getJson($url)->assertOk();
+
+        // only while that lesson is still to come
+        $next->update(['status' => 'cancelled']);
+        $this->actingAs($this->imra)->getJson($url)->assertForbidden();
+        $this->get($photo)->assertForbidden();
+    }
+
+    public function test_no_history_for_a_swimmers_first_lesson(): void
+    {
+        $this->lesson()->update(['date' => '2030-01-20']);
+
+        $this->actingAs($this->puch)->get('/dashboard')->assertInertia(fn (AssertableInertia $page) => $page->where('lessons.0.lessonsBefore', 0));
+        $this->getJson('/dashboard/bookings/'.Booking::sole()->id.'/history')->assertNotFound();
     }
 }

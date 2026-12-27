@@ -84,7 +84,7 @@ class DashboardController extends Controller
     private function overview(User $user, Collection $lessons, array $props): Response
     {
         $lessons->load(['lessonType', 'coach', 'handledBy', 'swimmer', 'customer.swimmers']);
-        Booking::findConflicts($lessons);
+        Booking::prepareForDashboard($lessons);
 
         return Inertia::render('dashboard/index', [
             'coach' => $user->coach?->only(['slug', 'name', 'role', 'photo']),

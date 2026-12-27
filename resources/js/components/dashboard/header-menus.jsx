@@ -2,6 +2,7 @@
 import { Link, router, usePage, usePoll } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import { CoachAvatar } from '@/components/dashboard/coach-avatar';
+import { PasswordDialog } from '@/components/dashboard/password-dialog';
 import { BellIcon, ChevronDown } from '@/components/icons';
 
 const REFRESH = 60000; // look for new notifications every minute
@@ -14,7 +15,8 @@ function ago(iso) {
   return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 }
 
-function Menu({ label, button, className = '', children }) {
+/* children can be a function, to get a way to close the menu */
+export function Menu({ label, button, className = '', children }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   const { url } = usePage();
@@ -30,7 +32,7 @@ function Menu({ label, button, className = '', children }) {
   return (
     <div className={'dh-menu ' + className} ref={ref}>
       <button type="button" className="dh-button" aria-label={label} aria-expanded={open} onClick={() => setOpen(o => !o)}>{button}</button>
-      {open && <div className="dh-panel">{children}</div>}
+      {open && <div className="dh-panel">{typeof children === 'function' ? children(() => setOpen(false)) : children}</div>}
     </div>
   );
 }
@@ -59,14 +61,20 @@ export function NotificationMenu() {
 
 export function ProfileMenu() {
   const { user } = usePage().props.auth;
+  const [isChanging, setIsChanging] = useState(false); // the password pop-up
   const role = user.role === 'admin' ? 'Admin' : 'Coach';
   return (
+    <>
     <Menu className="is-profile" label={'Account: ' + user.name}
       button={<><CoachAvatar person={{ ...user.coach, name: user.name }} /><span className="dh-name"><b>{user.name}</b><small>{role}</small></span><ChevronDown /></>}>
-      <div className="dh-who"><b>{user.name}</b><span>{user.email}</span></div>
+      {close => <>
       {user.coach && <Link href={`/dashboard/coaches/${user.coach.slug}/profile`}>My profile</Link>}
+      <button type="button" onClick={() => { close(); setIsChanging(true); }}>Change password</button>
       <Link href="/">View website</Link>
       <Link href="/logout" method="post" as="button" type="button">Sign out</Link>
+      </>}
     </Menu>
+    {isChanging && <PasswordDialog onClose={() => setIsChanging(false)} />}
+    </>
   );
 }

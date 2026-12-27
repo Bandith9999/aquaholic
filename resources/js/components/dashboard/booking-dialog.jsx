@@ -1,8 +1,9 @@
 /* One booking in a pop-up. Admins assign a coach, confirm, cancel, reopen and delete; coaches confirm, move or cancel their own.
    Both can mark a lesson as done after it ends, with an optional report. The parent sees the note once an admin approves it. */
-import { router, usePage } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import { CloseIcon } from '@/components/icons';
+import { SwimmerHistory } from '@/components/dashboard/swimmer-history';
 import { Field, fmtDay, PhotoGrid } from '@/components/dashboard/fields';
 import { StepChoice } from '@/components/dashboard/step-choice';
 import { Place } from '@/components/dashboard/place';
@@ -15,11 +16,11 @@ const REASONS = {
 };
 /* ready sentences for the note: tap to add, tap again to take out */
 const NOTES = ['Good lesson today.', 'Practised floating and breathing.', 'Practised kicking and arm strokes.', 'More confident in the water.', 'Needs more practice with breathing.', 'A little tired today, so we kept it easy.', 'Ready for the next step.'];
-const TITLES = { view: 'Booking', confirm: 'Assign and confirm', cancel: 'Cancel booking', location: 'Lesson location', schedule: 'Reschedule', report: 'Lesson report' };
+const TITLES = { view: 'Booking', confirm: 'Assign and confirm', cancel: 'Cancel booking', location: 'Lesson location', schedule: 'Reschedule', report: 'Lesson report', history: 'History' };
 
 export const whoLabel = who => WHO.find(([k]) => k === who)?.[1];
 export const statusLabel = status => (status === 'pending' ? 'To confirm' : status);
-/* where a coach's note is on its way to the parent; nothing when there is no note or no user account */
+/* where a coach's note is on its way to the parent; nothing when there is no note or no parent account */
 export const NoteStatus = ({ status }) => status && <span className={'badge note-status ' + (status === 'approved' ? 'confirmed' : 'pending')}>{status === 'approved' ? 'Parent can see it' : 'Waiting for admin approval'}</span>;
 /* a request at the same time as another lesson of its coach */
 export const conflictLabel = b => (!b.conflict ? null : b.conflict.isTaken ? 'Needs a new coach' : 'Time conflict');
@@ -82,7 +83,7 @@ export function BookingDialog({ booking: b, coaches = [], step: firstStep = 'vie
   const finish = canFinish(b);
 
   return (
-    <dialog ref={ref} className={'bd' + (step === 'report' ? ' is-report' : '')} aria-labelledby="bd-title" onClose={onClose} onClick={e => { if (e.target === ref.current) onClose(); }}>
+    <dialog ref={ref} className={'bd' + (step === 'report' || step === 'history' ? ' is-report' : '')} aria-labelledby="bd-title" onClose={onClose} onClick={e => { if (e.target === ref.current) onClose(); }}>
       <form className="bd-body" onSubmit={submit}>
         <header className="bd-head">
           <h2 id="bd-title">{step === 'confirm' && isConfirmed ? 'Change coach' : step === 'report' && !isDone ? 'Mark as done' : TITLES[step]}</h2>
@@ -90,15 +91,16 @@ export function BookingDialog({ booking: b, coaches = [], step: firstStep = 'vie
         </header>
 
         <div className="bd-when"><b>{fmtDay(b.date)}</b><span>{b.start} – {endTime(b.start, b.length)}</span><span className={'badge ' + b.status}>{statusLabel(b.status)}</span>
-          {step === 'report' && <small>{b.customer}{b.age && `, age ${b.age}`} · {b.lesson}</small>}</div>
+          {(step === 'report' || step === 'history') && <small>{b.customer}{b.age && `, age ${b.age}`} · {b.lesson}</small>}</div>
         {b.conflict && (step === 'view' || step === 'confirm') && <ConflictNotice b={b} isAdmin={isAdmin} />}
-        {step !== 'report' && <dl className="bd-list">
-          <div><dt>Swimmer</dt><dd>{b.customer}{b.age && `, age ${b.age}`}</dd></div>
+        {step === 'history' && <SwimmerHistory bookingId={b.id} />}
+        {step !== 'report' && step !== 'history' && <dl className="bd-list">
+          <div><dt>Swimmer</dt><dd>{b.customer}{b.age && `, age ${b.age}`}{b.newSwimmer && isAdmin && step === 'view' && <> <Link className="bd-edit" href={`/dashboard/customers/${b.customerId}?add=${b.id}`}>Add to parent account</Link></>}</dd></div>
           {b.bookedBy && <div><dt>Booked by</dt><dd>{b.bookedBy}</dd></div>}
           {b.contact && <div><dt>Contact</dt><dd>{b.contact}</dd></div>}
           <div><dt>Lesson</dt><dd>{b.lesson} · {b.length} min</dd></div>
           {step !== 'confirm' && <div><dt>Coach</dt><dd>{b.coachName || 'Any available coach'}</dd></div>}
-          {step !== 'location' && <div><dt>Location</dt><dd><Place location={b.location} empty={<span className="bd-unset">Not set</span>} />
+          {step !== 'location' && <div><dt>Location</dt><dd><Place location={b.location} name={b.placeName} empty={<span className="bd-unset">Not set</span>} />
             {step === 'view' && isOpen && <button type="button" className="bd-edit" onClick={() => setStep('location')}>{b.location ? 'Change' : 'Add'}</button>}</dd></div>}
           {b.notes && <div><dt>Notes</dt><dd className="bd-notes">{b.notes}</dd></div>}
           {b.status === 'cancelled' && <div><dt>Cancelled by</dt><dd>{whoLabel(b.cancelledBy) || 'Not recorded'}</dd></div>}
@@ -114,7 +116,7 @@ export function BookingDialog({ booking: b, coaches = [], step: firstStep = 'vie
           <Field label="Coach" error={errors.coach} hint={isConfirmed ? null : 'Assign only: the coach confirms it. Confirm booking: you confirm it for the coach.'}>
             <select value={coach} onChange={e => setCoach(e.target.value)} autoFocus>
               <option value="">Choose a coach</option>
-              {coaches.map(c => <option key={c.slug} value={c.slug}>{c.name}{b.conflict?.isTaken && (b.conflict.free.includes(c.slug) ? ' (free)' : ' (busy)')}</option>)}
+              {coaches.map(c => <option key={c.slug} value={c.slug}>{c.name}{b.conflict?.isTaken && (b.conflict.free.includes(c.slug) ? ' (Available)' : ' (Busy)')}</option>)}
             </select>
           </Field>
         )}
@@ -179,13 +181,14 @@ export function BookingDialog({ booking: b, coaches = [], step: firstStep = 'vie
               <button type="button" className="d-btn" onClick={() => setStep('report')}>{isAdmin && b.noteStatus === 'waiting' ? 'Review note' : b.reportNote || b.reportPhotos.length ? 'Edit report' : 'Add report'}</button>
             </>}
             {step === 'view' && isOpen && <>
+              {b.lessonsBefore > 0 && <button type="button" className="d-btn ghost" onClick={() => setStep('history')}>History ({b.lessonsBefore})</button>}
               <button type="button" className="d-btn ghost danger" onClick={() => setStep('cancel')}>Cancel booking</button>
               <button type="button" className="d-btn ghost" onClick={() => setStep('schedule')}>Reschedule</button>
               {isAdmin && <button type="button" className={'d-btn' + (isConfirmed ? ' ghost' : '')} onClick={() => setStep('confirm')}>{isConfirmed ? 'Change coach' : b.conflict?.isTaken ? 'Choose a new coach' : 'Assign or confirm'}</button>}
               {!isAdmin && !isConfirmed && !b.conflict?.isTaken && <button type="button" className="d-btn" disabled={busy} onClick={() => save({ status: 'confirmed' })}>Confirm lesson</button>}
               {finish && <button type="button" className="d-btn" onClick={() => setStep('report')}>Mark as done</button>}
             </>}
-            {step !== 'view' && <button type="button" className="d-btn ghost" onClick={back}>Back</button>}
+            {step !== 'view' && <button type="button" className="d-btn ghost" onClick={back}>{step === 'history' && firstStep === 'history' ? 'Close' : 'Back'}</button>}
             {step === 'confirm' && !isConfirmed && <button type="button" className="d-btn ghost" disabled={busy || !coach} onClick={() => save({ status: 'pending', coach })}>Assign only</button>}
             {step === 'confirm' && <button type="submit" className="d-btn" disabled={busy}>{isConfirmed ? 'Save coach' : 'Confirm booking'}</button>}
             {step === 'schedule' && <button type="submit" className="d-btn" disabled={busy || (day === b.date && start === b.start)}>Move lesson</button>}

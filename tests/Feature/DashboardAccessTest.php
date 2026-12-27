@@ -6,6 +6,7 @@ use App\Models\Coach;
 use App\Models\User;
 use Database\Seeders\SiteSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 class DashboardAccessTest extends TestCase
@@ -57,6 +58,40 @@ class DashboardAccessTest extends TestCase
         $this->actingAs($coach)->put('/dashboard/coaches/imra/schedule', ['hours' => []])->assertForbidden();
     }
 
+    public function test_staff_can_change_their_own_password(): void
+    {
+        $coach = $this->coachUser('puch'); // factory password: "password"
+        $change = fn (string $current, string $new, string $again) => $this->actingAs($coach)->from('/dashboard')
+            ->put('/dashboard/password', ['current_password' => $current, 'password' => $new, 'password_confirmation' => $again]);
+
+        $change('wrong-one', 'new-secret-1', 'new-secret-1')->assertSessionHasErrors('current_password');
+        $change('password', 'new-secret-1', 'new-secret-2')->assertSessionHasErrors('password');
+        $change('password', 'short', 'short')->assertSessionHasErrors('password');
+        $this->assertTrue(Hash::check('password', $coach->fresh()->password));
+
+        $change('password', 'new-secret-1', 'new-secret-1')->assertSessionHasNoErrors()->assertRedirect('/dashboard');
+        $this->assertTrue(Hash::check('new-secret-1', $coach->fresh()->password));
+        $this->get('/dashboard')->assertOk(); // still signed in here
+    }
+
+    public function test_changed_password_signs_out_other_devices(): void
+    {
+        $coach = $this->coachUser('puch');
+        $this->post('/login', ['username' => $coach->username, 'password' => 'password']);
+        $this->get('/dashboard')->assertOk();
+
+        $coach->update(['password' => 'new-secret-1']); // changed somewhere else
+        $this->app['auth']->forgetGuards();
+
+        $this->get('/dashboard')->assertRedirect('/login');
+        $this->assertGuest('web');
+    }
+
+    public function test_guests_cannot_change_a_password(): void
+    {
+        $this->put('/dashboard/password', [])->assertRedirect('/login');
+    }
+
     public function test_coach_can_set_their_telegram_link(): void
     {
         $coach = $this->coachUser('puch');
@@ -86,7 +121,7 @@ class DashboardAccessTest extends TestCase
     {
         $admin = User::factory()->create(['role' => 'admin']);
         $save = fn (string $role, ?string $coach) => $this->actingAs($admin)
-            ->put("/dashboard/users/{$admin->id}", ['name' => $admin->name, 'email' => $admin->email, 'role' => $role, 'coach' => $coach]);
+            ->put("/dashboard/users/{$admin->id}", ['name' => $admin->name, 'username' => $admin->username, 'role' => $role, 'coach' => $coach]);
 
         $save('admin', 'puch')->assertSessionHasNoErrors();
         $this->assertSame('puch', $admin->refresh()->coach->slug);
@@ -103,7 +138,7 @@ class DashboardAccessTest extends TestCase
         $coach = $this->coachUser('puch');
 
         $this->actingAs($admin)
-            ->put("/dashboard/users/{$coach->id}", ['name' => $coach->name, 'email' => $coach->email, 'role' => 'coach', 'coach' => null])
+            ->put("/dashboard/users/{$coach->id}", ['name' => $coach->name, 'username' => $coach->username, 'role' => 'coach', 'coach' => null])
             ->assertSessionHasErrors('coach');
         $this->assertNotNull($coach->refresh()->coach_id);
     }
@@ -124,7 +159,7 @@ class DashboardAccessTest extends TestCase
     {
         $coach = $this->coachUser('puch');
 
-        $this->post('/login', ['email' => $coach->email, 'password' => 'password'])->assertRedirect('/dashboard');
+        $this->post('/login', ['username' => $coach->username, 'password' => 'password'])->assertRedirect('/dashboard');
         $this->assertAuthenticatedAs($coach);
     }
 
@@ -132,7 +167,7 @@ class DashboardAccessTest extends TestCase
     {
         $admin = User::factory()->create(['role' => 'admin']);
 
-        $this->post('/login', ['email' => $admin->email, 'password' => 'not-the-password'])->assertSessionHasErrors('email');
+        $this->post('/login', ['username' => $admin->username, 'password' => 'not-the-password'])->assertSessionHasErrors('username');
         $this->assertGuest();
     }
 
@@ -140,7 +175,7 @@ class DashboardAccessTest extends TestCase
     {
         $admin = User::factory()->create(['role' => 'admin']);
 
-        $this->post('/login', ['email' => $admin->email, 'password' => 'password'])->assertRedirect('/dashboard');
+        $this->post('/login', ['username' => $admin->username, 'password' => 'password'])->assertRedirect('/dashboard');
         $this->assertAuthenticatedAs($admin);
     }
 
@@ -148,15 +183,59 @@ class DashboardAccessTest extends TestCase
     {
         $admin = User::factory()->create(['role' => 'admin', 'username' => 'boss']);
 
-        $this->post('/login', ['email' => 'boss', 'password' => 'password'])->assertRedirect('/dashboard');
+        $this->post('/login', ['username' => 'boss', 'password' => 'password'])->assertRedirect('/dashboard');
         $this->assertAuthenticatedAs($admin);
+    }
+
+    public function test_staff_accounts_need_a_username_and_no_email(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $account = ['name' => 'New Admin', 'password' => 'password123', 'role' => 'admin'];
+
+        $this->post('/dashboard/users', $account)->assertSessionHasErrors('username');
+        foreach (['newadmin', 'second_admin'] as $username) {
+            $this->post('/dashboard/users', [...$account, 'username' => $username])->assertSessionHasNoErrors();
+            $this->assertDatabaseHas('users', ['username' => $username, 'email' => null]);
+        }
+        $this->post('/logout');
+        $this->post('/login', ['username' => 'newadmin', 'password' => 'password123'])->assertRedirect('/dashboard');
+    }
+
+    public function test_a_disabled_staff_account_is_signed_out_until_it_is_enabled(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $coach = $this->coachUser('puch');
+        $url = "/dashboard/users/{$coach->id}/status";
+        $login = fn (string $password = 'password') => $this->post('/login', ['username' => $coach->username, 'password' => $password]);
+
+        $this->actingAs($coach)->put("/dashboard/users/{$admin->id}/status", ['disabled' => true])->assertForbidden();
+        $this->post('/logout');
+        $login()->assertRedirect('/dashboard');
+        $coach->refresh()->update(['disabled_at' => now()]);
+        $this->app['auth']->forgetGuards();
+        $this->get('/dashboard')->assertRedirect('/login');
+        $coach->update(['disabled_at' => null]);
+
+        $this->actingAs($admin)->put($url, ['disabled' => true])->assertSessionHas('success', $coach->name.' is disabled and can no longer log in.');
+        $this->get('/dashboard/users')->assertInertia(fn ($page) => $page->where('users', fn ($users) => $users->firstWhere('id', $coach->id)['isDisabled'] === true));
+        $this->put("/dashboard/users/{$admin->id}/status", ['disabled' => true])->assertSessionHasErrors('user');
+        $this->assertNull($admin->refresh()->disabled_at);
+        $this->delete("/dashboard/users/{$coach->id}")->assertMethodNotAllowed();
+        $this->post('/logout');
+        $login()->assertSessionHasErrors(['username' => 'This account is disabled. Please ask an admin.']);
+        $login('wrong')->assertSessionHasErrors(['username' => 'These details do not match our records.']);
+        $this->assertGuest();
+
+        $this->actingAs($admin)->put($url, ['disabled' => false])->assertSessionHasNoErrors();
+        $this->post('/logout');
+        $login()->assertRedirect('/dashboard');
     }
 
     public function test_wrong_username_is_refused(): void
     {
         User::factory()->create(['role' => 'admin', 'username' => 'boss']);
 
-        $this->post('/login', ['email' => 'nobody', 'password' => 'password'])->assertSessionHasErrors('email');
+        $this->post('/login', ['username' => 'nobody', 'password' => 'password'])->assertSessionHasErrors('username');
         $this->assertGuest();
     }
 }

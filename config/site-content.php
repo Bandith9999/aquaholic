@@ -315,7 +315,7 @@ return [
                     'title' => $text('Heading', "We'd love to hear from you."),
                     'steps_title' => $text('Steps heading', 'How it works'),
                     'steps' => $lines('Steps', ['Send your details', 'Get a lesson suggestion', 'Confirm venue and time']),
-                    'form_title' => $text('Form heading', 'Lesson enquiry'),
+                    'form_title' => $text('Form heading', 'Ask a question'),
                 ],
             ],
         ],

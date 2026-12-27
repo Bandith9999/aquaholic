@@ -27,6 +27,19 @@ class BookingPolicy
         return $this->viewReport($user, $booking) && $booking->status !== 'cancelled';
     }
 
+    /** The swimmer's earlier lessons, while this one is still to come. */
+    public function viewHistory(User $user, Booking $booking): bool
+    {
+        return $this->update($user, $booking);
+    }
+
+    /** Report photos: the lesson's coach, and a coach with a coming lesson for the same swimmer. */
+    public function viewPhoto(User $user, Booking $booking): bool
+    {
+        return $this->viewReport($user, $booking) || ($user->coach_id !== null && $booking->swimmer_id !== null
+            && Booking::where('swimmer_id', $booking->swimmer_id)->where('coach_id', $user->coach_id)->whereIn('status', ['pending', 'confirmed'])->exists());
+    }
+
     public function viewReport(User $user, Booking $booking): bool
     {
         return $user->coach_id !== null && $user->coach_id === $booking->coach_id;

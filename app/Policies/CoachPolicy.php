@@ -6,7 +6,7 @@ use App\Models\Coach;
 use App\Models\User;
 
 /**
- * Admin: every coach. Coach: only the profile and schedule linked to their account.
+ * Admin: every coach. Coach: only the profile, schedule and pay linked to their account.
  * (Admins pass every check through Gate::before in AppServiceProvider.)
  */
 class CoachPolicy
@@ -27,6 +27,12 @@ class CoachPolicy
     }
 
     public function manageSchedule(User $user, Coach $coach): bool
+    {
+        return $user->managesCoach($coach);
+    }
+
+    /** Their balance, payments and receipts. */
+    public function viewPay(User $user, Coach $coach): bool
     {
         return $user->managesCoach($coach);
     }

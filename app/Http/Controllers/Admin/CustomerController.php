@@ -8,6 +8,7 @@ use App\Models\Coach;
 use App\Models\Customer;
 use App\Models\LessonType;
 use App\Models\Swimmer;
+use App\Support\CambodianPhone;
 use App\Support\SocialSignIn;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -16,7 +17,8 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * User accounts (made by signing up with Google or Telegram): a list to search, and a page for each with its swimmers.
+ * Parent accounts: a list to search, and a page for each with its swimmers. Parents make them by signing up with Google
+ * or Telegram, or an admin adds one by phone number, which the parent gets when they sign up with that number.
  * Only admins open these pages.
  */
 class CustomerController extends Controller
@@ -64,6 +66,31 @@ class CustomerController extends Controller
         ]);
     }
 
+    public function store(Request $request): RedirectResponse
+    {
+        $customer = Customer::create($this->nameAndPhone($request, new Customer));
+
+        return redirect()->route('dashboard.customers.show', $customer)->with('success', 'Account created. Add the swimmers next.');
+    }
+
+    /** Only until the parent signs up: then the name and phone number are theirs to change. */
+    public function update(Request $request, Customer $customer): RedirectResponse
+    {
+        abort_unless($customer->isUnclaimed(), 403);
+        $customer->update($this->nameAndPhone($request, $customer));
+
+        return back()->with('success', 'Account saved.');
+    }
+
+    /** @return array{name: string, phone: string, contact: string} */
+    private function nameAndPhone(Request $request, Customer $customer): array
+    {
+        $data = $request->validate(['name' => ['required', 'string', 'max:120'], 'phone' => $customer->phoneRules()]);
+        $phone = CambodianPhone::normalize($data['phone']);
+
+        return ['name' => $data['name'], 'phone' => $phone, 'contact' => $phone];
+    }
+
     /** Disabled: they can't sign in or book. Their swimmers and lessons stay, and it can be enabled again. */
     public function updateStatus(Request $request, Customer $customer): RedirectResponse
     {
@@ -82,7 +109,7 @@ class CustomerController extends Controller
     {
         $bookings = $customer->bookings()->with(['lessonType', 'coach', 'handledBy', 'swimmer', 'customer.swimmers'])->where('status', '!=', 'cancelled')
             ->latest('date')->latest('start_time')->get();
-        Booking::findConflicts($bookings);
+        Booking::prepareForDashboard($bookings);
 
         return $bookings->map(fn (Booking $booking) => $booking->toDashboardArray(forAdmin: true))->all();
     }
@@ -91,7 +118,8 @@ class CustomerController extends Controller
     private function details(Customer $customer): array
     {
         return [
-            ...$customer->only(['id', 'name', 'photo', 'contact', 'email', 'provider']),
+            ...$customer->only(['id', 'name', 'photo', 'contact', 'phone', 'email', 'provider']),
+            'isUnclaimed' => $customer->isUnclaimed(),
             'isDisabled' => $customer->disabled_at !== null,
             'bookings' => $customer->bookings_count,
             'joined' => $customer->created_at->format('Y-m-d'),

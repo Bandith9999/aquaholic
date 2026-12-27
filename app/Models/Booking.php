@@ -2,7 +2,10 @@
 
 namespace App\Models;
 
+use App\Support\CoachPay;
+use App\Support\MapPlace;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -14,7 +17,8 @@ use Illuminate\Support\Str;
 /** A booking request from the website. Only confirmed bookings block a coach's time. */
 #[Fillable(['ref', 'lesson_type_id', 'coach_id', 'customer_id', 'swimmer_id', 'date', 'start_time', 'length', 'location', 'status',
     'cancelled_by', 'cancel_reason', 'handled_by_id', 'handled_at',
-    'customer_name', 'contact', 'swimmer_age', 'notes', 'report_note', 'report_photos', 'report_approved_at'])]
+    'customer_name', 'contact', 'swimmer_name', 'swimmer_age', 'notes', 'report_note', 'report_photos', 'report_approved_at'])]
+#[Hidden(['coach_pay', 'price'])] // confidential: only shown through CoachPayController and FinanceController
 class Booking extends Model
 {
     public const STATUSES = ['pending', 'confirmed', 'done', 'cancelled'];
@@ -32,9 +36,34 @@ class Booking extends Model
      */
     public ?array $conflict = null;
 
+    /** Set by prepareForDashboard() on a coming lesson: how many lessons the swimmer has done, with any coach. */
+    public int $lessonsBefore = 0;
+
+    /** The coach's pay follows the lesson: added when it is done, taken off when it is reopened. */
+    protected static function booted(): void
+    {
+        // the price is fixed when the lesson is done, so new prices never change past earnings
+        static::saving(function (self $booking) {
+            if ($booking->status === 'done' && $booking->isDirty('status') && $booking->price === null) {
+                $booking->price = $booking->lessonType?->prices[$booking->length] ?? null;
+            }
+        });
+        static::saving(function (self $booking) {
+            if ($booking->isDirty('location')) {
+                $booking->place_name = MapPlace::name($booking->location);
+            }
+        });
+        static::saved(function (self $booking) {
+            if ($booking->wasRecentlyCreated || $booking->wasChanged('status')) {
+                CoachPay::settle($booking);
+            }
+        });
+        static::deleted(fn (self $booking) => CoachPay::settle($booking));
+    }
+
     protected function casts(): array
     {
-        return ['date' => 'date:Y-m-d', 'handled_at' => 'datetime', 'report_photos' => 'array', 'report_approved_at' => 'datetime'];
+        return ['coach_pay' => 'decimal:2', 'price' => 'decimal:2', 'date' => 'date:Y-m-d', 'handled_at' => 'datetime', 'report_photos' => 'array', 'report_approved_at' => 'datetime'];
     }
 
     public function coach(): BelongsTo
@@ -61,7 +90,15 @@ class Booking extends Model
     /** Who swims: the chosen swimmer, or the name typed on the form. */
     public function swimmerName(): string
     {
-        return $this->swimmer?->name ?? $this->customer_name;
+        return $this->swimmer?->name ?? $this->swimmer_name ?? $this->customer_name;
+    }
+
+    /** The parent, when the lesson is for someone else. */
+    public function bookedBy(): ?string
+    {
+        $isForThemselves = $this->swimmer ? $this->swimmer->is_owner : $this->swimmerName() === $this->customer_name;
+
+        return $isForThemselves ? null : $this->customer_name;
     }
 
     /** The account that last confirmed, cancelled, reopened or finished this booking. */
@@ -95,7 +132,7 @@ class Booking extends Model
         return $this->startsAt()->addMinutes($this->length);
     }
 
-    /** Coach notes an admin has to approve before the user sees them. Lessons without a user account have nobody to send to. */
+    /** Coach notes an admin has to approve before the user sees them. Lessons without a parent account have nobody to send to. */
     #[Scope]
     protected function noteWaiting(Builder $query): void
     {
@@ -116,6 +153,12 @@ class Booking extends Model
     public function reportFolder(): string
     {
         return 'booking-reports/'.$this->id;
+    }
+
+    /** @return list<string> */
+    public function reportPhotoUrls(): array
+    {
+        return array_map(fn (string $name) => route('dashboard.bookings.report.photo', [$this->id, $name], false), $this->report_photos ?? []);
     }
 
     /** Whether one coach can't give both lessons. Swimmers sharing a group lesson do not overlap. */
@@ -142,6 +185,23 @@ class Booking extends Model
 
         return self::with(['swimmer', 'coach'])->where('coach_id', $this->coach_id)->where('status', 'pending')
             ->whereDate('date', $this->date)->whereKeyNot($this->id)->get()->filter(fn (Booking $other) => $this->overlaps($other))->values();
+    }
+
+    /**
+     * What toDashboardArray() can't look up for each lesson on its own.
+     *
+     * @param  Collection<int, self>  $bookings
+     */
+    public static function prepareForDashboard(Collection $bookings): void
+    {
+        self::findConflicts($bookings);
+
+        $coming = $bookings->filter(fn (Booking $b) => $b->swimmer_id !== null && in_array($b->status, ['pending', 'confirmed'], true));
+        $done = $coming->isEmpty() ? [] : self::whereIn('swimmer_id', $coming->pluck('swimmer_id')->unique())->where('status', 'done')
+            ->groupBy('swimmer_id')->selectRaw('swimmer_id, count(*) as total')->pluck('total', 'swimmer_id');
+        foreach ($coming as $booking) {
+            $booking->lessonsBefore = (int) ($done[$booking->swimmer_id] ?? 0);
+        }
     }
 
     /**
@@ -205,16 +265,18 @@ class Booking extends Model
             'id' => $this->id, 'ref' => $this->ref, 'status' => $this->status,
             'date' => $this->date->format('Y-m-d'), 'start' => substr($this->start_time, 0, 5), 'length' => $this->length,
             'endsAt' => $this->endsAt()->toIso8601String(),
-            'location' => $this->location, 'conflict' => $this->conflict,
+            'location' => $this->location, 'placeName' => $this->place_name, 'conflict' => $this->conflict,
             'lesson' => $this->lessonType ? $this->lessonType->name.' '.$this->lessonType->ratio : '',
             'coach' => $this->coach?->slug, 'coachName' => $this->coach?->name,
             // who swam, or everyone on the account while nobody is chosen
             'swimmerId' => $this->swimmer_id, 'customerId' => $this->customer_id,
             'swimmers' => collect($this->swimmer ? [$this->swimmer] : $this->customer?->swimmers)
                 ->map(fn (Swimmer $s) => ['id' => $s->id, 'name' => $s->name, 'level' => $s->level()])->values()->all(),
-            'customer' => $this->swimmerName(), 'bookedBy' => $this->swimmer && ! $this->swimmer->is_owner ? $this->customer_name : null, 'contact' => $this->contact, 'age' => $this->swimmer_age, 'notes' => $this->notes,
+            'customer' => $this->swimmerName(), 'bookedBy' => $this->bookedBy(), 'contact' => $this->contact, 'age' => $this->swimmer_age, 'notes' => $this->notes,
+            // typed by the parent, and not added to their account yet
+            'newSwimmer' => $this->customer_id && ! $this->swimmer_id ? $this->swimmer_name : null,
             'reportNote' => $this->report_note, 'noteStatus' => $this->noteStatus(),
-            'reportPhotos' => array_map(fn (string $name) => route('dashboard.bookings.report.photo', [$this->id, $name], false), $this->report_photos ?? []),
+            'reportPhotos' => $this->reportPhotoUrls(), 'lessonsBefore' => $this->lessonsBefore,
             ...($forAdmin ? [
                 'cancelledBy' => $this->cancelled_by, 'cancelReason' => $this->cancel_reason,
                 'handledBy' => $this->handledBy?->name, 'handledAt' => $this->handled_at?->toIso8601String(),

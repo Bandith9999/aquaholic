@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Validation\Rule;
 
-/** Someone a user account books lessons for: the account owner or their child. Only admins and coaches add them. */
+/** Someone a parent account books lessons for: the account owner or their child. Only admins and coaches add them. */
 #[Fillable(['is_owner', 'name', 'age', 'start_level', 'current_level', 'notes'])]
 class Swimmer extends Model
 {

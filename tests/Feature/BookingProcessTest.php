@@ -136,16 +136,16 @@ class BookingProcessTest extends TestCase
         $this->booking('C', ['start_time' => '17:30']); // right after B
         $this->booking('D', coach: 'imra');
         $puch = User::factory()->create(['role' => 'coach', 'coach_id' => $first->coach_id]);
-        $calendar = '/dashboard/calendar?date=2030-01-15';
+        $calendar = '/dashboard/coaches/puch/schedule?date=2030-01-15';
 
-        $this->actingAs($puch)->get($calendar)->assertInertia(fn (AssertableInertia $page) => $page->has('bookings', 3)
-            ->where('bookings.0.conflict.isTaken', false)->where('bookings.0.conflict.with', ['Swimmer B, 16:30 – 17:30'])
-            ->where('bookings.1.conflict.with', ['Swimmer A, 16:00 – 17:00'])->where('bookings.2.conflict', null));
+        $this->actingAs($puch)->get($calendar)->assertInertia(fn (AssertableInertia $page) => $page->has('calendar.bookings', 3)
+            ->where('calendar.bookings.0.conflict.isTaken', false)->where('calendar.bookings.0.conflict.with', ['Swimmer B, 16:30 – 17:30'])
+            ->where('calendar.bookings.1.conflict.with', ['Swimmer A, 16:00 – 17:00'])->where('calendar.bookings.2.conflict', null));
 
         $this->put("/dashboard/bookings/{$first->id}", ['status' => 'confirmed'])
             ->assertSessionHas('success', 'Booking A confirmed. 1 other request at this time needs a new coach: the admin has been told.');
         $this->get($calendar)->assertInertia(fn (AssertableInertia $page) => $page
-            ->where('bookings.0.conflict', null)->where('bookings.1.conflict.isTaken', true));
+            ->where('calendar.bookings.0.conflict', null)->where('calendar.bookings.1.conflict.isTaken', true));
         $this->put("/dashboard/bookings/{$second->id}", ['status' => 'confirmed'])->assertSessionHasErrors('coach');
 
         $notice = $this->admin->notifications()->get()->firstWhere('data.title', 'Choose a new coach: Puch is busy');
@@ -263,7 +263,7 @@ class BookingProcessTest extends TestCase
 
     public function test_location_is_optional_on_a_website_request(): void
     {
-        $request = ['lesson_type' => 'private', 'length' => 60, 'date' => '2030-01-15', 'start' => '16:00', 'coach' => null, 'name' => 'Dara', 'contact' => '012345678'];
+        $request = ['lesson_type' => 'private', 'length' => 60, 'date' => '2030-01-15', 'start' => '16:00', 'coach' => null, 'name' => 'Dara', 'swimmer_name' => 'Dara', 'contact' => '012345678'];
 
         $this->sendAsUser('/bookings', [...$request, 'ref' => 'AQ-300115-AAA'])->assertCreated();
         $this->sendAsUser('/bookings', [...$request, 'ref' => 'AQ-300115-BBB', 'location' => 'Olympic pool'])->assertCreated();
@@ -368,8 +368,10 @@ class BookingProcessTest extends TestCase
         $this->booking('B', coach: 'imra');
         $coach = User::factory()->create(['role' => 'coach', 'coach_id' => Coach::where('slug', 'puch')->value('id')]);
 
-        $this->actingAs($coach)->get('/dashboard/calendar?date=2030-01-15&coach=imra')->assertInertia(fn (AssertableInertia $page) => $page
-            ->has('bookings', 1)->where('bookings.0.ref', 'A')->where('bookings.0.contact', '012345678')->missing('bookings.0.handledBy')->has('coaches', 1));
+        $this->actingAs($coach)->get('/dashboard/calendar?date=2030-01-15&coach=imra')->assertRedirect('/dashboard/coaches/puch/schedule?date=2030-01-15');
+        $this->get('/dashboard/coaches/puch/schedule?date=2030-01-15&coach=imra')->assertInertia(fn (AssertableInertia $page) => $page
+            ->has('calendar.bookings', 1)->where('calendar.bookings.0.ref', 'A')->where('calendar.bookings.0.contact', '012345678')
+            ->missing('calendar.bookings.0.handledBy')->has('calendar.coaches', 1));
 
         $unlinked = User::factory()->create(['role' => 'coach']);
         $this->actingAs($unlinked)->get('/dashboard/calendar?date=2030-01-15')->assertInertia(fn (AssertableInertia $page) => $page->has('bookings', 0));

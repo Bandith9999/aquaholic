@@ -49,7 +49,7 @@ class DashboardNotificationTest extends TestCase
     {
         $this->sendAsUser('/bookings', [
             'ref' => 'AQ-300115-ABC', 'lesson_type' => 'private', 'length' => 60, 'date' => '2030-01-15', 'start' => '16:00',
-            'coach' => 'puch', 'name' => 'Dara', 'contact' => '012345678',
+            'coach' => 'puch', 'name' => 'Dara', 'swimmer_name' => 'Dara', 'contact' => '012345678',
         ])->assertCreated();
 
         $this->assertSame(['New booking request'], $this->titles($this->admin));
@@ -57,11 +57,23 @@ class DashboardNotificationTest extends TestCase
         $this->assertSame([], $this->titles($this->imra));
     }
 
-    public function test_enquiry_tells_admins_only(): void
+    public function test_disabled_accounts_are_not_told(): void
     {
-        $this->sendAsUser('/enquiries', ['name' => 'Dara'])->assertCreated();
+        $this->puch->update(['disabled_at' => now()]);
+        $second = User::factory()->create(['role' => 'admin', 'disabled_at' => now()]);
 
-        $this->assertSame(['New enquiry'], $this->titles($this->admin));
+        $this->actingAs($this->admin)->put("/dashboard/bookings/{$this->booking(null)->id}", ['status' => 'pending', 'coach' => 'puch']);
+        $this->sendAsUser('/enquiries', ['message' => 'Which day is best?'])->assertCreated();
+
+        $this->assertSame([], [...$this->titles($this->puch), ...$this->titles($second)]);
+        $this->assertSame(['New question'], $this->titles($this->admin));
+    }
+
+    public function test_a_question_tells_admins_only(): void
+    {
+        $this->sendAsUser('/enquiries', ['message' => 'Which day is best?'])->assertCreated();
+
+        $this->assertSame(['New question'], $this->titles($this->admin));
         $this->assertSame([], $this->titles($this->puch));
     }
 
@@ -92,7 +104,7 @@ class DashboardNotificationTest extends TestCase
 
     public function test_each_account_sees_and_opens_only_its_own(): void
     {
-        $this->sendAsUser('/enquiries', ['name' => 'Dara']);
+        $this->sendAsUser('/enquiries', ['message' => 'Which day is best?']);
         $notice = $this->admin->notifications()->first();
 
         $this->actingAs($this->puch)->get('/dashboard')->assertInertia(fn (AssertableInertia $page) => $page
@@ -100,7 +112,7 @@ class DashboardNotificationTest extends TestCase
         $this->actingAs($this->puch)->post("/dashboard/notifications/{$notice->id}")->assertNotFound();
 
         $this->actingAs($this->admin)->get('/dashboard')->assertInertia(fn (AssertableInertia $page) => $page
-            ->where('notifications.unread', 1)->where('notifications.items.0.title', 'New enquiry'));
+            ->where('notifications.unread', 1)->where('notifications.items.0.title', 'New question'));
         $this->actingAs($this->admin)->post("/dashboard/notifications/{$notice->id}")->assertRedirect('/dashboard/enquiries');
         $this->assertNotNull($notice->refresh()->read_at);
     }
@@ -108,7 +120,7 @@ class DashboardNotificationTest extends TestCase
     public function test_mark_all_as_read_leaves_other_accounts_alone(): void
     {
         $other = User::factory()->create(['role' => 'admin']);
-        $this->sendAsUser('/enquiries', ['name' => 'Dara']);
+        $this->sendAsUser('/enquiries', ['message' => 'Which day is best?']);
 
         $this->actingAs($this->admin)->post('/dashboard/notifications/read')->assertRedirect();
 

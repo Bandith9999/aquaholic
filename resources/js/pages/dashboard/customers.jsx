@@ -2,8 +2,9 @@ import { Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import DashboardLayout from '@/layouts/dashboard-layout';
 import { fmtDate, Pager } from '@/components/dashboard/fields';
+import { ParentDialog } from '@/components/dashboard/parent-dialog';
 import { UserAvatar } from '@/components/dashboard/user-avatar';
-import { LIST_URL, SIGN_UP } from '@/lib/user-accounts';
+import { LIST_URL, NOT_SIGNED_UP, SIGN_UP } from '@/lib/user-accounts';
 
 const PATH = '/dashboard/customers';
 const SHOW = [['all', 'All'], ['with', 'With swimmers'], ['without', 'No swimmers yet'], ['disabled', 'Disabled']];
@@ -15,8 +16,8 @@ function Row({ c }) {
   const shown = c.swimmers.slice(0, MOST);
   return (
     <tr className="ua-row" onClick={e => { if (!e.target.closest('a')) router.visit(href); }}>
-      <td><div className="ua-name"><UserAvatar user={c} small /><div><Link href={href}>{c.name}</Link>{c.isDisabled && <span className="badge cancelled ac-off">Disabled</span>}{c.email && <><br /><span className="muted">{c.email}</span></>}</div></div></td>
-      <td>{c.contact || '—'}</td>
+      <td><div className="ua-name"><UserAvatar user={c} small /><div><Link href={href}>{c.name}</Link>{c.isDisabled && <span className="badge cancelled ac-off">Disabled</span>}{(c.email || c.isUnclaimed) && <><br /><span className="muted">{c.email || NOT_SIGNED_UP}</span></>}</div></div></td>
+      <td>{c.phone || c.contact || '—'}{c.phone && c.contact?.startsWith('@') && <><br /><span className="muted">{c.contact}</span></>}</td>
       <td>{shown.length ? <ol className="ua-swimmers">{shown.map((name, i) => <li key={i}>{name}</li>)}</ol> : <span className="muted">None yet</span>}
         {c.swimmers.length > MOST && <span className="muted">+{c.swimmers.length - MOST} more</span>}</td>
       <td>{c.bookings}</td><td className="nowrap">{fmtDate(c.joined)}</td>
@@ -28,6 +29,7 @@ function Row({ c }) {
 export default function Customers({ customers, filters, counts, levels, providers }) {
   const { url } = usePage();
   const [search, setSearch] = useState(filters.search);
+  const [isCreating, setIsCreating] = useState(false);
   const typed = useRef(false);
   const isFiltered = filters.search || filters.show !== 'all' || filters.level;
   const go = changes => {
@@ -45,6 +47,9 @@ export default function Customers({ customers, filters, counts, levels, provider
 
   return (
     <>
+      <div className="dash-intro">
+        <div className="dash-actions"><button type="button" className="d-btn" onClick={() => setIsCreating(true)}>+ Create account</button></div>
+      </div>
       <div className="ua-tools">
         <input type="search" className="ua-search" aria-label="Search" placeholder="Search name, swimmer, phone or email" autoComplete="off" maxLength={100}
           value={search} onChange={e => { typed.current = true; setSearch(e.target.value); }} />
@@ -63,7 +68,7 @@ export default function Customers({ customers, filters, counts, levels, provider
             <tbody>{customers.data.map(c => <Row key={c.id} c={c} />)}</tbody>
           </table>
         ) : isFiltered ? <p className="muted">Nothing found. <button type="button" className="d-btn ghost small" onClick={clear}>Clear search and filters</button></p>
-          : <p className="muted">No one has signed up yet.</p>}
+          : <p className="muted">No parent accounts yet.</p>}
         <Pager links={customers.links} />
       </div>
       {providers.filter(p => !p.isReady).map(p => (
@@ -73,8 +78,9 @@ export default function Customers({ customers, filters, counts, levels, provider
           <p>Keys to add in .env: <code>{p.id.toUpperCase()}_CLIENT_ID</code>, <code>{p.id.toUpperCase()}_CLIENT_SECRET</code></p>
         </details>
       ))}
+      {isCreating && <ParentDialog onClose={() => setIsCreating(false)} />}
     </>
   );
 }
 
-Customers.layout = page => <DashboardLayout title="User accounts">{page}</DashboardLayout>;
+Customers.layout = page => <DashboardLayout title="Parent accounts">{page}</DashboardLayout>;

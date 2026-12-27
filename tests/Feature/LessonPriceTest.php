@@ -60,7 +60,6 @@ class LessonPriceTest extends TestCase
             ->where('lessons.0.name', 'Baby swim')->where('lessons.0.ratio', '1:4')->where('lessons.0.prices.45', 16)
             ->where('lessons.1.id', 'group')->where('lessons.4.id', 'private')
             ->where('translations', fn ($translations) => $translations['Baby swim'] === 'ហែលទឹកទារក'));
-        $this->get('/contact')->assertInertia(fn (AssertableInertia $page) => $page->where('lessons.0', 'Baby swim 1:4'));
     }
 
     public function test_session_lengths_can_be_added_changed_and_removed(): void
@@ -74,7 +73,7 @@ class LessonPriceTest extends TestCase
         $this->get('/pricing')->assertInertia(fn (AssertableInertia $page) => $page
             ->where('lengths', [45, 90])->where('packageDiscounts', ['45' => 15, '90' => 25])
             ->where('lessons.0.prices', ['45' => 25, '90' => 40]));
-        $request = ['lesson_type' => 'private', 'date' => '2030-01-15', 'start' => '16:00', 'coach' => null, 'name' => 'Dara', 'contact' => '012'];
+        $request = ['lesson_type' => 'private', 'date' => '2030-01-15', 'start' => '16:00', 'coach' => null, 'name' => 'Dara', 'swimmer_name' => 'Dara', 'contact' => '012'];
         $this->sendAsUser('/bookings', [...$request, 'ref' => 'AQ-300115-AAA', 'length' => 90])->assertCreated();
         $this->sendAsUser('/bookings', [...$request, 'ref' => 'AQ-300115-BBB', 'length' => 30])->assertJsonValidationErrors('length');
     }
@@ -93,7 +92,7 @@ class LessonPriceTest extends TestCase
         $this->get('/pricing')->assertInertia(fn (AssertableInertia $page) => $page->has('lessons', 3)->where('lessons.0.id', 'sibling'));
         $this->assertSame('Private 1:1', $booking->refresh()->toDashboardArray(true)['lesson']);
         $this->sendAsUser('/bookings', ['ref' => 'AQ-300115-AAA', 'lesson_type' => 'private', 'length' => 60, 'date' => '2030-01-15',
-            'start' => '16:00', 'coach' => null, 'name' => 'Dara', 'contact' => '012'])->assertJsonValidationErrors('lesson_type');
+            'start' => '16:00', 'coach' => null, 'name' => 'Dara', 'swimmer_name' => 'Dara', 'contact' => '012'])->assertJsonValidationErrors('lesson_type');
     }
 
     public function test_incomplete_or_impossible_tables_are_refused(): void

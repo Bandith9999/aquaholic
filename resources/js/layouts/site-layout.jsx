@@ -1,8 +1,11 @@
 import { Link, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import { setTelegramLink } from '@/lib/site';
-import { playSplashTap, prepareSplash, splashAt } from '@/lib/splash';
-import { PinIcon, ChatIcon, UserIcon } from '@/components/icons';
+import { SPLASH_LEAD, playSplashTap, prepareSplash, splashAt } from '@/lib/splash';
+import { AccountLinks, AccountMenu } from '@/components/account-menu';
+import { PhoneDialog } from '@/components/phone-dialog';
+import { PasswordDialog } from '@/components/dashboard/password-dialog';
+import { PinIcon, ChatIcon } from '@/components/icons';
 import { SocialLinks, activeNetworks } from '@/components/social-links';
 
 const NAV = [
@@ -25,8 +28,10 @@ export default function SiteLayout({ children }) {
   const { url, props } = usePage();
   const path = url.split(/[?#]/)[0];
   const user = props.auth?.user;
-  const { customer, providers = [] } = props.account || {};
-  const accountLink = customer ? ['/account', 'My account'] : providers.length ? ['/sign-in', 'Sign in'] : null;
+  const { customer } = props.account || {};
+  const isSignedIn = !!(customer || user);
+  const [changing, setChanging] = useState(null); // the open pop-up: 'password' or 'phone'
+  const account = { customer, user, onPassword: () => { setMenuOpen(false); setChanging('password'); }, onPhone: () => { setMenuOpen(false); setChanging('phone'); } };
   const site = props.site?.content || {};
   const contact = site.contact || {};
   const social = site.social || {};
@@ -41,6 +46,7 @@ export default function SiteLayout({ children }) {
   const [showTop, setShowTop] = useState(false);
   const [dockOpen, setDockOpen] = useState(false);
   const toTop = useRef(null);
+  const swimming = useRef(false);
   const dock = useRef(null);
   const pointer = useRef('mouse');
 
@@ -64,34 +70,39 @@ export default function SiteLayout({ children }) {
     return () => document.removeEventListener('click', close);
   }, []);
 
-  // the drop swims up, then bursts at the top of the window
+  // A copy of the drop swims up and bursts at the top of the window. The button itself is hidden and moved
+  // while the page scrolls, which would stop the swim halfway.
   const goTop = () => {
     const el = toTop.current;
-    if (!el.classList.contains('swimming')) playSplashTap();
-    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (!calm && !el.classList.contains('swimming')) {
-      const r = el.getBoundingClientRect();
-      el.style.setProperty('--swim-d', -(r.top - 2) + 'px');
-      el.classList.add('swimming');
+    if (!swimming.current) playSplashTap();
+    if (!swimming.current && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      swimming.current = true;
+      const r = el.getBoundingClientRect(), top = 14; // room to swell before the pop
+      const drop = el.cloneNode(true);
+      drop.className = 'to-top swimming';
+      drop.setAttribute('aria-hidden', 'true');
+      drop.tabIndex = -1;
+      Object.assign(drop.style, { left: r.left + 'px', top: r.top + 'px', right: 'auto', bottom: 'auto' });
+      drop.style.setProperty('--swim-d', top - r.top + 'px');
+      document.body.appendChild(drop);
+      el.style.visibility = 'hidden';
       let done = false;
       const burst = e => {
-        if (done || (e && (e.target !== el || e.animationName !== 'ttDropRise'))) return;
+        if (done || (e && e.animationName !== 'ttDropRise')) return;
         done = true;
-        el.removeEventListener('animationend', burst);
-        splashAt(r.left + r.width / 2, 2 + r.height * 0.45);
-        el.style.transition = 'none';
-        el.style.visibility = 'hidden';
-        el.classList.remove('swimming');
-        void el.offsetWidth;
+        drop.remove();
+        splashAt(r.left + r.width / 2, top + r.height / 2);
+        if (scrollY < 120) scrollTo({ top: 0, behavior: 'smooth' }); // the header grows back near the top and pushes the page down a little
         let tries = 0;
         const reset = () => {
           if (scrollY > 500 && tries++ < 40) return setTimeout(reset, 100);
-          el.style.transition = ''; el.style.visibility = '';
+          el.style.visibility = '';
+          swimming.current = false;
         };
         setTimeout(reset, 300);
       };
-      el.addEventListener('animationend', burst);
-      setTimeout(burst, 820);
+      drop.addEventListener('animationend', burst);
+      setTimeout(burst, SPLASH_LEAD * 1000 + 150);
     }
     scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -113,15 +124,19 @@ export default function SiteLayout({ children }) {
               const active = href === '/' ? path === '/' : path.startsWith(href);
               return <Link key={href} href={href} className={active ? 'active' : undefined} aria-current={active ? 'page' : undefined}>{label}</Link>;
             })}
-            {accountLink && <Link className={'nav-account-text' + (path.startsWith(accountLink[0]) ? ' active' : '')} href={accountLink[0]}>{accountLink[1]}</Link>}
+            {isSignedIn
+              ? <div className="nav-account-text"><AccountLinks {...account} /></div>
+              : <Link className={'nav-account-text' + (path === '/sign-in' ? ' active' : '')} href="/sign-in">Sign Up</Link>}
           </nav>
           <div className="nav-actions">
             <Link className="navcta" href="/book">Book a lesson</Link>
-            {accountLink && <Link className={'nav-account' + (customer ? ' is-in' : '')} href={accountLink[0]} aria-label={accountLink[1]} title={accountLink[1]}><UserIcon /></Link>}
             <div className="lang-switch" role="group" aria-label="Language" data-no-i18n>
               <button type="button" lang="en" aria-pressed={lang === 'en'} onClick={() => setLang('en')}>EN</button>
               <button type="button" lang="km" aria-pressed={lang === 'km'} onClick={() => setLang('km')}>ខ្មែរ</button>
             </div>
+            {isSignedIn
+              ? <AccountMenu {...account} />
+              : <Link className="nav-signup" href="/sign-in">Sign Up</Link>}
             <button className="burger" type="button" aria-label={menuOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={menuOpen} aria-controls="navlinks" onClick={() => setMenuOpen(o => !o)}><span /><span /><span /></button>
           </div>
         </div>
@@ -155,12 +170,15 @@ export default function SiteLayout({ children }) {
           <div className="foot-col">
             <h4>Get in touch</h4>
             {contact.location && <div className="contact-line"><PinIcon /><span>{contact.location}</span></div>}
-            <Link className="contact-line" href="/contact"><ChatIcon /><span>Send an enquiry</span></Link>
+            <Link className="contact-line" href="/contact"><ChatIcon /><span>Ask a question</span></Link>
             {socialCount > 0 && <div className="socials"><SocialLinks social={social} /></div>}
           </div>
         </div>
-        <div className="foot-bottom"><div className="container foot-bottom-inner"><span>© {new Date().getFullYear()} Aquaholic Swim Club. All rights reserved.</span>{footer.slogan && <span>{footer.slogan}</span>}<span className="staff-links"><Link href={user ? '/dashboard' : '/login'}>{user ? 'Dashboard' : 'Staff log in'}</Link></span></div></div>
+        <div className="foot-bottom"><div className="container foot-bottom-inner"><span>© {new Date().getFullYear()} Aquaholic Swim Club. All rights reserved.</span>{footer.slogan && <span>{footer.slogan}</span>}{user && <span className="staff-links"><Link href="/dashboard">Dashboard</Link></span>}</div></div>
       </footer>
+
+      {changing === 'phone' && customer && <PhoneDialog phone={customer.phone} asksPassword={customer.asksOldPassword} onClose={() => setChanging(null)} />}
+      {changing === 'password' && <PasswordDialog showDone isParent={!!customer} asksOld={!customer || customer.asksOldPassword} onClose={() => setChanging(null)} />}
 
       {socialCount > 0 && (
         <nav ref={dock} className={'social-dock' + (scrolled ? ' show' : '') + (dockOpen ? ' open' : '')} aria-label="Aquaholic on social media"

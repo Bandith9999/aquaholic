@@ -15,16 +15,20 @@ use Inertia\Inertia;
 use Inertia\Response;
 use RuntimeException;
 
-/** Swimmers sign up and sign in with Google or Telegram. Staff use LoginController. */
+/** Parents sign up and sign in with Google or Telegram. The same page has the username form for staff (LoginController). */
 class CustomerSignInController extends Controller
 {
     /** Pages that ask visitors to sign in and get them back afterwards. */
-    private const RETURN_TO = ['/book', '/contact'];
+    public const RETURN_TO = ['/book', '/contact'];
 
     public function create(Request $request): Response|RedirectResponse
     {
         if (Auth::guard('customer')->check()) {
             return redirect($this->next($request) ?? route('account'));
+        }
+        // staff who came to book or enquire still need the page: that takes a parent account
+        if (Auth::guard('web')->check() && ! $this->next($request)) {
+            return redirect()->route('dashboard.index');
         }
 
         return Inertia::render('sign-in', ['next' => $this->next($request)]);
@@ -84,6 +88,7 @@ class CustomerSignInController extends Controller
 
         Auth::guard('customer')->login($customer, remember: true);
         $request->session()->regenerate();
+        $request->session()->put('customer_provider', $provider); // lets them set a new password without the old one
 
         return redirect($next ?? route('account'));
     }
@@ -92,6 +97,7 @@ class CustomerSignInController extends Controller
     public function destroy(Request $request): RedirectResponse
     {
         Auth::guard('customer')->logout();
+        $request->session()->forget(['customer_provider', 'setup_next']);
         $request->session()->regenerate(true);
         $request->session()->regenerateToken();
 

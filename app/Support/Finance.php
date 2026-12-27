@@ -1,0 +1,52 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\Booking;
+use App\Models\CoachPayment;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+
+/**
+ * The club's money from done lessons. Earned: the price of each swimmer's lesson. Coach pay: what the coaches
+ * earned for the same lessons, paid out or not. Kept: what is left for the club.
+ */
+class Finance
+{
+    /** @return Collection<int, object> done lessons with their money, all of them or between two days */
+    public static function lessons(?Carbon $from = null, ?Carbon $to = null): Collection
+    {
+        return Booking::query()->toBase()->where('status', 'done')
+            ->when($from, fn ($q) => $q->whereDate('date', '>=', $from->toDateString()))
+            ->when($to, fn ($q) => $q->whereDate('date', '<=', $to->toDateString()))
+            ->get(['date', 'start_time', 'length', 'lesson_type_id', 'coach_id', 'price', 'coach_pay']);
+    }
+
+    /**
+     * Swimmers in the same group lesson are one session.
+     *
+     * @param  Collection<int, object>  $lessons
+     * @return array{sessions: int, earned: float, coachPay: float, kept: float, withoutPrice: int, withoutRate: int}
+     */
+    public static function totals(Collection $lessons): array
+    {
+        [$earned, $coachPay] = [round((float) $lessons->sum('price'), 2), round((float) $lessons->sum('coach_pay'), 2)];
+
+        return [
+            'sessions' => $lessons->unique(fn (object $l) => implode('|', [$l->coach_id, $l->date, $l->start_time, $l->length, $l->lesson_type_id]))->count(),
+            'earned' => $earned,
+            'coachPay' => $coachPay,
+            'kept' => round($earned - $coachPay, 2),
+            'withoutPrice' => $lessons->whereNull('price')->count(),
+            'withoutRate' => $lessons->whereNull('coach_pay')->whereNotNull('coach_id')->count(),
+        ];
+    }
+
+    /** Money really paid out to coaches, by the day it was paid. */
+    public static function paidOut(?Carbon $from = null, ?Carbon $to = null): float
+    {
+        return round((float) CoachPayment::whereNull('cancelled_at')
+            ->when($from, fn ($q) => $q->whereDate('paid_on', '>=', $from->toDateString()))
+            ->when($to, fn ($q) => $q->whereDate('paid_on', '<=', $to->toDateString()))->sum('amount'), 2);
+    }
+}

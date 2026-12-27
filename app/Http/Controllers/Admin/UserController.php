@@ -19,8 +19,8 @@ class UserController extends Controller
     {
         return Inertia::render('dashboard/users', [
             'users' => User::with('coach')->orderBy('role')->orderBy('name')->get()->map(fn (User $u) => [
-                'id' => $u->id, 'name' => $u->name, 'username' => $u->username, 'email' => $u->email, 'role' => $u->role,
-                'coach' => $u->coach?->slug, 'coachName' => $u->coach?->name,
+                'id' => $u->id, 'name' => $u->name, 'username' => $u->username, 'role' => $u->role,
+                'coach' => $u->coach?->slug, 'coachName' => $u->coach?->name, 'isDisabled' => $u->disabled_at !== null,
             ]),
             'coaches' => Coach::orderBy('name')->get(['slug', 'name']),
         ]);
@@ -48,23 +48,23 @@ class UserController extends Controller
         return back()->with('success', 'Account saved.');
     }
 
-    public function destroy(Request $request, User $user): RedirectResponse
+    /** Disable or enable an account. A disabled one is signed out at once; its lessons and notes are kept. */
+    public function updateStatus(Request $request, User $user): RedirectResponse
     {
+        $isDisabled = $request->validate(['disabled' => ['required', 'boolean']])['disabled'];
         if ($user->is($request->user())) {
-            return back()->withErrors(['user' => 'You cannot delete your own account.']);
+            return back()->withErrors(['user' => 'You cannot disable your own account.']);
         }
-        $user->notifications()->delete();
-        $user->delete();
+        $user->update(['disabled_at' => $isDisabled ? ($user->disabled_at ?? now()) : null]);
 
-        return back()->with('success', 'Account deleted.');
+        return back()->with('success', $user->name.($isDisabled ? ' is disabled and can no longer log in.' : ' can log in again.'));
     }
 
     private function validated(Request $request, ?User $user = null): array
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
-            'username' => ['nullable', 'string', 'min:3', 'max:60', 'alpha_dash', Rule::unique('users', 'username')->ignore($user?->id)],
-            'email' => ['required', 'email', 'max:190', Rule::unique('users', 'email')->ignore($user?->id)],
+            'username' => ['required', 'string', 'min:3', 'max:60', 'alpha_dash', Rule::unique('users', 'username')->ignore($user?->id)],
             'password' => [$user ? 'nullable' : 'required', 'string', Password::min(8)],
             'role' => ['required', Rule::in(['admin', 'coach'])],
             'coach' => ['nullable', 'required_if:role,coach', Rule::exists('coaches', 'slug')],

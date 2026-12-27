@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Booking;
 use App\Models\Coach;
 use App\Models\CoachTimeOff;
+use App\Models\Enquiry;
 use App\Models\LessonType;
 use App\Models\NewsPost;
 use App\Models\SessionLength;
@@ -60,8 +61,7 @@ class PageController extends Controller
     public function contact(): Response
     {
         return $this->page('contact', [
-            'lessons' => LessonType::orderBy('sort_order')->get()->map(fn (LessonType $l) => $l->name.' '.$l->ratio),
-            'lengths' => SessionLength::minutes(),
+            'questions' => Enquiry::published()->limit(100)->get(['id', 'question', 'answer']),
         ]);
     }
 
@@ -80,7 +80,7 @@ class PageController extends Controller
         $slugs = $coaches->pluck('slug', 'id');
 
         return $this->page('book', [
-            'swimmers' => Auth::guard('customer')->user()?->swimmers()->orderByDesc('is_owner')->orderBy('name')->get(['id', 'name']) ?? [],
+            'swimmers' => Auth::guard('customer')->user()?->swimmers()->orderByDesc('is_owner')->orderBy('name')->get(['id', 'name', 'is_owner']) ?? [],
             'booking' => [
                 'settings' => [
                     'step' => $settings['step'],

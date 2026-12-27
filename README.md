@@ -12,7 +12,7 @@ Website and dashboard for Aquaholic Swim Club. Built with Laravel 13, React 19, 
    npm install
    php artisan migrate --seed
    ```
-   The seeder creates the admin account from `ADMIN_EMAIL` in `.env`. If `ADMIN_PASSWORD` is empty, it generates a password and prints it once.
+   The seeder creates the admin account with the username `admin`. If `ADMIN_PASSWORD` is empty, it generates a password and prints it once.
 4. Start the site: `composer run dev`, then open http://127.0.0.1:8000. You can also run `php artisan serve` and `npm run dev` in two terminals.
 
 Run the tests with `php artisan test`.

@@ -45,7 +45,7 @@ class HandleInertiaRequests extends Middleware
                 'user' => fn () => $request->user('web') ? [
                     'id' => $request->user('web')->id,
                     'name' => $request->user('web')->name,
-                    'email' => $request->user('web')->email,
+                    'username' => $request->user('web')->username,
                     'role' => $request->user('web')->role,
                     'coach' => $request->user('web')->coach?->only(['slug', 'name', 'role', 'photo', 'face']),
                 ] : null,
@@ -60,11 +60,11 @@ class HandleInertiaRequests extends Middleware
             ] : null,
             'swimLevels' => fn () => $request->user('web') && $request->is('dashboard', 'dashboard/*') ? Swimmer::LEVELS : null,
             // the signed-in swimmer, and which sign-in buttons work (public pages only)
-            'account' => fn () => $request->is('dashboard', 'dashboard/*', 'login') ? null : [
-                'customer' => $request->user('customer')?->only(['name', 'contact']),
+            'account' => fn () => $request->is('dashboard', 'dashboard/*') ? null : [
+                'customer' => ($customer = $request->user('customer')) ? [...$customer->only(['name', 'contact', 'phone', 'photo']), 'role' => $customer->role(), 'isSetUp' => $customer->isSetUp(), 'asksOldPassword' => ! $request->session()->has('customer_provider')] : null,
                 'providers' => SocialSignIn::ready(),
             ],
-            'site' => fn () => $request->is('dashboard', 'dashboard/*', 'login') ? null : SiteContent::forSite('site'),
+            'site' => fn () => $request->is('dashboard', 'dashboard/*') ? null : SiteContent::forSite('site'),
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
             ],

@@ -1,31 +1,62 @@
-import { Head, Link, router, usePage } from '@inertiajs/react';
-import { useState } from 'react';
-import { hasTelegram, postJson, telegramHi, telegramName, telegramUrl } from '@/lib/site';
+import { Head, router, usePage } from '@inertiajs/react';
+import { useEffect, useRef, useState } from 'react';
+import { hasTelegram, postJson, telegramHi, telegramName } from '@/lib/site';
 import { asLines } from '@/components/page-parts';
 import SiteLayout from '@/layouts/site-layout';
 import { PageHero } from '@/components/page-parts';
 
-export default function Contact({ content, lessons, lengths }) {
-  const [sent, setSent] = useState(false);
-  const [failed, setFailed] = useState(false);
+const TYPED = 'aqua-question'; // what a visitor wrote, kept while they sign in
+const FIRST = 6; // community questions shown before "Show all questions"
+const NOTICE = {
+  sent: 'Thank you. We have your question.',
+  failed: 'Your question could not be sent. Please try again.',
+};
+
+/* Questions an admin answered and published; who asked is not shown. */
+function CommunityQuestions({ questions }) {
+  const [showsAll, setShowsAll] = useState(false);
+  return (
+    <section className="section cq-sec"><div className="container">
+      <h2>Community questions</h2>
+      <div className="cq-list">{(showsAll ? questions : questions.slice(0, FIRST)).map(q => (
+        <details key={q.id} data-no-i18n><summary><span>{q.question}</span></summary><p>{q.answer}</p></details>
+      ))}</div>
+      {!showsAll && questions.length > FIRST && <button type="button" className="d-btn" onClick={() => setShowsAll(true)}>Show all questions</button>}
+    </div></section>
+  );
+}
+
+export default function Contact({ content, questions }) {
+  const [message, setMessage] = useState('');
+  const [status, setStatus] = useState(null); // 'sending', 'sent' or 'failed'
   const side = content.side;
   const { props } = usePage();
   const location = props.site?.content?.contact?.location;
-  const customer = props.account?.customer; // only signed-in users can send an enquiry
+  const customer = props.account?.customer; // anyone can write a question; sending it asks them to sign in
   const telegram = hasTelegram();
-  // open Telegram inside the tap (popup blockers), then save a copy for the club
+  const formRef = useRef(null);
+  const signIn = () => {
+    sessionStorage.setItem(TYPED, message);
+    router.visit('/sign-in?next=/contact');
+  };
+  useEffect(() => {
+    const typed = sessionStorage.getItem(TYPED);
+    if (!typed) return;
+    setMessage(typed);
+    if (!customer) return;
+    sessionStorage.removeItem(TYPED);
+    const wait = setTimeout(() => formRef.current?.scrollIntoView({ block: 'center' }), 100); // after the page's own scroll to the top
+    return () => clearTimeout(wait);
+  }, []);
   const send = e => {
     e.preventDefault();
-    const data = new FormData(e.currentTarget);
-    const lines = ['Hello Aquaholic! I would like to enquire about swimming lessons.'];
-    for (const [key, value] of data.entries()) if (value) lines.push(key + ': ' + value);
-    if (telegram) window.open(telegramUrl(lines.join('\n')), '_blank', 'noopener');
-    setFailed(false);
-    postJson('/enquiries', {
-      name: data.get('Parent or contact name'), contact: data.get('Contact detail'), swimmer_age: data.get('Swimmer age'),
-      level: data.get('Current level'), lesson_type: data.get('Lesson preference'), session_length: data.get('Session length'),
-      message: data.get('Additional details'),
-    }).then(r => { if (r.status === 401) return router.visit('/sign-in?next=/contact'); setSent(r.ok); setFailed(!r.ok); }).catch(() => setFailed(true));
+    if (!customer) return signIn();
+    setStatus('sending');
+    postJson('/enquiries', { message }).then(r => {
+      if (r.status === 401) return signIn(); // signed out meanwhile, e.g. in another tab
+      setStatus(r.ok ? 'sent' : 'failed');
+      if (r.ok) setMessage('');
+    }).catch(() => setStatus('failed'));
   };
 
   return (
@@ -39,15 +70,12 @@ export default function Contact({ content, lessons, lengths }) {
       <div className="contact-card"><span className="cc-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z" /><circle cx="12" cy="10" r="3" /></svg></span><span className="cc-text"><small>Location</small><b>{location}</b></span></div>
       {asLines(side.steps).length > 0 && <div className="contact-steps">{side.steps_title && <h3>{side.steps_title}</h3>}<ol>{asLines(side.steps).map((step, i) => <li key={i}><b>{step}</b></li>)}</ol></div>}
       </div>
-      <form className="form-card enquiry" onSubmit={send}>
+      <form ref={formRef} className="form-card enquiry" onSubmit={send}>
       <div className="form-head"><span className="fh-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /><path d="M8 9h8M8 13h5" /></svg></span><h3>{side.form_title}</h3></div>
-      {!customer ? <div className="form-foot"><Link className="btn" href="/sign-in?next=/contact">Sign in to send an enquiry</Link></div> : <>
-      <fieldset><legend>About you</legend><div className="form-grid"><div className="field"><label htmlFor="name">Your name <span className="req" aria-hidden="true">*</span></label><input id="name" name="Parent or contact name" required placeholder="Name" defaultValue={customer.name} autoComplete="name" /></div><div className="field"><label htmlFor="phone">Phone / Telegram</label><input id="phone" name="Contact detail" placeholder="Your preferred contact" defaultValue={customer.contact ?? undefined} autoComplete="tel" /></div></div></fieldset>
-      <fieldset><legend>About the swimmer</legend><div className="form-grid"><div className="field"><label htmlFor="age">Swimmer's age</label><input id="age" name="Swimmer age" placeholder="e.g. 7 years old" /></div><div className="field"><label htmlFor="level">Current swimming level</label><select id="level" name="Current level"><option value="">Please select</option><option>Beginner / new to swimming</option><option>Some water confidence</option><option>Can swim independently</option><option>Looking to improve technique</option><option>Adult learner</option><option>Not sure yet</option></select></div></div></fieldset>
-      <fieldset><legend>Lesson details</legend><div className="field"><span className="field-label" id="typeLbl">Lesson type</span><div role="radiogroup" aria-labelledby="typeLbl"><div className="choice-row">{[...lessons, 'Need advice'].map((v, i) => <label className="choice" key={v}><input type="radio" name="Lesson preference" value={v} id={'type' + i} /><span>{v}</span></label>)}</div></div></div><div className="field"><span className="field-label" id="lenLbl">Session length</span><div role="radiogroup" aria-labelledby="lenLbl"><div className="choice-row">{[...lengths.map(n => n + ' minutes'), 'Need advice'].map((v, i) => <label className="choice" key={v}><input type="radio" name="Session length" value={v} id={'len' + i} /><span>{v}</span></label>)}</div></div></div><div className="field"><label htmlFor="message">Anything else we should know?</label><textarea id="message" name="Additional details" placeholder="Your goals, preferred days or questions..."></textarea></div></fieldset>
-      <div className="form-foot"><button className="btn" type="submit">{telegram ? 'Continue to Telegram ↗' : 'Send enquiry'}</button><p className="notice">{failed && !telegram ? 'Your request could not be sent. Please try again.' : sent ? 'Thank you. Your enquiry has been saved.' : 'Your details are saved so our team can follow up.'}</p></div>
-      </>}
+      <div className="field"><label htmlFor="message">Your question</label><textarea id="message" rows="6" maxLength={2000} required placeholder="What would you like to know?" value={message} onChange={e => { setMessage(e.target.value); setStatus(null); }}></textarea></div>
+      <div className="form-foot"><button className="btn" type="submit" disabled={status === 'sending'}>Send question</button><p className="notice" role="status">{NOTICE[status] || 'We may show it below with our answer, never with your name.'}</p></div>
       </form></div></section>
+      {questions.length > 0 && <CommunityQuestions questions={questions} />}
     </>
   );
 }

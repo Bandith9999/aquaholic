@@ -11,11 +11,12 @@ function LevelSelect({ value, levels, onChange }) {
   );
 }
 
-/* path: where to save. owner: the account owner's name. ownerTaken: the owner is already a swimmer. customer: the user account's id. */
-export function SwimmerForm({ path, swimmer, owner, ownerTaken, customer, levels, onDone }) {
+/* bookedAs: the name of a new swimmer a parent booked for; their lessons are added to the swimmer. isForOwner: the parent booked for themselves. age: what the parent typed.
+   path: where to save. owner: the account owner's name. ownerTaken: the owner is already a swimmer. customer: the parent account's id. */
+export function SwimmerForm({ path, swimmer, owner, ownerTaken, customer, levels, bookedAs = '', isForOwner = false, age = '', onDone }) {
   const canBeOwner = !ownerTaken || !!swimmer?.is_owner;
   const labels = ['Account owner', 'Their child'];
-  const form = useForm({ is_owner: swimmer?.is_owner ?? false, name: swimmer?.name || '', age: swimmer?.age ?? '', start_level: swimmer?.start_level || '', current_level: swimmer?.current_level || '', notes: swimmer?.notes || '', customer });
+  const form = useForm({ is_owner: swimmer?.is_owner ?? (canBeOwner && isForOwner), name: swimmer?.name || bookedAs, age: swimmer?.age ?? String(age || '').match(/\d+/)?.[0] ?? '', start_level: swimmer?.start_level || '', current_level: swimmer?.current_level || '', notes: swimmer?.notes || '', customer, booked_as: bookedAs || null });
   // choosing the owner fills in their name; choosing a child clears it again
   const setOwner = is => form.setData(d => ({ ...d, is_owner: is, name: is ? d.name || owner : d.name === owner ? '' : d.name }));
   // a new swimmer is still at the level they start at

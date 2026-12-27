@@ -46,6 +46,30 @@ class Coach extends Model
         return $this->hasMany(Booking::class);
     }
 
+    public function payments(): HasMany
+    {
+        return $this->hasMany(CoachPayment::class)->orderByDesc('paid_on')->orderByDesc('id');
+    }
+
+    /** Oldest first. */
+    public function rates(): HasMany
+    {
+        return $this->hasMany(CoachRate::class)->orderBy('starts_on');
+    }
+
+    /**
+     * What the coach earns for a session of this many minutes on a day (Y-m-d): the rate of that day. A day before
+     * the first rate gets the first one. Null while there is no rate for this length.
+     */
+    public function payFor(int $minutes, string $date): ?float
+    {
+        [$started, $later] = $this->rates->partition(fn (CoachRate $rate) => $rate->starts_on->format('Y-m-d') <= $date);
+        $amount = $started->last()?->amounts[$minutes]
+            ?? $later->first(fn (CoachRate $rate) => isset($rate->amounts[$minutes]))?->amounts[$minutes];
+
+        return $amount === null ? null : round((float) $amount, 2);
+    }
+
     public function user(): HasOne
     {
         return $this->hasOne(User::class);

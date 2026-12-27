@@ -1,7 +1,7 @@
 /* Back-to-top drop: water burst and splash sound (made in the browser, no audio file).
-   The clip is 0.8 s of quiet, then the splash, so it lands as the drop reaches the top.
+   The clip is 1.1 s of quiet, then the splash, so it lands as the drop reaches the top.
    The tap starts the clip right away (Safari only allows sound that starts inside a tap). */
-const SPLASH_LEAD = 0.8;
+export const SPLASH_LEAD = 1.1; // as long as ttDropRise in app.css
 const rnd = (a, b) => a + Math.random() * (b - a);
 const splashGain = () => (matchMedia('(pointer: coarse)').matches ? 4 : 0.1); // louder on phones: small speakers
 

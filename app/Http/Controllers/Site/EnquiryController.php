@@ -8,22 +8,15 @@ use App\Support\Notify;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
-/** Saves a copy of a signed-in user's Contact page enquiry (they also send it on Telegram). */
+/** Saves a signed-in user's question from the Contact page, with the name and phone number of their account. */
 class EnquiryController extends Controller
 {
     public function store(Request $request): JsonResponse
     {
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:120'],
-            'contact' => ['nullable', 'string', 'max:120'],
-            'swimmer_age' => ['nullable', 'string', 'max:60'],
-            'level' => ['nullable', 'string', 'max:120'],
-            'lesson_type' => ['nullable', 'string', 'max:60'],
-            'session_length' => ['nullable', 'string', 'max:60'],
-            'message' => ['nullable', 'string', 'max:3000'],
-        ]);
+        $data = $request->validate(['message' => ['required', 'string', 'max:2000']]);
+        $customer = $request->user('customer');
 
-        Notify::enquiryReceived(Enquiry::create($data));
+        Notify::enquiryReceived(Enquiry::create([...$data, 'name' => $customer->name, 'contact' => $customer->phone]));
 
         return response()->json(['saved' => true], 201);
     }

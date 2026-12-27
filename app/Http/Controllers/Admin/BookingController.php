@@ -31,7 +31,7 @@ class BookingController extends Controller
             ->when(in_array($status, Booking::STATUSES, true), fn ($q) => $q->where('status', $status))
             ->orderBy('date', $status === 'upcoming' ? 'asc' : 'desc')->orderBy('start_time')
             ->paginate(25)->withQueryString();
-        Booking::findConflicts($bookings->getCollection());
+        Booking::prepareForDashboard($bookings->getCollection());
         $bookings->through(fn (Booking $b) => $b->toDashboardArray(forAdmin: true));
 
         return Inertia::render('dashboard/bookings', [
@@ -49,7 +49,7 @@ class BookingController extends Controller
     private function toAssign(int $id): ?array
     {
         $found = Booking::with(['lessonType', 'coach', 'handledBy', 'swimmer', 'customer.swimmers'])->whereKey($id)->where('status', 'pending')->get();
-        Booking::findConflicts($found);
+        Booking::prepareForDashboard($found);
 
         return $found->first()?->toDashboardArray(forAdmin: true);
     }
@@ -85,7 +85,7 @@ class BookingController extends Controller
             'swimmer' => [Rule::prohibitedIf(! $isAdmin), 'nullable', 'integer', Rule::exists('swimmers', 'id')],
         ], ['coach.required' => 'Choose a coach before confirming.']);
 
-        // from a user account's page: the lesson goes on that swimmer's record
+        // from a parent account's page: the lesson goes on that swimmer's record
         $swimmer = isset($data['swimmer']) ? Swimmer::with('customer')->findOrFail($data['swimmer']) : null;
 
         $coach = $isAdmin ? Coach::where('slug', $data['coach'] ?? null)->first() : $request->user()->coach;

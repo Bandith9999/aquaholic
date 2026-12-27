@@ -23,10 +23,10 @@ class AccountController extends Controller
             'bookings' => $customer->bookings()->with(['lessonType', 'coach', 'swimmer'])
                 ->orderByDesc('date')->orderByDesc('start_time')->limit(100)->get()
                 ->map(fn (Booking $b) => [
-                    'ref' => $b->ref, 'swimmer' => $b->swimmerName(), 'status' => $b->status, 'date' => $b->date->format('Y-m-d'),
+                    'ref' => $b->ref, 'swimmer' => $b->swimmerName(), 'isMe' => (bool) $b->swimmer?->is_owner, 'status' => $b->status, 'date' => $b->date->format('Y-m-d'),
                     'start' => substr($b->start_time, 0, 5), 'length' => $b->length, 'endsAt' => $b->endsAt()->toIso8601String(),
                     'lesson' => $b->lessonType ? $b->lessonType->name.' '.$b->lessonType->ratio : '',
-                    'coach' => $b->coach?->name, 'location' => $b->location,
+                    'coach' => $b->coach?->name, 'location' => $b->location, 'placeName' => $b->place_name,
                     'note' => $b->noteStatus() === 'approved' ? $b->report_note : null,
                 ]),
         ]);

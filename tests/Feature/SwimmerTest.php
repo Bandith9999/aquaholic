@@ -39,6 +39,22 @@ class SwimmerTest extends TestCase
         return User::factory()->create(['role' => 'coach', 'coach_id' => $coachId]);
     }
 
+    public function test_the_menu_says_parent_or_swimmer(): void
+    {
+        $customer = Customer::factory()->create();
+        $assertRole = fn (string $role) => $this->actingAs($customer, 'customer')->get('/')
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('account.customer.role', $role));
+
+        $assertRole('Parent or swimmer'); // nobody added yet
+        $owner = Swimmer::factory()->for($customer)->create();
+        $owner->update(['is_owner' => true]);
+        $assertRole('Swimmer');
+        Swimmer::factory()->for($customer)->create();
+        $assertRole('Parent and swimmer');
+        $owner->delete();
+        $assertRole('Parent');
+    }
+
     public function test_a_user_sees_their_swimmers_and_progress_but_not_the_staff_notes(): void
     {
         Swimmer::factory()->create(['name' => 'Someone else']);
@@ -46,9 +62,30 @@ class SwimmerTest extends TestCase
         $this->get('/account/swimmers')->assertRedirect('/sign-in');
 
         $this->actingAs($this->customer, 'customer')->get('/account/swimmers')->assertInertia(fn (AssertableInertia $page) => $page
-            ->component('account-swimmers')->has('swimmers', 1)->where('swimmers.0.name', 'Nita')->where('swimmers.0.age', 8)
-            ->where('swimmers.0.start_level', Swimmer::LEVELS[0])->where('swimmers.0.current_level', Swimmer::LEVELS[2])
-            ->missing('swimmers.0.notes'));
+            ->component('account-swimmers')->has('swimmers', 1)->where('swimmers.0.name', 'Nita')->where('swimmers.0.level', Swimmer::LEVELS[2])
+            ->where('swimmers.0.next', null)->has('swimmers.0.lessons', 0)->missing('swimmers.0.notes'));
+    }
+
+    public function test_a_parent_sees_each_swimmers_next_lesson_and_history_with_approved_notes_only(): void
+    {
+        $this->travelTo('2030-01-16');
+        [$nita, $sok] = [Swimmer::factory()->for($this->customer)->create(['name' => 'Nita']), Swimmer::factory()->for($this->customer)->create(['name' => 'Sok'])];
+        $lesson = fn (string $ref, array $more) => Booking::create(['ref' => $ref, 'lesson_type_id' => LessonType::value('id'), 'coach_id' => Coach::where('slug', 'puch')->value('id'),
+            'customer_id' => $this->customer->id, 'swimmer_id' => $nita->id, 'date' => '2030-01-05', 'start_time' => '16:00', 'length' => 60,
+            'customer_name' => 'Parent', 'contact' => '012345678', 'status' => 'done', ...$more]);
+        $lesson('A', ['date' => '2030-01-04', 'report_note' => 'Floats alone.', 'report_approved_at' => now()]);
+        $lesson('B', ['report_note' => 'Not checked yet.', 'report_photos' => ['a.jpg']]);
+        $lesson('C', ['date' => '2030-01-25', 'status' => 'confirmed']);
+        $lesson('D', ['date' => '2030-01-20', 'status' => 'confirmed']);
+        $lesson('E', ['date' => '2030-01-18', 'status' => 'pending']);
+        $lesson('F', ['date' => '2030-01-03', 'status' => 'cancelled']);
+        $lesson('G', ['swimmer_id' => $sok->id, 'date' => '2030-01-02']);
+
+        $this->actingAs($this->customer, 'customer')->get('/account/swimmers')->assertInertia(fn (AssertableInertia $page) => $page
+            ->has('swimmers.0.lessons', 2)->where('swimmers.0.next.ref', 'D')
+            ->where('swimmers.0.lessons.0.ref', 'B')->where('swimmers.0.lessons.0.note', null)->missing('swimmers.0.lessons.0.photos')->missing('swimmers.0.lessons.0.price')
+            ->where('swimmers.0.lessons.1.note', 'Floats alone.')->where('swimmers.0.lessons.1.coach', 'Puch')
+            ->has('swimmers.1.lessons', 1)->where('swimmers.1.lessons.0.ref', 'G')->where('swimmers.1.next', null));
     }
 
     public function test_the_owner_and_their_children_can_swim_but_there_is_one_owner(): void
@@ -160,8 +197,8 @@ class SwimmerTest extends TestCase
         $url = "/dashboard/bookings/{$lesson->id}/report";
 
         $this->post($url, ['swimmer' => $stranger->id])->assertSessionHasErrors('swimmer');
-        $this->get('/dashboard/calendar?date=2030-01-15')->assertInertia(fn (AssertableInertia $page) => $page
-            ->has('bookings.0.swimmers', 1)->where('bookings.0.swimmers.0.id', $swimmer->id)->has('swimLevels', 4));
+        $this->get('/dashboard/coaches/puch/schedule?date=2030-01-15')->assertInertia(fn (AssertableInertia $page) => $page
+            ->has('calendar.bookings.0.swimmers', 1)->where('calendar.bookings.0.swimmers.0.id', $swimmer->id)->has('swimLevels', 4));
         $this->post($url, ['swimmer' => $swimmer->id, 'move_to' => Swimmer::LEVELS[0]])->assertSessionHasNoErrors();
 
         $this->assertSame($swimmer->id, $lesson->refresh()->swimmer_id);
@@ -248,7 +285,7 @@ class SwimmerTest extends TestCase
         $swimmer = Swimmer::factory()->for($this->customer)->create(['name' => 'Nita', 'age' => 8]);
         $stranger = Swimmer::factory()->create();
         $request = fn (string $ref, int $id) => ['ref' => $ref, 'lesson_type' => 'private', 'length' => 60, 'date' => '2030-01-15', 'start' => '16:00',
-            'coach' => null, 'name' => 'Dara', 'contact' => '012345678', 'swimmer' => $id];
+            'coach' => null, 'name' => 'Dara', 'swimmer_name' => 'Dara', 'contact' => '012345678', 'swimmer' => $id];
 
         $this->actingAs($this->customer, 'customer')->postJson('/bookings', $request('AQ-300115-ABC', $swimmer->id))->assertCreated();
         $this->postJson('/bookings', $request('AQ-300115-DEF', $stranger->id))->assertCreated();
@@ -256,5 +293,58 @@ class SwimmerTest extends TestCase
         $booking = Booking::where('ref', 'AQ-300115-ABC')->sole()->toDashboardArray(forAdmin: true);
         $this->assertSame(['Nita', 'Dara', '8'], [$booking['customer'], $booking['bookedBy'], $booking['age']]);
         $this->assertNull(Booking::where('ref', 'AQ-300115-DEF')->value('swimmer_id'));
+    }
+
+    public function test_a_new_swimmer_is_booked_by_name_and_added_by_an_admin_for_next_time(): void
+    {
+        $this->travelTo('2030-01-10');
+        $this->customer->update(['name' => 'Dara']);
+        $book = fn (string $ref, array $swimmer) => $this->actingAs($this->customer, 'customer')->postJson('/bookings', ['ref' => $ref, 'lesson_type' => 'private',
+            'length' => 60, 'date' => '2030-01-15', 'start' => '16:00', 'coach' => null, 'name' => 'Dara', 'contact' => '012345678', ...$swimmer]);
+        $book('AQ-300115-AAA', [])->assertJsonValidationErrors('swimmer_name');
+        $book('AQ-300115-AAA', ['swimmer_name' => 'Nitta', 'swimmer_age' => '7 years old'])->assertCreated();
+        $book('AQ-300115-BBB', ['swimmer_name' => 'Rith'])->assertCreated();
+
+        $booking = Booking::firstWhere('ref', 'AQ-300115-AAA');
+        $shown = $booking->toDashboardArray(forAdmin: true);
+        $this->assertSame(['Nitta', 'Dara', 'Nitta', null], [$shown['customer'], $shown['bookedBy'], $shown['newSwimmer'], $shown['swimmerId']]);
+
+        // the admin corrects the name; the lesson still goes on that swimmer's record, the other one does not
+        app('auth')->shouldUse('web');
+        $this->actingAs(User::factory()->create(['role' => 'admin']))->post('/dashboard/swimmers', ['customer' => $this->customer->id, 'is_owner' => false,
+            'name' => 'Nita', 'age' => 7, 'booked_as' => 'Nitta'])->assertSessionHasNoErrors();
+        $nita = $this->customer->swimmers()->sole();
+        $this->assertSame([$nita->id, null], [$booking->refresh()->swimmer_id, Booking::firstWhere('ref', 'AQ-300115-BBB')->swimmer_id]);
+        $this->assertNull($booking->toDashboardArray(forAdmin: true)['newSwimmer']);
+
+        // next time the parent picks the swimmer, without typing anything
+        $this->actingAs($this->customer, 'customer')->get('/book')->assertInertia(fn (AssertableInertia $page) => $page->where('swimmers.0.name', 'Nita'));
+        $book('AQ-300115-CCC', ['swimmer' => $nita->id])->assertCreated();
+        $book('AQ-300115-DDD', ['swimmer_name' => 'Nita'])->assertCreated(); // typed again: the same swimmer
+        $this->assertSame([$nita->id, '7'], [Booking::firstWhere('ref', 'AQ-300115-CCC')->swimmer_id, Booking::firstWhere('ref', 'AQ-300115-CCC')->swimmer_age]);
+        $this->assertSame($nita->id, Booking::firstWhere('ref', 'AQ-300115-DDD')->swimmer_id);
+    }
+
+    public function test_a_parent_who_books_for_themselves_is_added_as_a_swimmer_without_an_admin(): void
+    {
+        $this->travelTo('2030-01-10');
+        Swimmer::factory()->for($this->customer)->create(['name' => 'Nita']);
+        $book = fn (string $ref, array $more) => $this->actingAs($this->customer, 'customer')->postJson('/bookings', ['ref' => $ref, 'lesson_type' => 'private', 'length' => 60,
+            'date' => '2030-01-15', 'start' => '16:00', 'coach' => null, 'name' => 'Dara', 'contact' => '012345678', ...$more]);
+        $book('AQ-300115-AAA', ['for_me' => true, 'swimmer_age' => '27 years old'])->assertCreated();
+
+        $owner = $this->customer->swimmers()->where('is_owner', true)->sole();
+        $this->assertSame(['Dara', 27], [$owner->name, $owner->age]);
+        $shown = Booking::sole()->toDashboardArray(forAdmin: true);
+        $this->assertSame([$owner->id, 'Dara', null, null], [$shown['swimmerId'], $shown['customer'], $shown['bookedBy'], $shown['newSwimmer']]);
+
+        // the parent sees "Me" on their own pages
+        $this->get('/account')->assertInertia(fn (AssertableInertia $page) => $page->where('bookings.0.isMe', true));
+        $this->get('/account/swimmers')->assertInertia(fn (AssertableInertia $page) => $page->where('swimmers.0.isMe', true)->where('swimmers.1.isMe', false));
+
+        // again, from the same open page or picked from their swimmers: still one owner
+        $book('AQ-300115-BBB', ['for_me' => true])->assertCreated();
+        $book('AQ-300115-CCC', ['swimmer' => $owner->id])->assertCreated();
+        $this->assertSame([2, 3], [$this->customer->swimmers()->count(), $owner->bookings()->count()]);
     }
 }

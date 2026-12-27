@@ -34,7 +34,9 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
   const [time, setTime] = useState(null);
   const [coach, setCoach] = useState(null);
   const [month, setMonth] = useState(new Date(today.getFullYear(), today.getMonth(), 1));
-  const [swimmerId, setSwimmerId] = useState(String(mySwimmers[0]?.id ?? ''));
+  // who swims: the id of a swimmer on the account, 'me' or 'child' (a new one, by name)
+  const [who, setWho] = useState(mySwimmers[0]?.id ?? 'child');
+  const whoChoices = [...mySwimmers.map(s => [s.id, s.is_owner ? 'Me' : s.name]), ...(mySwimmers.some(s => s.is_owner) ? [] : [['me', 'Me']]), ['child', mySwimmers.some(s => !s.is_owner) ? 'Another child' : 'My child']];
   const [done, setDone] = useState(null);
   const [failed, setFailed] = useState(false);
   const telegram = hasTelegram();
@@ -145,14 +147,15 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
       'Time: ' + fromMin(time) + ' – ' + fromMin(time + len),
       'Coach: ' + coachName(coach),
     ];
-    const swimmer = f.get('Swimmer');
-    if (swimmer) f.set('Swimmer', mySwimmers.find(s => String(s.id) === swimmer)?.name || '');
+    const swimmer = mySwimmers.find(s => s.id === who);
+    const swimmerName = swimmer?.name ?? (who === 'me' ? f.get('Name') : f.get('Swimmer'));
+    f.set('Swimmer', swimmerName);
     for (const [k, v] of f.entries()) if (String(v).trim()) lines.push(k + ': ' + String(v).trim());
     if (telegram) window.open(telegramUrl(lines.join('\n')), '_blank', 'noopener');
     setFailed(false);
     const saved = postJson('/bookings', {
       ref, lesson_type: lesson, length: len, date: ymd(date), start: fromMin(time), coach: coach === 'any' ? null : coach,
-      name: f.get('Name'), contact: f.get('Contact'), swimmer: swimmer || null, swimmer_age: f.get('Swimmer age'), location: f.get('Location'), notes: f.get('Notes'),
+      name: f.get('Name'), contact: f.get('Contact'), swimmer: swimmer?.id ?? null, for_me: who === 'me', swimmer_name: swimmerName, swimmer_age: f.get('Swimmer age'), location: f.get('Location'), notes: f.get('Notes'),
     });
     const request = { ref, when: fmtDate(date) + ', ' + fromMin(time) + ' with ' + coachName(coach) };
     // signed out meanwhile, e.g. in another tab
@@ -254,9 +257,13 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
             <div className="bk-fields">
               <div className="field"><label htmlFor="bkName">Your name <span className="req" aria-hidden="true">*</span></label><input id="bkName" name="Name" defaultValue={customer?.name} required autoComplete="name" /></div>
               <div className="field"><label htmlFor="bkContact">Phone / Telegram <span className="req" aria-hidden="true">*</span></label><input id="bkContact" name="Contact" defaultValue={customer?.contact ?? undefined} required autoComplete="tel" /></div>
-              {mySwimmers.length > 0 && <div className="field"><label htmlFor="bkSwimmer">Swimmer</label><select id="bkSwimmer" name="Swimmer" value={swimmerId} onChange={e => setSwimmerId(e.target.value)}>
-                {mySwimmers.map(s => <option key={s.id} value={s.id} data-no-i18n>{s.name}</option>)}<option value="">Someone else</option></select></div>}
-              {!swimmerId && <div className="field"><label htmlFor="bkAge">Swimmer's age</label><input id="bkAge" name="Swimmer age" placeholder="e.g. 7 years old" /></div>}
+              <div className="field"><span className="bk-who" id="bkWho">Who is swimming?</span>
+                <div className="bk-lengths" role="group" aria-labelledby="bkWho">{whoChoices.map(([key, label]) => (
+                  <button key={key} className="bk-pill" type="button" aria-pressed={who === key} data-no-i18n={typeof key === 'number' && label !== 'Me' ? '' : undefined} onClick={() => setWho(key)}><span>{label}</span></button>
+                ))}</div></div>
+              {who === 'child' && <div className="field"><label htmlFor="bkSwimmerName">Swimmer's name <span className="req" aria-hidden="true">*</span></label><input id="bkSwimmerName" name="Swimmer" maxLength="120" required autoComplete="off" /></div>}
+              {who === 'child' && <div className="field"><label htmlFor="bkAge">Swimmer's age</label><input id="bkAge" name="Swimmer age" placeholder="e.g. 7 years old" /></div>}
+              {who === 'me' && <div className="field"><label htmlFor="bkMyAge">Your age (optional)</label><input id="bkMyAge" name="Swimmer age" inputMode="numeric" maxLength="60" /></div>}
               <div className="field"><label htmlFor="bkLocation">Location (optional)</label><input id="bkLocation" name="Location" maxLength="1000" placeholder="Pool name or Google Maps link" /></div>
               <div className="field"><label htmlFor="bkNotes">Notes</label><textarea id="bkNotes" name="Notes" rows="3" placeholder="Level, goals or questions" /></div>
             </div>

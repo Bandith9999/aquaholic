@@ -14,8 +14,8 @@ function Lessons({ title, items }) {
       <ul className="acc-list">{items.map(b => (
         <li key={b.ref}>
           <div><b>{fmtDate(b.date)}</b><span>{b.start}</span></div>
-          <div><b data-no-i18n>{b.swimmer}</b><span>{b.lesson + ' · ' + b.length + ' min'}</span></div>
-          <div><b>{b.coach || 'Any available coach'}</b>{b.location && <span><Place location={b.location} /></span>}</div>
+          <div>{b.isMe ? <b>Me</b> : <b data-no-i18n>{b.swimmer}</b>}<span>{b.lesson + ' · ' + b.length + ' min'}</span></div>
+          <div><b>{b.coach || 'Any available coach'}</b>{b.location && <span><Place location={b.location} name={b.placeName} /></span>}</div>
           <span className={'badge ' + b.status}>{STATUS[b.status]}</span>
           {b.note && <div className="acc-note"><span>Coach's note</span><p data-no-i18n>{b.note}</p></div>}
         </li>

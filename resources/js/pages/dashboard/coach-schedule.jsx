@@ -1,4 +1,4 @@
-import { router, useForm } from '@inertiajs/react';
+import { router, useForm, usePage } from '@inertiajs/react';
 import DashboardLayout from '@/layouts/dashboard-layout';
 import { CalendarView } from '@/components/dashboard/calendar-view';
 import { Field, fmtDay } from '@/components/dashboard/fields';
@@ -40,4 +40,9 @@ export default function CoachSchedule({ coach, weekdays, calendar, timeOff }) {
   );
 }
 
-CoachSchedule.layout = page => <DashboardLayout title={'Schedule: ' + (page.props?.coach?.name ?? '')}>{page}</DashboardLayout>;
+function ScheduleLayout({ children }) {
+  const { auth, coach } = usePage().props;
+  return <DashboardLayout title={auth.user.coach?.slug === coach.slug ? 'My schedule' : 'Schedule: ' + coach.name}>{children}</DashboardLayout>;
+}
+
+CoachSchedule.layout = page => <ScheduleLayout>{page}</ScheduleLayout>;

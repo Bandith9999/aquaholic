@@ -43,7 +43,7 @@ export function CalendarView({ path, ownCoach = false, view, date, today, from, 
       <b>{b.start}{!month && ' – ' + endTime(b.start, b.length)}</b>
       <span>{b.customer}</span>
       {!month && <small>{b.lesson}{showCoach && ' · ' + (b.coachName || 'Any coach')}</small>}
-      {!month && b.location && <small>{splitPlace(b.location).text || 'Map in details'}</small>}
+      {!month && b.location && <small>{splitPlace(b.location).text || b.placeName || 'Map in details'}</small>}
       {!month && b.status === 'pending' && !b.conflict?.isTaken && <small className="cal-todo">To confirm</small>}
       {!month && b.conflict && <small className="cal-clash">⚠ {conflictLabel(b)}</small>}
       {!month && canFinish(b) && <small className="cal-todo">Mark as done</small>}

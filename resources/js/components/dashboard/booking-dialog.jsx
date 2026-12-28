@@ -1,4 +1,4 @@
-/* One booking in a pop-up. Admins assign a coach, confirm, cancel, reopen and delete; coaches confirm, move or cancel their own.
+/* One booking in a pop-up. Admins change the coach, move, cancel, reopen and delete; coaches move or cancel their own.
    Both can mark a lesson as done after it ends, with an optional report. The parent sees the note once an admin approves it. */
 import { Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
@@ -7,6 +7,7 @@ import { SwimmerHistory } from '@/components/dashboard/swimmer-history';
 import { Field, fmtDay, PhotoGrid } from '@/components/dashboard/fields';
 import { StepChoice } from '@/components/dashboard/step-choice';
 import { Place } from '@/components/dashboard/place';
+import { endTime } from '@/lib/lessons';
 
 const WHO = [['swimmer', 'Swimmer'], ['coach', 'Coach'], ['club', 'Club']];
 const REASONS = {
@@ -16,36 +17,28 @@ const REASONS = {
 };
 /* ready sentences for the note: tap to add, tap again to take out */
 const NOTES = ['Good lesson today.', 'Practised floating and breathing.', 'Practised kicking and arm strokes.', 'More confident in the water.', 'Needs more practice with breathing.', 'A little tired today, so we kept it easy.', 'Ready for the next step.'];
-const TITLES = { view: 'Booking', confirm: 'Assign and confirm', cancel: 'Cancel booking', location: 'Lesson location', schedule: 'Reschedule', report: 'Lesson report', history: 'History' };
+const TITLES = { view: 'Booking', confirm: 'Choose a coach', cancel: 'Cancel booking', location: 'Lesson location', schedule: 'Reschedule', report: 'Lesson report', history: 'History' };
 
 export const whoLabel = who => WHO.find(([k]) => k === who)?.[1];
-export const statusLabel = status => (status === 'pending' ? 'To confirm' : status);
+/* lessons are confirmed when they are booked; pending is left only for one that no coach could take */
+export const statusLabel = status => (status === 'pending' ? 'Needs a coach' : status);
 /* where a coach's note is on its way to the parent; nothing when there is no note or no parent account */
 export const NoteStatus = ({ status }) => status && <span className={'badge note-status ' + (status === 'approved' ? 'confirmed' : 'pending')}>{status === 'approved' ? 'Parent can see it' : 'Waiting for admin approval'}</span>;
-/* a request at the same time as another lesson of its coach */
-export const conflictLabel = b => (!b.conflict ? null : b.conflict.isTaken ? 'Needs a new coach' : 'Time conflict');
-export const ConflictBadge = ({ b }) => b.conflict && <span className="badge cancelled note-status">{conflictLabel(b)}</span>;
+/* why a lesson needs a coach: the one it was for has another lesson then */
 function ConflictNotice({ b, isAdmin }) {
   const [others, coach] = [b.conflict.with.join(' and '), b.coachName];
-  const text = b.conflict.isTaken
-    ? isAdmin ? `${coach} already has ${others}. Choose a new coach for this request.` : `You already have ${others}. The admin will choose a new coach for this request.`
-    : isAdmin ? `${coach} is also asked for ${others}. Confirm one, then choose a new coach for the other.` : `You are also asked for ${others}. Confirm the one you can take, and the admin will find a new coach for the other.`;
-  return <p className="bd-conflict"><b>{conflictLabel(b)}</b>{text}</p>;
+  return <p className="bd-conflict"><b>Needs a new coach</b>{isAdmin ? `${coach} already has ${others}. Choose a new coach for this lesson.` : `You already have ${others}. The admin will choose a new coach for this lesson.`}</p>;
 }
 /* a confirmed lesson that is over, so it can be marked as done */
 export const canFinish = b => b.status === 'confirmed' && new Date(b.endsAt) <= new Date();
-export const endTime = (start, length) => {
-  const [h, m] = start.split(':').map(Number);
-  const end = h * 60 + m + length;
-  return String(Math.floor(end / 60)).padStart(2, '0') + ':' + String(end % 60).padStart(2, '0');
-};
+export { endTime };
 const fmtMoment = iso => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 export function BookingDialog({ booking: b, coaches = [], step: firstStep = 'view', onClose }) {
   const isAdmin = usePage().props.auth.user.role === 'admin';
   const ref = useRef(null);
   const [step, setStep] = useState(firstStep);
-  const [coach, setCoach] = useState(b.conflict?.isTaken ? '' : b.coach || '');
+  const [coach, setCoach] = useState(b.conflict ? '' : b.coach || '');
   const [location, setLocation] = useState(b.location || '');
   const [day, setDay] = useState(b.date);
   const [start, setStart] = useState(b.start);
@@ -75,6 +68,7 @@ export function BookingDialog({ booking: b, coaches = [], step: firstStep = 'vie
   const remove = () => { if (confirm(`Delete booking ${b.ref}? This can't be undone.`)) router.delete(`/dashboard/bookings/${b.id}`, options); };
   const back = () => { setErrors({}); if (firstStep === 'view') setStep('view'); else onClose(); };
   const isConfirmed = b.status === 'confirmed';
+  const isCancelled = b.status === 'cancelled';
   const isDone = b.status === 'done';
   const isApproved = b.noteStatus === 'approved';
   const canApprove = isAdmin && b.customerId && note.trim() !== '';
@@ -86,7 +80,7 @@ export function BookingDialog({ booking: b, coaches = [], step: firstStep = 'vie
     <dialog ref={ref} className={'bd' + (step === 'report' || step === 'history' ? ' is-report' : '')} aria-labelledby="bd-title" onClose={onClose} onClick={e => { if (e.target === ref.current) onClose(); }}>
       <form className="bd-body" onSubmit={submit}>
         <header className="bd-head">
-          <h2 id="bd-title">{step === 'confirm' && isConfirmed ? 'Change coach' : step === 'report' && !isDone ? 'Mark as done' : TITLES[step]}</h2>
+          <h2 id="bd-title">{step === 'confirm' && isConfirmed ? 'Change coach' : step === 'confirm' && isCancelled ? 'Reopen booking' : step === 'report' && !isDone ? 'Mark as done' : TITLES[step]}</h2>
           <button type="button" className="bd-close" aria-label="Close" onClick={onClose}><CloseIcon /></button>
         </header>
 
@@ -99,7 +93,7 @@ export function BookingDialog({ booking: b, coaches = [], step: firstStep = 'vie
           {b.bookedBy && <div><dt>Booked by</dt><dd>{b.bookedBy}</dd></div>}
           {b.contact && <div><dt>Contact</dt><dd>{b.contact}</dd></div>}
           <div><dt>Lesson</dt><dd>{b.lesson} · {b.length} min</dd></div>
-          {step !== 'confirm' && <div><dt>Coach</dt><dd>{b.coachName || 'Any available coach'}</dd></div>}
+          {step !== 'confirm' && <div><dt>Coach</dt><dd>{b.coachName || 'No coach yet'}</dd></div>}
           {step !== 'location' && <div><dt>Location</dt><dd><Place location={b.location} name={b.placeName} empty={<span className="bd-unset">Not set</span>} />
             {step === 'view' && isOpen && <button type="button" className="bd-edit" onClick={() => setStep('location')}>{b.location ? 'Change' : 'Add'}</button>}</dd></div>}
           {b.notes && <div><dt>Notes</dt><dd className="bd-notes">{b.notes}</dd></div>}
@@ -113,10 +107,10 @@ export function BookingDialog({ booking: b, coaches = [], step: firstStep = 'vie
         </dl>}
 
         {step === 'confirm' && (
-          <Field label="Coach" error={errors.coach} hint={isConfirmed ? null : 'Assign only: the coach confirms it. Confirm booking: you confirm it for the coach.'}>
+          <Field label="Coach" error={errors.coach}>
             <select value={coach} onChange={e => setCoach(e.target.value)} autoFocus>
               <option value="">Choose a coach</option>
-              {coaches.map(c => <option key={c.slug} value={c.slug}>{c.name}{b.conflict?.isTaken && (b.conflict.free.includes(c.slug) ? ' (Available)' : ' (Busy)')}</option>)}
+              {coaches.map(c => <option key={c.slug} value={c.slug}>{c.name}{b.conflict && (b.conflict.free.includes(c.slug) ? ' (Available)' : ' (Busy)')}</option>)}
             </select>
           </Field>
         )}
@@ -174,7 +168,7 @@ export function BookingDialog({ booking: b, coaches = [], step: firstStep = 'vie
           <footer className="bd-foot">
             {step === 'view' && b.status === 'cancelled' && <>
               <button type="button" className="d-btn ghost danger" disabled={busy} onClick={remove}>Delete</button>
-              <button type="button" className="d-btn" disabled={busy} onClick={() => save({ status: 'pending' })}>Reopen</button>
+              <button type="button" className="d-btn" onClick={() => setStep('confirm')}>Reopen</button>
             </>}
             {step === 'view' && isDone && <>
               {isAdmin && <button type="button" className="d-btn ghost" disabled={busy || !b.coach} onClick={() => save({ status: 'confirmed', coach: b.coach })}>Not done</button>}
@@ -184,13 +178,11 @@ export function BookingDialog({ booking: b, coaches = [], step: firstStep = 'vie
               {b.lessonsBefore > 0 && <button type="button" className="d-btn ghost" onClick={() => setStep('history')}>History ({b.lessonsBefore})</button>}
               <button type="button" className="d-btn ghost danger" onClick={() => setStep('cancel')}>Cancel booking</button>
               <button type="button" className="d-btn ghost" onClick={() => setStep('schedule')}>Reschedule</button>
-              {isAdmin && <button type="button" className={'d-btn' + (isConfirmed ? ' ghost' : '')} onClick={() => setStep('confirm')}>{isConfirmed ? 'Change coach' : b.conflict?.isTaken ? 'Choose a new coach' : 'Assign or confirm'}</button>}
-              {!isAdmin && !isConfirmed && !b.conflict?.isTaken && <button type="button" className="d-btn" disabled={busy} onClick={() => save({ status: 'confirmed' })}>Confirm lesson</button>}
+              {isAdmin && <button type="button" className={'d-btn' + (isConfirmed ? ' ghost' : '')} onClick={() => setStep('confirm')}>{isConfirmed ? 'Change coach' : 'Choose a coach'}</button>}
               {finish && <button type="button" className="d-btn" onClick={() => setStep('report')}>Mark as done</button>}
             </>}
             {step !== 'view' && <button type="button" className="d-btn ghost" onClick={back}>{step === 'history' && firstStep === 'history' ? 'Close' : 'Back'}</button>}
-            {step === 'confirm' && !isConfirmed && <button type="button" className="d-btn ghost" disabled={busy || !coach} onClick={() => save({ status: 'pending', coach })}>Assign only</button>}
-            {step === 'confirm' && <button type="submit" className="d-btn" disabled={busy}>{isConfirmed ? 'Save coach' : 'Confirm booking'}</button>}
+            {step === 'confirm' && <button type="submit" className="d-btn" disabled={busy || !coach}>{isCancelled ? 'Reopen booking' : 'Save coach'}</button>}
             {step === 'schedule' && <button type="submit" className="d-btn" disabled={busy || (day === b.date && start === b.start)}>Move lesson</button>}
             {step === 'location' && <button type="submit" className="d-btn" disabled={busy}>Save location</button>}
             {step === 'report' && canApprove && isApproved && <button type="button" className="d-btn ghost" disabled={busy} onClick={() => sendReport(false)}>Hide from parent</button>}

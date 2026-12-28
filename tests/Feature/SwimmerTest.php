@@ -285,10 +285,10 @@ class SwimmerTest extends TestCase
         $swimmer = Swimmer::factory()->for($this->customer)->create(['name' => 'Nita', 'age' => 8]);
         $stranger = Swimmer::factory()->create();
         $request = fn (string $ref, int $id) => ['ref' => $ref, 'lesson_type' => 'private', 'length' => 60, 'date' => '2030-01-15', 'start' => '16:00',
-            'coach' => null, 'name' => 'Dara', 'swimmer_name' => 'Dara', 'contact' => '012345678', 'swimmer' => $id];
+            'coach' => 'puch', 'name' => 'Dara', 'swimmer_name' => 'Dara', 'contact' => '012345678', 'swimmer' => $id];
 
         $this->actingAs($this->customer, 'customer')->postJson('/bookings', $request('AQ-300115-ABC', $swimmer->id))->assertCreated();
-        $this->postJson('/bookings', $request('AQ-300115-DEF', $stranger->id))->assertCreated();
+        $this->postJson('/bookings', [...$request('AQ-300115-DEF', $stranger->id), 'start' => '17:00'])->assertCreated();
 
         $booking = Booking::where('ref', 'AQ-300115-ABC')->sole()->toDashboardArray(forAdmin: true);
         $this->assertSame(['Nita', 'Dara', '8'], [$booking['customer'], $booking['bookedBy'], $booking['age']]);
@@ -300,10 +300,10 @@ class SwimmerTest extends TestCase
         $this->travelTo('2030-01-10');
         $this->customer->update(['name' => 'Dara']);
         $book = fn (string $ref, array $swimmer) => $this->actingAs($this->customer, 'customer')->postJson('/bookings', ['ref' => $ref, 'lesson_type' => 'private',
-            'length' => 60, 'date' => '2030-01-15', 'start' => '16:00', 'coach' => null, 'name' => 'Dara', 'contact' => '012345678', ...$swimmer]);
+            'length' => 60, 'date' => '2030-01-15', 'start' => '16:00', 'coach' => 'puch', 'name' => 'Dara', 'contact' => '012345678', ...$swimmer]);
         $book('AQ-300115-AAA', [])->assertJsonValidationErrors('swimmer_name');
         $book('AQ-300115-AAA', ['swimmer_name' => 'Nitta', 'swimmer_age' => '7 years old'])->assertCreated();
-        $book('AQ-300115-BBB', ['swimmer_name' => 'Rith'])->assertCreated();
+        $book('AQ-300115-BBB', ['swimmer_name' => 'Rith', 'coach' => 'somavattey'])->assertCreated();
 
         $booking = Booking::firstWhere('ref', 'AQ-300115-AAA');
         $shown = $booking->toDashboardArray(forAdmin: true);
@@ -319,8 +319,8 @@ class SwimmerTest extends TestCase
 
         // next time the parent picks the swimmer, without typing anything
         $this->actingAs($this->customer, 'customer')->get('/book')->assertInertia(fn (AssertableInertia $page) => $page->where('swimmers.0.name', 'Nita'));
-        $book('AQ-300115-CCC', ['swimmer' => $nita->id])->assertCreated();
-        $book('AQ-300115-DDD', ['swimmer_name' => 'Nita'])->assertCreated(); // typed again: the same swimmer
+        $book('AQ-300115-CCC', ['swimmer' => $nita->id, 'start' => '17:00'])->assertCreated();
+        $book('AQ-300115-DDD', ['swimmer_name' => 'Nita', 'start' => '18:00'])->assertCreated(); // typed again: the same swimmer
         $this->assertSame([$nita->id, '7'], [Booking::firstWhere('ref', 'AQ-300115-CCC')->swimmer_id, Booking::firstWhere('ref', 'AQ-300115-CCC')->swimmer_age]);
         $this->assertSame($nita->id, Booking::firstWhere('ref', 'AQ-300115-DDD')->swimmer_id);
     }
@@ -330,7 +330,7 @@ class SwimmerTest extends TestCase
         $this->travelTo('2030-01-10');
         Swimmer::factory()->for($this->customer)->create(['name' => 'Nita']);
         $book = fn (string $ref, array $more) => $this->actingAs($this->customer, 'customer')->postJson('/bookings', ['ref' => $ref, 'lesson_type' => 'private', 'length' => 60,
-            'date' => '2030-01-15', 'start' => '16:00', 'coach' => null, 'name' => 'Dara', 'contact' => '012345678', ...$more]);
+            'date' => '2030-01-15', 'start' => '16:00', 'coach' => 'puch', 'name' => 'Dara', 'contact' => '012345678', ...$more]);
         $book('AQ-300115-AAA', ['for_me' => true, 'swimmer_age' => '27 years old'])->assertCreated();
 
         $owner = $this->customer->swimmers()->where('is_owner', true)->sole();
@@ -343,8 +343,8 @@ class SwimmerTest extends TestCase
         $this->get('/account/swimmers')->assertInertia(fn (AssertableInertia $page) => $page->where('swimmers.0.isMe', true)->where('swimmers.1.isMe', false));
 
         // again, from the same open page or picked from their swimmers: still one owner
-        $book('AQ-300115-BBB', ['for_me' => true])->assertCreated();
-        $book('AQ-300115-CCC', ['swimmer' => $owner->id])->assertCreated();
+        $book('AQ-300115-BBB', ['for_me' => true, 'coach' => 'somavattey'])->assertCreated();
+        $book('AQ-300115-CCC', ['swimmer' => $owner->id, 'start' => '17:00'])->assertCreated();
         $this->assertSame([2, 3], [$this->customer->swimmers()->count(), $owner->bookings()->count()]);
     }
 }

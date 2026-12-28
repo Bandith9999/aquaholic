@@ -10,7 +10,7 @@ export function NewBookingDialog({ lessonTypes, lengths, coaches = [], coach = '
   const ref = useRef(null);
   const form = useForm({
     name: swimmer?.name || '', contact: contact || '', swimmer_age: String(swimmer?.age ?? ''), swimmer: swimmer?.id ?? null, lesson_type: lessonTypes[0]?.slug ?? '', length: lengths[0], date, start: '',
-    coach: isAdmin ? coach : '', location: '', notes: '', status: 'confirmed',
+    coach: isAdmin ? coach : '', location: '', notes: '',
   });
   const { data, setData, errors } = form;
   useEffect(() => { ref.current.showModal(); }, []);
@@ -40,8 +40,8 @@ export function NewBookingDialog({ lessonTypes, lengths, coaches = [], coach = '
           <Field label="Start time" error={errors.start}><TextInput form={form} name="start" type="time" required /></Field>
           {isAdmin && (
             <Field label="Coach" error={errors.coach}>
-              <select value={data.coach} onChange={e => setData('coach', e.target.value)} required={data.status === 'confirmed'}>
-                <option value="">{data.status === 'confirmed' ? 'Choose a coach' : 'Any available coach'}</option>
+              <select value={data.coach} onChange={e => setData('coach', e.target.value)} required>
+                <option value="">Choose a coach</option>
                 {coaches.map(c => <option key={c.slug} value={c.slug}>{c.name}</option>)}
               </select>
             </Field>
@@ -49,15 +49,7 @@ export function NewBookingDialog({ lessonTypes, lengths, coaches = [], coach = '
           <Field label="Location (optional)" error={errors.location}><TextInput form={form} name="location" maxLength={1000} placeholder="Pool name or Google Maps link" /></Field>
           <Field label="Swimmer's age (optional)" error={errors.swimmer_age}><TextInput form={form} name="swimmer_age" maxLength={60} /></Field>
         </div>
-        <Field label="Notes (optional)" error={errors.notes}><textarea rows="2" value={data.notes} maxLength={3000} onChange={e => setData('notes', e.target.value)} /></Field>
-        <fieldset className="bd-choice">
-          <legend className="df-label">Status</legend>
-          <div className="bd-pills">
-            {[['confirmed', 'Confirmed'], ['pending', 'To confirm later']].map(([key, label]) => (
-              <label key={key}><input type="radio" name="status" value={key} checked={data.status === key} onChange={() => setData('status', key)} /><span>{label}</span></label>
-            ))}
-          </div>
-        </fieldset>
+        <Field label="Notes (optional)" hint="The parent can see this" error={errors.notes}><textarea rows="2" value={data.notes} maxLength={3000} onChange={e => setData('notes', e.target.value)} /></Field>
         {!isAdmin && errors.coach && <p className="df-error">{errors.coach}</p>}
         <footer className="bd-foot">
           <button type="button" className="d-btn ghost" onClick={onClose}>Close</button>

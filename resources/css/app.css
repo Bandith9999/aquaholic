@@ -1651,7 +1651,6 @@ html body .bk-coach b{font:600 1.05rem/1.2 Fredoka,Lexend,sans-serif;margin-top:
 html body .bk-avatar{position:relative;width:64px;height:64px;border-radius:50%;overflow:hidden;border:2px solid var(--outline);
   background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Ccircle cx='100' cy='78' r='38' fill='%23fff'/%3E%3Cpath d='M22 210c0-46 35-80 78-80s78 34 78 80z' fill='%23fff'/%3E%3C/svg%3E") center bottom/100% auto no-repeat,linear-gradient(170deg,#e4f6ff,#9fd8f6)}
 html body .bk-avatar img{width:100%;height:100%;object-fit:cover}
-html body .bk-avatar.is-any{background:#fff;display:grid;place-items:center;font:700 1.4rem/1 Fredoka,Lexend,sans-serif;color:var(--outline)}
 
 /* summary sidebar */
 html body .bk-side{position:sticky;top:110px;display:grid;gap:18px}
@@ -1668,10 +1667,12 @@ html body .bk-fields .field{margin-bottom:12px}
 html body .bk-send{width:100%;justify-content:center}
 html body .bk-send:disabled{opacity:.5;cursor:not-allowed;transform:none;box-shadow:var(--sticker-s,3px 3px 0 var(--outline))}
 html body .bk-note{margin:10px 0 0;text-align:center;font-size:.84rem;color:var(--muted,#4b5d78)}
+html body .bk-note.bk-failed{color:#b42318;font-weight:700}
+html body .bk-step .bk-failed{margin:0 0 14px;text-align:left}
 html body .bk-done{text-align:center}
 html body .bk-done[hidden]{display:none}
 html body .bk-done p{margin:0 0 14px;color:var(--muted,#4b5d78)}
-html body .bk-done .bk-summary{margin:0;text-align:left}
+html body .bk-done .bk-summary{margin:0 0 16px;text-align:left}
 html body .bk-done-icon{width:54px;height:54px;margin:0 auto 10px;display:grid;place-items:center;border-radius:50%;background:#bff0d6;border:2.5px solid var(--outline);color:var(--outline)}
 html body .bk-done-icon svg{width:26px;height:26px}
 
@@ -2014,11 +2015,12 @@ html body .bk-fields .bk-pill{flex:0 1 auto;min-width:0;border-radius:999px;over
 .acc-list li{display:grid;grid-template-columns:1.1fr 1fr 1.2fr 190px;align-items:center;gap:8px 20px;padding:16px 20px;border:2px solid #b7d7ee;border-radius:16px;background:#fff}
 .acc-list b,.acc-list div>span{display:block;overflow-wrap:anywhere}
 .acc-list div>span{color:var(--muted,#4b5d78);font-size:.92rem}
-.acc-list .badge{justify-self:end;text-transform:none}
+.acc-end{display:flex;flex-direction:column;align-items:flex-end;gap:10px;margin:0}
+.acc-list .badge{text-transform:none}
 .acc-list .acc-note{grid-column:1/-1;padding:12px 16px;border-radius:12px;background:#eef9ff}
 .acc-note p{margin:2px 0 0;white-space:pre-line;overflow-wrap:anywhere}
 .acc-empty{margin:24px 0}
-@media(max-width:760px){.acc-list li{grid-template-columns:1fr 1fr}.acc-list .badge{justify-self:start;align-self:center}}
+@media(max-width:760px){.acc-list li{grid-template-columns:1fr 1fr}.acc-end{align-items:flex-start}}
 html body .acc-page .tabs{margin-bottom:22px}
 /* my swimmers: one swimmer's step, next lesson and history */
 .ms-pick{display:flex;flex-wrap:wrap;gap:4px 22px;margin:0 0 16px}

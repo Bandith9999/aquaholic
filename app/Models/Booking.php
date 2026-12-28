@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
-/** A booking request from the website. Only confirmed bookings block a coach's time. */
+/** A lesson. Booked on the website it is confirmed at once (OpenTimes). Only confirmed bookings block a coach's time. */
 #[Fillable(['ref', 'lesson_type_id', 'coach_id', 'customer_id', 'swimmer_id', 'date', 'start_time', 'length', 'location', 'status',
     'cancelled_by', 'cancel_reason', 'handled_by_id', 'handled_at',
     'customer_name', 'contact', 'swimmer_name', 'swimmer_age', 'notes', 'report_note', 'report_photos', 'report_approved_at'])]
@@ -30,9 +30,9 @@ class Booking extends Model
 
     /**
      * Set by findConflicts() on a request that is at the same time as another lesson of its coach.
-     * isTaken: the coach confirmed the other one, so this request needs a new coach; free: who could take it.
+     * free: who could take it.
      *
-     * @var array{isTaken: bool, with: list<string>, free: list<string>}|null
+     * @var array{with: list<string>, free: list<string>}|null
      */
     public ?array $conflict = null;
 
@@ -93,6 +93,17 @@ class Booking extends Model
         return $this->swimmer?->name ?? $this->swimmer_name ?? $this->customer_name;
     }
 
+    /** Puts a lesson that has no account yet on this one, so the parent sees it. The swimmer is found by name, in either name order. */
+    public function assignToAccount(Customer $customer): self
+    {
+        $words = fn (string $name) => collect(preg_split('/\s+/u', mb_strtolower(trim($name))))->sort()->values()->all();
+        $name = $this->swimmerName();
+        $swimmer = $customer->swimmers()->get()->first(fn (Swimmer $swimmer) => $words($swimmer->name) === $words($name));
+
+        return $this->fill(['customer_id' => $customer->id, 'customer_name' => $customer->name,
+            'swimmer_id' => $swimmer?->id, 'swimmer_name' => $swimmer ? null : $name]);
+    }
+
     /** The parent, when the lesson is for someone else. */
     public function bookedBy(): ?string
     {
@@ -130,6 +141,17 @@ class Booking extends Model
     public function endsAt(): Carbon
     {
         return $this->startsAt()->addMinutes($this->length);
+    }
+
+    /**
+     * Coming lessons that no coach could take yet.
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function needsCoach(Builder $query): void
+    {
+        $query->where('status', 'pending')->whereDate('date', '>=', now(self::TIMEZONE)->toDateString());
     }
 
     /** Coach notes an admin has to approve before the user sees them. Lessons without a parent account have nobody to send to. */
@@ -205,7 +227,7 @@ class Booking extends Model
     }
 
     /**
-     * Marks the coming requests in the list that are at the same time as another lesson of their coach.
+     * Marks the coming lessons in the list that need a new coach, because theirs has another lesson then.
      *
      * @param  Collection<int, self>  $bookings
      */
@@ -215,19 +237,17 @@ class Booking extends Model
         if ($requests->isEmpty()) {
             return;
         }
-        $lessons = self::with('swimmer')->whereIn('coach_id', $requests->pluck('coach_id')->unique())->whereIn('status', ['pending', 'confirmed', 'done'])
+        $lessons = self::with('swimmer')->whereIn('coach_id', $requests->pluck('coach_id')->unique())->whereIn('status', ['confirmed', 'done'])
             ->whereDate('date', '>=', $requests->min('date'))->whereDate('date', '<=', $requests->max('date'))->orderBy('start_time')->get();
 
         foreach ($requests as $request) {
             $others = $lessons->filter(fn (Booking $b) => $b->coach_id === $request->coach_id && $b->id !== $request->id && $request->overlaps($b));
-            $taken = $others->where('status', '!=', 'pending');
             if ($others->isEmpty()) {
                 continue;
             }
             $request->conflict = [
-                'isTaken' => $taken->isNotEmpty(),
-                'with' => ($taken->isNotEmpty() ? $taken : $others)->map(fn (Booking $b) => $b->swimmerName().', '.substr($b->start_time, 0, 5).' – '.$b->endsAt()->format('H:i'))->values()->all(),
-                'free' => $taken->isEmpty() ? [] : Coach::where('is_active', true)->whereKeyNot($request->coach_id)->get()
+                'with' => $others->map(fn (Booking $b) => $b->swimmerName().', '.substr($b->start_time, 0, 5).' – '.$b->endsAt()->format('H:i'))->values()->all(),
+                'free' => Coach::where('is_active', true)->whereKeyNot($request->coach_id)->get()
                     ->filter(fn (Coach $coach) => $request->clashFor($coach) === null)->pluck('slug')->values()->all(),
             ];
         }

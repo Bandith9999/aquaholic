@@ -286,7 +286,7 @@ return [
                 'label' => 'Price table',
                 'fields' => [
                     'title' => $text('Heading', 'Lesson prices'),
-                    'text' => $text('Text under the heading', 'Per swimmer, in US dollars.'),
+                    'text' => $text('Text under the heading'),
                     'package_note' => $text('Note shown with package prices', 'Packages are valid for three months.'),
                     'note' => $text('Note under the prices', 'Coach, pool and group are confirmed before you buy. Venue fees may vary.'),
                 ],
@@ -324,7 +324,7 @@ return [
     'book' => [
         'label' => 'Book a lesson',
         'sections' => [
-            'hero' => $hero('Book a lesson.', 'Pick a time and coach, then send your request.'),
+            'hero' => $hero('Book a lesson.', 'Pick a time and coach to book your lesson.'),
         ],
     ],
 ];

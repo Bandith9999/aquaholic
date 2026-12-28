@@ -69,6 +69,7 @@ class CustomerController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $customer = Customer::create($this->nameAndPhone($request, new Customer));
+        $customer->connectBookings();
 
         return redirect()->route('dashboard.customers.show', $customer)->with('success', 'Account created. Add the swimmers next.');
     }
@@ -78,6 +79,7 @@ class CustomerController extends Controller
     {
         abort_unless($customer->isUnclaimed(), 403);
         $customer->update($this->nameAndPhone($request, $customer));
+        $customer->connectBookings();
 
         return back()->with('success', 'Account saved.');
     }

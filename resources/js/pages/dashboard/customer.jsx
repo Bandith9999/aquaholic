@@ -2,7 +2,7 @@ import { Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 import DashboardLayout from '@/layouts/dashboard-layout';
 import { fmtDate, fmtDay } from '@/components/dashboard/fields';
-import { BookingDialog, ConflictBadge, NoteStatus, statusLabel } from '@/components/dashboard/booking-dialog';
+import { BookingDialog, NoteStatus, statusLabel } from '@/components/dashboard/booking-dialog';
 import { NewBookingDialog } from '@/components/dashboard/new-booking-dialog';
 import { ParentDialog } from '@/components/dashboard/parent-dialog';
 import { UserAvatar } from '@/components/dashboard/user-avatar';
@@ -55,7 +55,7 @@ function Session({ b, onReport, onView, children }) {
         {b.reportNote && <p className="ac-note">{b.reportNote}</p>}
         <NoteStatus status={b.noteStatus} />
         {b.reportPhotos.length > 0 && <div className="bd-photos">{b.reportPhotos.map((src, i) => <a key={src} href={src} target="_blank" rel="noopener"><img src={src} alt={'Lesson photo ' + (i + 1)} /></a>)}</div>}
-        {!isWritten && <p className="ac-none">{{ done: 'No coach note', pending: 'Was never confirmed' }[b.status] || 'Not marked as done yet'}</p>}
+        {!isWritten && <p className="ac-none">{{ done: 'No coach note', pending: 'Had no coach' }[b.status] || 'Not marked as done yet'}</p>}
         {children}
       </div>
       {b.status !== 'pending' && <button type="button" className={'d-btn small' + (isWritten && !review ? ' ghost' : '')} onClick={() => onReport(b)}>{review ? 'Review note' : isWritten ? 'Edit note' : b.status === 'done' ? 'Add note' : 'Mark as done'}</button>}
@@ -156,7 +156,7 @@ export default function Customer({ customer: c, sessions, levels, coaches, lesso
         <section className="panel">
           <h2>Coming up</h2>
           <ul className="ac-next">{next.map(b => (
-            <li key={b.id}><b>{fmtDay(b.date)}, {b.start}</b><span className="muted">{b.lesson} · {b.coachName || 'Any available coach'}</span><span className={'badge ' + b.status}>{statusLabel(b.status)}</span><ConflictBadge b={b} />
+            <li key={b.id}><b>{fmtDay(b.date)}, {b.start}</b><span className="muted">{b.lesson} · {b.coachName || 'No coach yet'}</span><span className={'badge ' + b.status}>{statusLabel(b.status)}</span>
               <button type="button" className="d-btn ghost small" onClick={() => view(b)}>Details</button>{!swimmer && assign(b)}</li>
           ))}</ul>
         </section>

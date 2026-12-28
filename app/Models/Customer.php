@@ -155,6 +155,14 @@ class Customer extends Authenticatable
         };
     }
 
+    /** Lessons booked by phone or added by staff, that have this account's number but no account yet. */
+    public function connectBookings(): void
+    {
+        Booking::whereNull('customer_id')->get()
+            ->filter(fn (Booking $booking) => CambodianPhone::normalize($booking->contact) === $this->phone)
+            ->each(fn (Booking $booking) => $booking->assignToAccount($this)->save());
+    }
+
     public function bookings(): HasMany
     {
         return $this->hasMany(Booking::class);

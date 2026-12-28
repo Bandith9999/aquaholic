@@ -5,9 +5,11 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Booking;
 use App\Models\Coach;
+use App\Models\Customer;
 use App\Models\LessonType;
 use App\Models\SessionLength;
 use App\Models\Swimmer;
+use App\Support\CambodianPhone;
 use App\Support\Notify;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -18,7 +20,7 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** Booking requests: admins manage all, coaches confirm or cancel their own. Confirming one blocks that coach's time on the booking page. */
+/** Bookings: admins manage all, coaches their own. A lesson is confirmed as soon as it is booked; pending is only one that still needs a coach. */
 class BookingController extends Controller
 {
     public function index(Request $request): Response
@@ -28,8 +30,9 @@ class BookingController extends Controller
         $bookings = Booking::with(['lessonType', 'coach', 'handledBy', 'swimmer', 'customer.swimmers'])
             ->when($status === 'upcoming', fn ($q) => $q->whereIn('status', ['pending', 'confirmed'])->whereDate('date', '>=', today()))
             ->when($status === 'notes', fn ($q) => $q->noteWaiting())
-            ->when(in_array($status, Booking::STATUSES, true), fn ($q) => $q->where('status', $status))
-            ->orderBy('date', $status === 'upcoming' ? 'asc' : 'desc')->orderBy('start_time')
+            ->when($status === 'pending', fn ($q) => $q->needsCoach())
+            ->when(in_array($status, ['confirmed', 'done', 'cancelled'], true), fn ($q) => $q->where('status', $status))
+            ->orderBy('date', in_array($status, ['upcoming', 'pending'], true) ? 'asc' : 'desc')->orderBy('start_time')
             ->paginate(25)->withQueryString();
         Booking::prepareForDashboard($bookings->getCollection());
         $bookings->through(fn (Booking $b) => $b->toDashboardArray(forAdmin: true));
@@ -39,6 +42,7 @@ class BookingController extends Controller
             'status' => $status,
             'assign' => $this->toAssign($request->integer('assign')), // from a notification
             'openNote' => $request->integer('note') ?: null, // from a notification
+            'needsCoach' => Booking::needsCoach()->count(),
             'notesWaiting' => Booking::noteWaiting()->count(),
             'coaches' => Coach::orderBy('name')->get(['slug', 'name']),
             ...LessonType::bookingChoices(),
@@ -62,7 +66,7 @@ class BookingController extends Controller
             return '';
         }
 
-        return ' '.($count === 1 ? '1 other request' : $count.' other requests').' at this time '.($count === 1 ? 'needs' : 'need').' a new coach'.($isAdmin ? '.' : ': the admin has been told.');
+        return ' '.($count === 1 ? '1 other lesson' : $count.' other lessons').' at this time '.($count === 1 ? 'needs' : 'need').' a new coach'.($isAdmin ? '.' : ': the admin has been told.');
     }
 
     /** Add a lesson by hand. Admins choose the coach; a coach books only for themselves. */
@@ -78,12 +82,11 @@ class BookingController extends Controller
             'length' => ['required', 'integer', Rule::in(SessionLength::minutes())],
             'date' => ['required', 'date_format:Y-m-d', 'after_or_equal:today'],
             'start' => ['required', 'date_format:H:i'],
-            'coach' => ['nullable', 'string', Rule::exists('coaches', 'slug'), Rule::requiredIf($isAdmin && $request->input('status') === 'confirmed')],
+            'coach' => ['nullable', 'string', Rule::exists('coaches', 'slug'), Rule::requiredIf($isAdmin)],
             'location' => ['nullable', 'string', 'max:1000'],
             'notes' => ['nullable', 'string', 'max:3000'],
-            'status' => ['required', Rule::in(['pending', 'confirmed'])],
             'swimmer' => [Rule::prohibitedIf(! $isAdmin), 'nullable', 'integer', Rule::exists('swimmers', 'id')],
-        ], ['coach.required' => 'Choose a coach before confirming.']);
+        ], ['coach.required' => 'Choose a coach.']);
 
         // from a parent account's page: the lesson goes on that swimmer's record
         $swimmer = isset($data['swimmer']) ? Swimmer::with('customer')->findOrFail($data['swimmer']) : null;
@@ -99,7 +102,7 @@ class BookingController extends Controller
             'start_time' => $data['start'],
             'length' => (int) $data['length'],
             'location' => $data['location'] ?? null,
-            'status' => $data['status'],
+            'status' => 'confirmed',
             'handled_by_id' => $request->user()->id,
             'handled_at' => now(),
             'customer_name' => $swimmer->customer->name ?? $data['name'],
@@ -107,6 +110,10 @@ class BookingController extends Controller
             'swimmer_age' => $data['swimmer_age'] ?? null,
             'notes' => $data['notes'] ?? null,
         ]);
+        $phone = CambodianPhone::normalize($data['contact']);
+        if (! $swimmer && $phone && $customer = Customer::firstWhere('phone', $phone)) {
+            $booking->assignToAccount($customer);
+        }
         if ($coach && $clash = $booking->clashFor($coach)) {
             throw ValidationException::withMessages(['coach' => $clash]);
         }
@@ -120,9 +127,8 @@ class BookingController extends Controller
     }
 
     /**
-     * Confirm, cancel (by whom and why), or set back to pending: that reopens a cancelled booking,
-     * and with a coach assigns the request to them. Only admins choose the coach. Marking a lesson as
-     * done is in BookingReportController; an admin undoes it here by setting it back to confirmed.
+     * Cancel (by whom and why), or confirm: that gives the lesson its coach, reopens a cancelled one, or undoes
+     * done. Only admins choose the coach. Marking a lesson as done is in BookingReportController.
      */
     public function update(Request $request, Booking $booking): RedirectResponse
     {
@@ -130,12 +136,12 @@ class BookingController extends Controller
         $isAdmin = $request->user()->isAdmin();
         $status = $request->input('status');
         $data = $request->validate([
-            'status' => ['required', Rule::in($isAdmin ? ['pending', 'confirmed', 'cancelled'] : ['confirmed', 'cancelled'])],
+            'status' => ['required', Rule::in(['confirmed', 'cancelled'])],
             'coach' => ['nullable', 'string', Rule::exists('coaches', 'slug'), Rule::requiredIf($isAdmin && $status === 'confirmed')],
             'cancelled_by' => ['nullable', Rule::in(Booking::CANCELLED_BY), Rule::requiredIf($status === 'cancelled')],
             'cancel_reason' => ['nullable', 'string', 'max:300', Rule::requiredIf($status === 'cancelled')],
         ], [
-            'coach.required' => 'Choose a coach before confirming.',
+            'coach.required' => 'Choose a coach.',
             'cancelled_by.required' => 'Choose who cancelled.',
             'cancel_reason.required' => 'Add a reason.',
         ]);
@@ -155,13 +161,7 @@ class BookingController extends Controller
         $booking->update($changes);
         Notify::bookingChanged($booking, $request->user(), $previousStatus, $previousCoachId);
 
-        $done = match (true) {
-            $status !== 'pending' => $status,
-            $coach !== null => 'assigned to '.$coach->name,
-            default => 'reopened',
-        };
-
-        return back()->with('success', 'Booking '.$booking->ref.' '.$done.'.'.$this->coachNeeded($booking, $isAdmin));
+        return back()->with('success', 'Booking '.$booking->ref.' '.$status.'.'.$this->coachNeeded($booking, $isAdmin));
     }
 
     /** Move a lesson to another day or time. It keeps its coach and status; the others involved are told. */

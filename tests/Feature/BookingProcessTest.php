@@ -62,10 +62,10 @@ class BookingProcessTest extends TestCase
     {
         $booking = $this->booking('A', ['status' => 'cancelled', 'cancelled_by' => 'club', 'cancel_reason' => 'Pool closed']);
 
-        $this->actingAs($this->admin)->put("/dashboard/bookings/{$booking->id}", ['status' => 'pending'])->assertSessionHasNoErrors();
+        $this->actingAs($this->admin)->put("/dashboard/bookings/{$booking->id}", ['status' => 'confirmed', 'coach' => 'puch'])->assertSessionHasNoErrors();
 
         $booking->refresh();
-        $this->assertSame(['pending', null, null], [$booking->status, $booking->cancelled_by, $booking->cancel_reason]);
+        $this->assertSame(['confirmed', null, null], [$booking->status, $booking->cancelled_by, $booking->cancel_reason]);
     }
 
     public function test_confirming_needs_a_coach_who_is_free(): void
@@ -102,15 +102,17 @@ class BookingProcessTest extends TestCase
             ->assertSessionHasNoErrors();
     }
 
-    public function test_admin_can_assign_a_coach_without_confirming(): void
+    public function test_choosing_a_coach_confirms_a_lesson_that_had_none(): void
     {
         $booking = $this->booking('A', ['coach_id' => null]);
 
-        $this->actingAs($this->admin)->put("/dashboard/bookings/{$booking->id}", ['status' => 'pending', 'coach' => 'puch'])
-            ->assertSessionHasNoErrors();
+        $this->actingAs($this->admin)->get('/dashboard/bookings?status=pending')->assertInertia(fn (AssertableInertia $page) => $page->where('needsCoach', 1)->has('bookings.data', 1));
+        $this->put("/dashboard/bookings/{$booking->id}", ['status' => 'pending', 'coach' => 'puch'])->assertSessionHasErrors('status');
+        $this->put("/dashboard/bookings/{$booking->id}", ['status' => 'confirmed', 'coach' => 'puch'])->assertSessionHasNoErrors();
+        $this->get('/dashboard/bookings')->assertInertia(fn (AssertableInertia $page) => $page->where('needsCoach', 0));
 
         $booking->refresh();
-        $this->assertSame(['pending', 'puch'], [$booking->status, $booking->coach->slug]);
+        $this->assertSame(['confirmed', 'puch'], [$booking->status, $booking->coach->slug]);
     }
 
     public function test_coach_can_confirm_and_cancel_their_own_lesson(): void
@@ -139,13 +141,12 @@ class BookingProcessTest extends TestCase
         $calendar = '/dashboard/coaches/puch/schedule?date=2030-01-15';
 
         $this->actingAs($puch)->get($calendar)->assertInertia(fn (AssertableInertia $page) => $page->has('calendar.bookings', 3)
-            ->where('calendar.bookings.0.conflict.isTaken', false)->where('calendar.bookings.0.conflict.with', ['Swimmer B, 16:30 – 17:30'])
-            ->where('calendar.bookings.1.conflict.with', ['Swimmer A, 16:00 – 17:00'])->where('calendar.bookings.2.conflict', null));
+            ->where('calendar.bookings', fn ($rows) => $rows->every(fn ($row) => $row['conflict'] === null)));
 
         $this->put("/dashboard/bookings/{$first->id}", ['status' => 'confirmed'])
-            ->assertSessionHas('success', 'Booking A confirmed. 1 other request at this time needs a new coach: the admin has been told.');
+            ->assertSessionHas('success', 'Booking A confirmed. 1 other lesson at this time needs a new coach: the admin has been told.');
         $this->get($calendar)->assertInertia(fn (AssertableInertia $page) => $page
-            ->where('calendar.bookings.0.conflict', null)->where('calendar.bookings.1.conflict.isTaken', true));
+            ->where('calendar.bookings.0.conflict', null)->where('calendar.bookings.1.conflict.with', ['Swimmer A, 16:00 – 17:00']));
         $this->put("/dashboard/bookings/{$second->id}", ['status' => 'confirmed'])->assertSessionHasErrors('coach');
 
         $notice = $this->admin->notifications()->get()->firstWhere('data.title', 'Choose a new coach: Puch is busy');
@@ -154,9 +155,9 @@ class BookingProcessTest extends TestCase
         $this->actingAs($this->admin)->get($notice->data['url'])->assertInertia(fn (AssertableInertia $page) => $page
             ->where('assign.id', $second->id)->where('assign.conflict.free', fn ($free) => ! $free->contains('puch') && $free->contains('manith')));
 
-        // the request of a coach who is free again, or with a new coach, is an ordinary one
-        $this->put("/dashboard/bookings/{$second->id}", ['status' => 'pending', 'coach' => 'manith'])->assertSessionHasNoErrors();
-        $this->get('/dashboard/bookings?status=pending')->assertInertia(fn (AssertableInertia $page) => $page
+        // with a new coach it is an ordinary lesson
+        $this->put("/dashboard/bookings/{$second->id}", ['status' => 'confirmed', 'coach' => 'manith'])->assertSessionHasNoErrors();
+        $this->get('/dashboard/bookings?status=all')->assertInertia(fn (AssertableInertia $page) => $page
             ->where('bookings.data', fn ($rows) => $rows->every(fn ($row) => $row['conflict'] === null)));
     }
 
@@ -200,7 +201,7 @@ class BookingProcessTest extends TestCase
         $this->assertSame('16:00', substr($lesson->refresh()->start_time, 0, 5));
 
         // moving onto a request's time leaves that request without a coach
-        $this->put($url, ['date' => '2030-01-15', 'start' => '10:30'])->assertSessionHas('success', 'Booking A moved to Tue 15 Jan, 10:30. 1 other request at this time needs a new coach.');
+        $this->put($url, ['date' => '2030-01-15', 'start' => '10:30'])->assertSessionHas('success', 'Booking A moved to Tue 15 Jan, 10:30. 1 other lesson at this time needs a new coach.');
         $this->assertStringEndsWith('assign='.$waiting->id, $this->admin->notifications()->sole()->data['url']);
     }
 
@@ -218,11 +219,11 @@ class BookingProcessTest extends TestCase
         $this->booking('CANCELLED', ['status' => 'cancelled']);
         $this->booking('IMRA', ['status' => 'confirmed'], coach: 'imra');
 
-        $lists = ['requests' => ['REQUEST'], 'today' => ['ENDED', 'TONIGHT'], 'week' => ['DONE', 'ENDED', 'TONIGHT'], 'finish' => ['ENDED'], 'month' => ['DONE'],
+        $lists = ['today' => ['ENDED', 'TONIGHT'], 'week' => ['DONE', 'ENDED', 'TONIGHT'], 'finish' => ['ENDED'], 'month' => ['DONE'],
             'nonsense' => ['ENDED', 'TONIGHT', 'REQUEST', 'NEXT WEEK']];
         foreach ($lists as $show => $refs) {
             $this->actingAs($puch)->get('/dashboard?show='.$show)->assertInertia(fn (AssertableInertia $page) => $page
-                ->where('coachStats', fn ($stats) => $stats->all() === ['requests' => 1, 'today' => 2, 'week' => 3, 'finish' => 1, 'month' => 1])
+                ->where('coachStats', fn ($stats) => $stats->all() === ['today' => 2, 'week' => 3, 'finish' => 1, 'month' => 1])
                 ->where('lessons', fn ($rows) => $rows->pluck('ref')->all() === $refs)->missing('stats'));
         }
         $this->actingAs($this->admin)->get('/dashboard')->assertInertia(fn (AssertableInertia $page) => $page->has('stats')->missing('coachStats'));
@@ -263,10 +264,11 @@ class BookingProcessTest extends TestCase
 
     public function test_location_is_optional_on_a_website_request(): void
     {
-        $request = ['lesson_type' => 'private', 'length' => 60, 'date' => '2030-01-15', 'start' => '16:00', 'coach' => null, 'name' => 'Dara', 'swimmer_name' => 'Dara', 'contact' => '012345678'];
+        $this->travelTo('2030-01-10');
+        $request = ['lesson_type' => 'private', 'length' => 60, 'date' => '2030-01-15', 'start' => '16:00', 'coach' => 'puch', 'name' => 'Dara', 'swimmer_name' => 'Dara', 'contact' => '012345678'];
 
         $this->sendAsUser('/bookings', [...$request, 'ref' => 'AQ-300115-AAA'])->assertCreated();
-        $this->sendAsUser('/bookings', [...$request, 'ref' => 'AQ-300115-BBB', 'location' => 'Olympic pool'])->assertCreated();
+        $this->sendAsUser('/bookings', [...$request, 'ref' => 'AQ-300115-BBB', 'start' => '17:00', 'location' => 'Olympic pool'])->assertCreated();
 
         $this->assertSame([null, 'Olympic pool'], Booking::orderBy('ref')->pluck('location')->all());
     }
@@ -319,14 +321,14 @@ class BookingProcessTest extends TestCase
     {
         $this->actingAs($this->admin)->post('/dashboard/bookings', $this->newBooking())->assertSessionHasErrors('coach');
         $this->actingAs($this->admin)->post('/dashboard/bookings', $this->newBooking(['coach' => 'puch', 'location' => 'Olympic pool']))->assertSessionHasNoErrors();
-        $this->actingAs($this->admin)->post('/dashboard/bookings', $this->newBooking(['status' => 'pending']))->assertSessionHasNoErrors();
+        $this->actingAs($this->admin)->post('/dashboard/bookings', $this->newBooking(['coach' => 'imra', 'status' => 'pending']))->assertSessionHasNoErrors(); // confirmed whatever is sent
         // the coach is already busy then
         $this->actingAs($this->admin)->post('/dashboard/bookings', $this->newBooking(['coach' => 'puch', 'start' => '16:30']))->assertSessionHasErrors('coach');
 
-        [$confirmed, $pending] = Booking::orderBy('id')->get();
+        [$confirmed, $second] = Booking::orderBy('id')->get();
         $this->assertSame(['confirmed', 'puch', 'Olympic pool'], [$confirmed->status, $confirmed->coach->slug, $confirmed->location]);
         $this->assertMatchesRegularExpression('/^AQ-300115-[A-Z0-9]{3}$/', $confirmed->ref);
-        $this->assertSame(['pending', null], [$pending->status, $pending->coach_id]);
+        $this->assertSame(['confirmed', 'imra'], [$second->status, $second->coach->slug]);
         $this->assertSame(2, Booking::count());
     }
 

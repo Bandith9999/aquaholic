@@ -56,6 +56,7 @@ class AccountSetupController extends Controller
         }
         $customer->update(['password' => $data['password']]);
         $customer->changePhone($phone);
+        $customer->connectBookings();
 
         return redirect($request->session()->pull('setup_next') ?? route('account'));
     }

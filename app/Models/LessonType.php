@@ -31,6 +31,12 @@ class LessonType extends Model
         ];
     }
 
+    /** How many swimmers one coach takes, e.g. 3 for 1:3. */
+    public function places(): int
+    {
+        return (int) explode(':', $this->ratio)[1];
+    }
+
     public function toPublicArray(): array
     {
         return [

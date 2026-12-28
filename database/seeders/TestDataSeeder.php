@@ -98,7 +98,7 @@ class TestDataSeeder extends Seeder
         return 'data:image/svg+xml,'.rawurlencode("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'><rect width='40' height='40' fill='#{$color}'/><g fill='#fff'><circle cx='20' cy='15' r='7'/><circle cx='20' cy='38' r='13'/></g></svg>");
     }
 
-    /** Past lessons are done or cancelled; coming ones wait or are confirmed. A coach never has two at the same time. */
+    /** Past lessons are done or cancelled; coming ones are confirmed or cancelled. A coach never has two at the same time. */
     private function bookings(): void
     {
         $customers = Customer::with('swimmers')->where('provider_id', 'like', 'test-%')->has('swimmers')->get();
@@ -111,14 +111,14 @@ class TestDataSeeder extends Seeder
 
         foreach (range(0, self::BOOKINGS - 1) as $i) {
             $day = intdiv($i, 3) - 15; // three a day, from two weeks ago
-            $status = $day < 0 ? ($i % 5 ? 'done' : 'cancelled') : ['pending', 'confirmed', 'confirmed', 'pending', 'cancelled'][$i % 5];
+            $status = $day < 0 ? ($i % 5 ? 'done' : 'cancelled') : ($i % 5 === 4 ? 'cancelled' : 'confirmed');
             // half of the lessons go to the first eight accounts, so those have a longer record
             $customer = $customers[$i % 2 ? intdiv($i, 2) % 8 : $i % $customers->count()];
             $swimmer = $i % 11 ? $customer->swimmers[intdiv($i, 16) % $customer->swimmers->count()] : null; // sometimes not chosen
             Booking::create([
                 'ref' => sprintf('TEST-%03d', $i + 1),
                 'lesson_type_id' => $lessonIds[$i % count($lessonIds)],
-                'coach_id' => $status === 'pending' && $i % 2 ? null : $coachIds[$i % count($coachIds)],
+                'coach_id' => $coachIds[$i % count($coachIds)],
                 'customer_id' => $customer->id,
                 'swimmer_id' => $swimmer?->id,
                 'date' => today()->addDays($day)->format('Y-m-d'),
@@ -130,8 +130,8 @@ class TestDataSeeder extends Seeder
                 'contact' => $customer->contact ?? '010 555 '.sprintf('%03d', $i),
                 'swimmer_age' => $swimmer?->age,
                 'notes' => $i % 4 ? null : 'First lesson',
-                'handled_by_id' => $status === 'pending' ? null : $adminId,
-                'handled_at' => $status === 'pending' ? null : now(),
+                'handled_by_id' => $adminId,
+                'handled_at' => now(),
                 'cancelled_by' => $status === 'cancelled' ? Booking::CANCELLED_BY[$i % 3] : null,
                 'cancel_reason' => $status === 'cancelled' ? ['Feeling sick', 'Coach is away', 'Heavy rain'][$i % 3] : null,
                 'report_note' => $status === 'done' ? $notes[$i % 5] : null,

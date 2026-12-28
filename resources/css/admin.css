@@ -306,7 +306,6 @@ html body .cal-avatar{flex:none;width:40px;height:40px;border-radius:50%;border:
 .cal-key{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0;font-size:.84rem;color:var(--muted)}
 .cal-key span{display:flex;align-items:center;gap:7px}
 .cal-key i{width:18px;height:12px;border-radius:4px;background:#b9d9f0}
-.cal-key .is-pending{background:#fff;border:1.5px dashed #0b6fc0}
 .cal-key .is-done{background:#f3f6f9;border:1px solid #cbd5e1;border-left:4px solid #0b6fc0}
 .cal-key .is-off{background:#d5dde6}
 @media(max-width:860px){

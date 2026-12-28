@@ -186,7 +186,7 @@ class CustomerAccountTest extends TestCase
     public function test_visitors_can_look_but_must_sign_in_to_send_anything(): void
     {
         $this->travelTo('2030-01-10');
-        $booking = ['ref' => 'AQ-300115-ABC', 'lesson_type' => 'private', 'length' => 60, 'date' => '2030-01-15', 'start' => '16:00', 'coach' => null,
+        $booking = ['ref' => 'AQ-300115-ABC', 'lesson_type' => 'private', 'length' => 60, 'date' => '2030-01-15', 'start' => '16:00', 'coach' => 'puch',
             'name' => 'Dara', 'swimmer_name' => 'Dara', 'contact' => '012345678'];
 
         foreach (['/', '/coaches', '/pricing', '/book', '/contact'] as $url) {
@@ -217,13 +217,13 @@ class CustomerAccountTest extends TestCase
     {
         [$dara, $sokha] = Customer::factory()->count(2)->create();
         $this->travelTo('2030-01-10');
-        $request = ['ref' => 'AQ-300115-ABC', 'lesson_type' => 'private', 'length' => 60, 'date' => '2030-01-15', 'start' => '16:00', 'coach' => null,
+        $request = ['ref' => 'AQ-300115-ABC', 'lesson_type' => 'private', 'length' => 60, 'date' => '2030-01-15', 'start' => '16:00', 'coach' => 'puch',
             'name' => 'Dara', 'swimmer_name' => 'Dara', 'contact' => '012345678'];
 
         $this->actingAs($dara, 'customer')->postJson('/bookings', $request)->assertCreated();
         $this->assertSame('012345678', $dara->refresh()->contact);
         $this->get('/account')->assertInertia(fn (AssertableInertia $page) => $page->component('account')
-            ->has('bookings', 1)->where('bookings.0.ref', 'AQ-300115-ABC')->missing('bookings.0.contact')->missing('bookings.0.reportNote')
+            ->has('bookings', 1)->where('bookings.0.ref', 'AQ-300115-ABC')->missing('bookings.0.reportNote')
             ->where('auth.user', null));
         $this->actingAs($sokha, 'customer')->get('/account')->assertInertia(fn (AssertableInertia $page) => $page->has('bookings', 0));
     }
@@ -267,5 +267,57 @@ class CustomerAccountTest extends TestCase
         app('auth')->forgetGuards();
         $this->signInWith('google')->assertRedirect('/account');
         $this->assertAuthenticated('customer');
+    }
+
+    /** @param  array<string, mixed>  $attributes */
+    private function lessonWithoutAccount(string $ref, string $name, string $contact, array $attributes = []): Booking
+    {
+        return Booking::create(['ref' => $ref, 'lesson_type_id' => LessonType::value('id'), 'date' => '2030-01-15', 'start_time' => '15:00', 'length' => 30,
+            'customer_name' => $name, 'contact' => $contact, 'status' => 'confirmed', ...$attributes]);
+    }
+
+    public function test_lessons_with_the_parents_phone_number_show_on_their_page_with_details(): void
+    {
+        $parent = Customer::factory()->create(['name' => 'Sok Dara', 'phone' => '012345678']);
+        $swimmer = $parent->swimmers()->create(['name' => 'Sok Dara', 'is_owner' => true]);
+        $this->lessonWithoutAccount('A', 'Dara Sok', '+855 12 345 678', ['notes' => 'First lesson']); // the same name, the other way round
+        $this->lessonWithoutAccount('B', 'Lina', '012 345 678');
+        $this->lessonWithoutAccount('C', 'Sok Dara', '012 999 999');
+        $this->lessonWithoutAccount('D', 'Sok Dara', '@dara');
+
+        $parent->connectBookings();
+        $this->assertSame([$swimmer->id, null], [Booking::firstWhere('ref', 'A')->swimmer_id, Booking::firstWhere('ref', 'B')->swimmer_id]);
+        $this->assertSame(['Lina', 'Sok Dara'], [Booking::firstWhere('ref', 'B')->swimmerName(), Booking::firstWhere('ref', 'B')->bookedBy()]);
+        $this->assertSame(2, Booking::whereNull('customer_id')->count());
+
+        $this->actingAs($parent, 'customer')->get('/account')->assertInertia(fn (AssertableInertia $page) => $page->has('bookings', 2)
+            ->where('bookings', fn ($bookings) => $bookings->firstWhere('ref', 'A')['status'] === 'confirmed' && $bookings->firstWhere('ref', 'A')['isMe']
+                && $bookings->firstWhere('ref', 'A')['notes'] === 'First lesson')
+            ->missing('bookings.0.handledBy')->missing('bookings.0.cancelReason'));
+    }
+
+    public function test_a_lesson_staff_add_with_the_parents_number_is_theirs_too(): void
+    {
+        $parent = Customer::factory()->create(['phone' => '012345678']);
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $lesson = ['name' => 'Lina', 'lesson_type' => 'private', 'length' => 30, 'date' => now()->addWeek()->format('Y-m-d'), 'start' => '10:00', 'coach' => 'puch', 'status' => 'confirmed'];
+
+        $this->post('/dashboard/bookings', [...$lesson, 'contact' => '+855 12 345 678'])->assertSessionHasNoErrors();
+        $this->post('/dashboard/bookings', [...$lesson, 'contact' => '@lina', 'start' => '14:00'])->assertSessionHasNoErrors();
+        $this->assertSame([$parent->id, null], Booking::orderBy('id')->pluck('customer_id')->all());
+    }
+
+    public function test_signing_up_connects_lessons_but_changing_the_number_does_not(): void
+    {
+        $this->lessonWithoutAccount('A', 'Lina', '012 345 678');
+        $this->lessonWithoutAccount('B', 'Vanna', '012 999 999');
+        $parent = Customer::factory()->notSetUp()->create();
+
+        $this->actingAs($parent, 'customer')->post('/account/setup', ['phone' => '012345678', 'password' => 'swim-fast-1', 'password_confirmation' => 'swim-fast-1'])->assertRedirect('/account');
+        $this->assertSame(['A'], $parent->bookings()->pluck('ref')->all());
+
+        // trying other numbers later must not show other people's lessons
+        $this->put('/account/phone', ['phone' => '012999999', 'current_password' => 'swim-fast-1'])->assertSessionHasNoErrors();
+        $this->assertSame(['A'], $parent->bookings()->pluck('ref')->all());
     }
 }

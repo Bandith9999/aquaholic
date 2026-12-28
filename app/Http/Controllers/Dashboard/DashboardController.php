@@ -18,7 +18,7 @@ use Inertia\Response;
 class DashboardController extends Controller
 {
     /** What the number cards on a coach's overview count; clicking one lists those lessons. */
-    private const COACH_LISTS = ['requests', 'today', 'week', 'finish', 'month'];
+    private const COACH_LISTS = ['today', 'week', 'finish', 'month'];
 
     public function __invoke(Request $request): Response
     {
@@ -30,7 +30,7 @@ class DashboardController extends Controller
         return $this->overview($user, $this->upcoming(Booking::query())->limit(8)->get(), [
             'coaches' => Coach::orderBy('name')->get(['slug', 'name']),
             'stats' => [
-                'pendingBookings' => Booking::where('status', 'pending')->count(),
+                'lessonsToday' => Booking::whereIn('status', ['confirmed', 'done'])->whereDate('date', now(Booking::TIMEZONE)->toDateString())->count(),
                 'notesWaiting' => Booking::noteWaiting()->count(),
                 'newEnquiries' => Enquiry::where('is_handled', false)->count(),
                 'coaches' => Coach::count(),
@@ -59,7 +59,6 @@ class DashboardController extends Controller
         $lessons = Booking::where('coach_id', $coachId ?? 0)->orderBy('date')->orderBy('start_time');
 
         return match ($list) {
-            'requests' => $lessons->where('status', 'pending')->whereDate('date', '>=', $now->toDateString())->get(),
             'today' => $between($lessons->whereIn('status', ['confirmed', 'done']), $now, $now)->get(),
             'week' => $between($lessons->whereIn('status', ['confirmed', 'done']), $now->copy()->startOfWeek(Carbon::MONDAY), $now->copy()->endOfWeek(Carbon::SUNDAY))->get(),
             'finish' => $lessons->where('status', 'confirmed')->whereDate('date', '<=', $now->toDateString())->get()->filter(fn (Booking $b) => $b->endsAt()->isPast())->values(),

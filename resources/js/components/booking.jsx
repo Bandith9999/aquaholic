@@ -1,11 +1,12 @@
-/* Book a lesson: lesson, calendar, time, coach, then a Telegram request (also saved for the club).
+/* Book a lesson: lesson, calendar, time, coach. A free time is confirmed at once (BookingRequestController).
    Weekly hours, confirmed bookings and time off come from the database. */
 import { Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { hasTelegram, postJson, telegramUrl } from '@/lib/site';
+import { postJson } from '@/lib/site';
 import { CheckIcon, ChevronLeft, ChevronRight } from '@/components/icons';
 import { CoachPhoto } from '@/components/coaches';
 
+const NOT_SENT = 'Your booking could not be sent. Please try again.';
 const CHOICES = 'aqua-booking'; // a visitor's choices, kept while they sign in
 const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const pad = n => String(n).padStart(2, '0');
@@ -38,17 +39,24 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
   const [who, setWho] = useState(mySwimmers[0]?.id ?? 'child');
   const whoChoices = [...mySwimmers.map(s => [s.id, s.is_owner ? 'Me' : s.name]), ...(mySwimmers.some(s => s.is_owner) ? [] : [['me', 'Me']]), ['child', mySwimmers.some(s => !s.is_owner) ? 'Another child' : 'My child']];
   const [done, setDone] = useState(null);
-  const [failed, setFailed] = useState(false);
-  const telegram = hasTelegram();
+  const [failed, setFailed] = useState('');
+  const [isSending, setIsSending] = useState(false);
+  const sending = useRef(false); // set at once, so a double click sends one request
   const formRef = useRef(null);
   const doneRef = useRef(null);
   const root = useRef(null);
 
-  /* start times free for a coach on a date, for a lesson of `length` minutes */
-  const freeStarts = (coachId, d, length) => {
+  /* start times free for a coach on a date, for a lesson of `length` minutes; the same rules as OpenTimes.php */
+  const freeStarts = (coachId, d, length, type) => {
     const windows = (availability[coachId] || {})[DAYS[d.getDay()]] || [];
     const key = ymd(d);
-    const busy = bookings.filter(b => b.coach === coachId && b.date === key).map(b => [toMin(b.start), toMin(b.start) + Number(b.length || 60)]);
+    const booked = bookings.filter(b => b.coach === coachId && b.date === key).map(b => ({ ...b, from: toMin(b.start), to: toMin(b.start) + Number(b.length || 60) }));
+    const places = lessons.find(l => l.id === type)?.sharedBy || 0;
+    const isTaken = t => { // a group lesson can be joined until it is full
+      const then = booked.filter(b => overlaps(t, t + length, b.from, b.to));
+      return then.length > 0 && (then.length >= places || then.some(b => b.lesson !== type || b.from !== t || Number(b.length) !== length));
+    };
+    const busy = [];
     const off = timeOff.filter(o => o.coach === coachId && o.date === key);
     if (off.some(o => !o.from)) return [];
     off.forEach(o => busy.push([toMin(o.from), toMin(o.to || '23:59')]));
@@ -56,24 +64,33 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
     const out = [];
     windows.forEach(([a, b]) => {
       for (let t = toMin(a); t + length <= toMin(b); t += S.step) {
-        if (busy.some(([x, y]) => overlaps(t, t + length, x, y))) continue;
+        if (isTaken(t) || busy.some(([x, y]) => overlaps(t, t + length, x, y))) continue;
         if (new Date(d.getFullYear(), d.getMonth(), d.getDate(), Math.floor(t / 60), t % 60) < earliest) continue;
         out.push(t);
       }
     });
     return out;
   };
-  const slotsFor = (d, length) => {
+  const slotsFor = (d, length, type = lesson) => {
     const map = new Map();
-    coaches.forEach(c => freeStarts(c.id, d, length).forEach(t => { if (!map.has(t)) map.set(t, []); map.get(t).push(c.id); }));
+    coaches.forEach(c => freeStarts(c.id, d, length, type).forEach(t => { if (!map.has(t)) map.set(t, []); map.get(t).push(c.id); }));
     return new Map([...map.entries()].sort((a, b) => a[0] - b[0]));
   };
+  /* another lesson or length, or newer times, keep the time and coach only while they are still free */
+  const dropTaken = (type, length) => {
+    if (time == null || !type || !length) return;
+    const free = slotsFor(date, length, type).get(time);
+    if (!free) { setTime(null); setCoach(null); }
+    else if (!free.includes(coach)) setCoach(null);
+  };
+  const chooseLesson = (type, length) => { setLesson(type); setLen(length); dropTaken(type, length); };
+  useEffect(() => dropTaken(lesson, len), [bookings]);
   const bookable = d => d >= today && d <= lastDay;
 
   const lessonObj = lessons.find(l => l.id === lesson);
   const price = lessonObj && len ? lessonObj.prices[len] : null;
   const perSwimmer = lessonObj && lessonObj.ratio !== '1:1';
-  const coachName = id => (id === 'any' ? 'Any available coach' : (coaches.find(c => c.id === id) || {}).name || id);
+  const coachName = id => (coaches.find(c => c.id === id) || {}).name || id;
   const slots = date && len ? slotsFor(date, len) : new Map();
   const ready = !!(lesson && len);
   const complete = !!(lesson && len && date && time != null && coach);
@@ -95,10 +112,10 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
     const d = kept.date && midnight(new Date(kept.date + 'T00:00:00'));
     if (!d || !bookable(d)) return;
     setDate(d); setMonth(new Date(d.getFullYear(), d.getMonth(), 1));
-    const free = slotsFor(d, kept.len).get(kept.time); // someone may have taken it meanwhile
+    const free = slotsFor(d, kept.len, kept.lesson).get(kept.time); // someone may have taken it meanwhile
     if (!free) return;
     setTime(kept.time);
-    if (kept.coach === 'any' ? free.length > 1 : free.includes(kept.coach)) setCoach(kept.coach);
+    if (free.includes(kept.coach)) setCoach(kept.coach);
   }, []);
   const openStep = (steps.find(s => !s[1]) || [null])[0];
   const lastOpen = useRef(undefined);
@@ -131,42 +148,35 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
   }
 
   const ids = time != null ? slots.get(time) || [] : [];
-  const coachChoices = ids.length > 1 ? ['any', ...ids] : ids;
 
+  const refreshTimes = () => router.reload({ only: ['booking'] });
   const send = e => {
     e.preventDefault();
     const form = formRef.current;
-    if (!form.reportValidity()) return;
+    if (sending.current || !form.reportValidity()) return;
     const ref = 'AQ-' + ymd(date).slice(2).replace(/-/g, '') + '-' + Math.random().toString(36).slice(2, 5).toUpperCase();
     const f = new FormData(form);
-    const lines = [
-      'Hello Aquaholic! I would like to book a lesson.',
-      'Booking ref: ' + ref,
-      'Lesson: ' + lessonObj.name + ' ' + lessonObj.ratio + ', ' + len + ' min ($' + price + (perSwimmer ? ' per swimmer' : '') + ')',
-      'Date: ' + fmtDate(date),
-      'Time: ' + fromMin(time) + ' – ' + fromMin(time + len),
-      'Coach: ' + coachName(coach),
-    ];
     const swimmer = mySwimmers.find(s => s.id === who);
     const swimmerName = swimmer?.name ?? (who === 'me' ? f.get('Name') : f.get('Swimmer'));
-    f.set('Swimmer', swimmerName);
-    for (const [k, v] of f.entries()) if (String(v).trim()) lines.push(k + ': ' + String(v).trim());
-    if (telegram) window.open(telegramUrl(lines.join('\n')), '_blank', 'noopener');
-    setFailed(false);
-    const saved = postJson('/bookings', {
-      ref, lesson_type: lesson, length: len, date: ymd(date), start: fromMin(time), coach: coach === 'any' ? null : coach,
+    setFailed('');
+    sending.current = true;
+    setIsSending(true);
+    postJson('/bookings', {
+      ref, lesson_type: lesson, length: len, date: ymd(date), start: fromMin(time), coach,
       name: f.get('Name'), contact: f.get('Contact'), swimmer: swimmer?.id ?? null, for_me: who === 'me', swimmer_name: swimmerName, swimmer_age: f.get('Swimmer age'), location: f.get('Location'), notes: f.get('Notes'),
-    });
-    const request = { ref, when: fmtDate(date) + ', ' + fromMin(time) + ' with ' + coachName(coach) };
-    // signed out meanwhile, e.g. in another tab
-    saved.then(r => { if (r.status === 401) { keepChoices(); router.visit('/sign-in?next=/book'); } }).catch(() => {});
-    if (telegram) {
-      setDone(request);
-    } else {
-      // no Telegram message to fall back on: only finish once the club has the request
-      saved.then(r => { if (r.ok) setDone(request); else setFailed(true); }).catch(() => setFailed(true));
-    }
+    }).then(async r => {
+      if (r.ok) setDone({ ref, when: fmtDate(date) + ', ' + fromMin(time) + ' with ' + (await r.json()).coach });
+      else if (r.status === 401) { keepChoices(); router.visit('/sign-in?next=/book'); } // signed out meanwhile, e.g. in another tab
+      else if (r.status === 409) {
+        setFailed('This time was just taken. Please choose another time.'); setTime(null); setCoach(null);
+        refreshTimes();
+        root.current.querySelector('[data-step=time]').scrollIntoView({ behavior: 'smooth', block: 'start' }); // the message is there
+      }
+      else setFailed(NOT_SENT);
+    }).catch(() => setFailed(NOT_SENT)).finally(() => { sending.current = false; setIsSending(false); });
   };
+  useEffect(() => { if (done) { setDone(null); refreshTimes(); } }, [lesson, len, date, time, coach, who]); // another choice is another booking
+  useEffect(() => { if (time != null) setFailed(''); }, [time]);
   useEffect(() => { if (done) doneRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, [done]);
 
   const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
@@ -181,7 +191,7 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
             <header className="bk-step-head"><span className="bk-num">1</span><h2>Choose your lesson</h2><span className="bk-val">{val('lesson')}</span></header>
             <div className="bk-options" role="group" aria-label="Lesson type">
               {lessons.map(l => (
-                <button key={l.id} className="bk-opt" type="button" aria-pressed={lesson === l.id} onClick={() => setLesson(l.id)}>
+                <button key={l.id} className="bk-opt" type="button" aria-pressed={lesson === l.id} onClick={() => chooseLesson(l.id, len)}>
                   <b>{l.name}</b><small>{swimmers(l.ratio)}</small>
                 </button>
               ))}
@@ -189,7 +199,7 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
             <h3 className="bk-sub">Session length</h3>
             <div className="bk-lengths" role="group" aria-label="Session length">
               {lengths.map(n => (
-                <button key={n} className="bk-pill" type="button" aria-pressed={len === n} onClick={() => setLen(n)}>
+                <button key={n} className="bk-pill" type="button" aria-pressed={len === n} onClick={() => chooseLesson(lesson, n)}>
                   <span>{n + ' min'}</span>
                   {lessonObj && <small>{'$' + lessonObj.prices[n] + (lessonObj.ratio === '1:1' ? '' : ' each')}</small>}
                 </button>
@@ -215,6 +225,7 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
 
           <section className={stepClass('time', !date)} data-step="time">
             <header className="bk-step-head"><span className="bk-num">3</span><h2>Pick a time</h2><span className="bk-val bk-date-label">{date ? fmtLong(date) : 'Choose a date first'}</span></header>
+            {failed && time == null && <p className="bk-note bk-failed" role="alert">{failed}</p>}
             <div className="bk-times" aria-live="polite">
               {date && !slots.size && <p className="bk-empty">No free times on this day.</p>}
               {date && [...slots.entries()].map(([t, cs]) => (
@@ -228,13 +239,11 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
           <section className={stepClass('coach', time == null)} data-step="coach">
             <header className="bk-step-head"><span className="bk-num">4</span><h2>Choose a coach</h2><span className="bk-val">{val('coach')}</span></header>
             <div className="bk-coaches">
-              {coachChoices.map(id => {
+              {ids.map(id => {
                 const c = coaches.find(x => x.id === id);
                 return (
                   <button key={id} className="bk-coach" type="button" aria-pressed={coach === id} onClick={() => setCoach(id)}>
-                    {id === 'any'
-                      ? <><span className="bk-avatar is-any">{ids.length}</span><b>Any available coach</b><small>We choose for you</small></>
-                      : <><CoachPhoto as="span" c={c} className="bk-avatar" alt="" /><b>{c.name}</b><small>{c.role || 'Coach'}</small></>}
+                    <CoachPhoto as="span" c={c} className="bk-avatar" alt="" /><b>{c.name}</b><small>{c.role || 'Coach'}</small>
                   </button>
                 );
               })}
@@ -267,15 +276,16 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
               <div className="field"><label htmlFor="bkLocation">Location (optional)</label><input id="bkLocation" name="Location" maxLength="1000" placeholder="Pool name or Google Maps link" /></div>
               <div className="field"><label htmlFor="bkNotes">Notes</label><textarea id="bkNotes" name="Notes" rows="3" placeholder="Level, goals or questions" /></div>
             </div>
-            <button className="btn bk-send" type="submit" disabled={!complete}>Send booking request ↗</button>
-            {failed && <p className="bk-note" role="alert">Your request could not be sent. Please try again.</p>}
-            <p className="bk-note">{telegram ? 'Your time is held once we confirm on Telegram.' : 'Your time is held once we contact you to confirm.'}</p>
+            <button className="btn bk-send" type="submit" disabled={!complete || isSending || !!done}>{isSending ? 'Sending…' : 'Book this lesson'}</button>
+            {failed && time != null && <p className="bk-note bk-failed" role="alert">{failed}</p>}
+            <p className="bk-note">Your lesson is confirmed right away.</p>
             </> : <Link className="btn bk-send" href="/sign-in?next=/book" onClick={keepChoices}>Sign in to book</Link>}
           </form>
           <div ref={doneRef} className="bk-card bk-done" hidden={!done} role="status">
-            <span className="bk-done-icon"><CheckIcon /></span><h2>{telegram ? 'Request ready' : 'Request sent'}</h2>
-            <p>{telegram ? "Send the Telegram message to finish. We'll confirm your booking there." : "We'll contact you to confirm your booking."}</p>
+            <span className="bk-done-icon"><CheckIcon /></span><h2>Lesson confirmed</h2>
+            <p>You can see it in My lessons.</p>
             <dl className="bk-summary"><div><dt>Ref</dt><dd data-done="ref">{done?.ref}</dd></div><div><dt>When</dt><dd data-done="when">{done?.when}</dd></div></dl>
+            <Link className="btn bk-send" href="/account">My lessons</Link>
           </div>
         </aside>
       </div>

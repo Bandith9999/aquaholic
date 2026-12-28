@@ -19,19 +19,19 @@ use Illuminate\Support\Str;
  */
 class Notify
 {
-    public static function bookingRequested(Booking $booking): void
+    /** A parent booked on the website: it is confirmed already. An older request at that time may now need another coach. */
+    public static function bookingMade(Booking $booking): void
     {
         $coaches = self::coachUsers($booking->coach_id);
-        self::send($coaches, 'new', 'New lesson request', $booking);
-        self::send(self::admins()->diff($coaches), 'new', 'New booking request', $booking);
+        self::send($coaches->merge(self::admins()), 'confirmed', 'New lesson booked', $booking);
+        self::coachNeeded($booking);
     }
 
     /** A lesson added by hand in the dashboard. */
     public static function bookingAdded(Booking $booking, User $actor): void
     {
-        [$kind, $title] = $booking->status === 'confirmed' ? ['confirmed', 'New lesson booked'] : ['new', 'Lesson to confirm'];
         $people = self::coachUsers($booking->coach_id)->merge(self::admins());
-        self::send($people->except($actor->id), $kind, $title, $booking);
+        self::send($people->except($actor->id), 'confirmed', 'New lesson booked', $booking);
     }
 
     public static function bookingChanged(Booking $booking, User $actor, string $previousStatus, ?int $previousCoachId): void
@@ -51,8 +51,7 @@ class Notify
             $booking->status === 'cancelled' => ['cancelled', 'Lesson cancelled'],
             $booking->status === 'done' => ['done', 'Lesson done'],
             $previousStatus === 'done' => ['new', 'Lesson no longer marked as done'],
-            $booking->status === 'confirmed' => ['confirmed', 'Lesson confirmed'],
-            default => ['new', 'Lesson to confirm'],
+            default => ['confirmed', 'Lesson confirmed'],
         };
         self::send($coaches->except($actor->id), $kind, $title, $booking);
         if ($statusChanged) {
@@ -77,7 +76,7 @@ class Notify
     {
         $requests = $confirmed->displacedRequests();
         foreach ($requests as $request) {
-            self::send(self::admins(), 'cancelled', 'Choose a new coach: '.$request->coach->name.' is busy', $request, '/dashboard/bookings?status=pending&assign='.$request->id);
+            self::send(self::admins(), 'cancelled', 'Choose a new coach: '.$request->coach->name.' is busy', $request, '/dashboard/bookings?assign='.$request->id);
         }
 
         return $requests->count();

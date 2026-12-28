@@ -8,14 +8,16 @@ use App\Models\Coach;
 use App\Models\LessonType;
 use App\Models\SessionLength;
 use App\Support\Notify;
+use App\Support\OpenTimes;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 /**
- * Saves a signed-in user's booking request as "pending". The club confirms it on Telegram, then marks it
- * confirmed in the dashboard, which blocks that coach's time on the booking page.
+ * Books a lesson for a signed-in parent. A free time is confirmed at once, without the club; when someone else
+ * has just taken it, nothing is saved (409) and the booking page asks for another time.
  */
 class BookingRequestController extends Controller
 {
@@ -31,7 +33,7 @@ class BookingRequestController extends Controller
             'length' => ['required', 'integer', Rule::in(SessionLength::minutes())],
             'date' => ['required', 'date_format:Y-m-d', 'after_or_equal:today'],
             'start' => ['required', 'date_format:H:i'],
-            'coach' => ['nullable', 'string', Rule::exists('coaches', 'slug')],
+            'coach' => ['required', 'string', Rule::exists('coaches', 'slug')],
             'name' => ['required', 'string', 'max:120'],
             'contact' => ['required', 'string', 'max:120'],
             'swimmer_age' => ['nullable', 'string', 'max:60'],
@@ -40,30 +42,44 @@ class BookingRequestController extends Controller
             'notes' => ['nullable', 'string', 'max:3000'],
         ]);
 
-        if ($isForMe) {
-            $swimmer = $customer->ownSwimmer($data['name'], $data['swimmer_age'] ?? null);
+        $coach = Coach::firstWhere('slug', $data['coach']);
+        $booking = DB::transaction(function () use ($data, $coach, $customer, $swimmer, $isForMe) {
+            $booking = new Booking([
+                'ref' => $data['ref'],
+                'lesson_type_id' => LessonType::where('slug', $data['lesson_type'])->value('id'),
+                'coach_id' => $coach->id,
+                'customer_id' => $customer->id,
+                'date' => $data['date'],
+                'start_time' => $data['start'],
+                'length' => $data['length'],
+                'status' => 'confirmed',
+                'customer_name' => $data['name'],
+                'contact' => $data['contact'],
+                'notes' => $data['notes'] ?? null,
+            ]);
+            if (! OpenTimes::isOpen($booking, $coach)) { // first: it locks the coach
+                return null;
+            }
+            if ($isForMe) {
+                $swimmer = $customer->ownSwimmer($data['name'], $data['swimmer_age'] ?? null);
+            }
+            $swimmer ??= $customer->swimmers()->where('name', $data['swimmer_name'])->first(); // typed, but already on the account
+            $booking->fill([
+                'swimmer_id' => $swimmer?->id,
+                'swimmer_name' => $swimmer ? null : $data['swimmer_name'],
+                'swimmer_age' => $swimmer?->age ?? $data['swimmer_age'] ?? null,
+            ])->save();
+
+            return $booking;
+        }, attempts: 3);
+        if (! $booking) {
+            return response()->json(['message' => 'This time was just taken. Please choose another time.'], 409);
         }
-        $swimmer ??= $customer->swimmers()->where('name', $data['swimmer_name'])->first(); // typed, but already on the account
-        $booking = Booking::create([
-            'ref' => $data['ref'],
-            'lesson_type_id' => LessonType::where('slug', $data['lesson_type'])->value('id'),
-            'coach_id' => $data['coach'] ? Coach::where('slug', $data['coach'])->value('id') : null,
-            'customer_id' => $customer->id,
-            'swimmer_id' => $swimmer?->id,
-            'date' => $data['date'],
-            'start_time' => $data['start'],
-            'length' => $data['length'],
-            'customer_name' => $data['name'],
-            'contact' => $data['contact'],
-            'swimmer_name' => $swimmer ? null : $data['swimmer_name'],
-            'swimmer_age' => $swimmer?->age ?? $data['swimmer_age'] ?? null,
-            'location' => $data['location'] ?? null,
-            'notes' => $data['notes'] ?? null,
-        ]);
 
+        $booking->update(['location' => $data['location'] ?? null]); // looks up a map link, so not while the coach is locked
         $customer->update(['contact' => $data['contact']]); // filled in for them next time
-        Notify::bookingRequested($booking);
+        Notify::bookingMade($booking);
 
-        return response()->json(['saved' => true], 201);
+        return response()->json(['coach' => $coach->name], 201);
     }
 }

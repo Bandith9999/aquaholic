@@ -45,15 +45,17 @@ class DashboardNotificationTest extends TestCase
         return $user->notifications()->get()->pluck('data.title')->all();
     }
 
-    public function test_website_request_tells_admins_and_the_chosen_coach(): void
+    public function test_a_website_booking_tells_admins_and_its_coach(): void
     {
+        $this->travelTo('2030-01-10');
+        $older = $this->booking($this->puch); // still waiting for the same time
         $this->sendAsUser('/bookings', [
             'ref' => 'AQ-300115-ABC', 'lesson_type' => 'private', 'length' => 60, 'date' => '2030-01-15', 'start' => '16:00',
             'coach' => 'puch', 'name' => 'Dara', 'swimmer_name' => 'Dara', 'contact' => '012345678',
         ])->assertCreated();
 
-        $this->assertSame(['New booking request'], $this->titles($this->admin));
-        $this->assertSame(['New lesson request'], $this->titles($this->puch));
+        $this->assertEqualsCanonicalizing(['New lesson booked', 'Choose a new coach: '.$older->coach->name.' is busy'], $this->titles($this->admin));
+        $this->assertSame(['New lesson booked'], $this->titles($this->puch));
         $this->assertSame([], $this->titles($this->imra));
     }
 
@@ -62,7 +64,7 @@ class DashboardNotificationTest extends TestCase
         $this->puch->update(['disabled_at' => now()]);
         $second = User::factory()->create(['role' => 'admin', 'disabled_at' => now()]);
 
-        $this->actingAs($this->admin)->put("/dashboard/bookings/{$this->booking(null)->id}", ['status' => 'pending', 'coach' => 'puch']);
+        $this->actingAs($this->admin)->put("/dashboard/bookings/{$this->booking(null)->id}", ['status' => 'confirmed', 'coach' => 'puch']);
         $this->sendAsUser('/enquiries', ['message' => 'Which day is best?'])->assertCreated();
 
         $this->assertSame([], [...$this->titles($this->puch), ...$this->titles($second)]);
@@ -81,8 +83,8 @@ class DashboardNotificationTest extends TestCase
     {
         $booking = $this->booking(null);
 
-        $this->actingAs($this->admin)->put("/dashboard/bookings/{$booking->id}", ['status' => 'pending', 'coach' => 'puch']);
-        $this->assertSame(['Lesson to confirm'], $this->titles($this->puch));
+        $this->actingAs($this->admin)->put("/dashboard/bookings/{$booking->id}", ['status' => 'confirmed', 'coach' => 'puch']);
+        $this->assertSame(['Lesson confirmed'], $this->titles($this->puch));
 
         $this->actingAs($this->admin)->put("/dashboard/bookings/{$booking->id}", ['status' => 'confirmed', 'coach' => 'imra']);
         $this->assertSame(['Lesson confirmed'], $this->titles($this->imra));

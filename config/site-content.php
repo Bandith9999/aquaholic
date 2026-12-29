@@ -82,7 +82,7 @@ return [
                     'highlight' => $text('Highlighted end of the heading', 'A life skill.'),
                     'text' => $text('Text under the heading', 'Build confidence, strong skills and lifelong water safety.'),
                     'button' => $text('Main button', 'Book a lesson'),
-                    'second_button' => $text('Second button', 'Explore lessons'),
+                    'second_button' => $text('Second button', 'Explore programmes'),
                 ],
             ],
             'facts' => [

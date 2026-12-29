@@ -112,6 +112,7 @@
     'Steady progress': 'ការរីកចម្រើនជាប្រចាំ',
     'Safety around water': 'សុវត្ថិភាពនៅក្នុងទឹក',
     'Explore lessons': 'ស្វែងយល់ពីមេរៀន',
+    'Explore programmes': 'ស្វែងយល់ពីកម្មវិធី',
     'Based in Phnom Penh': 'មានមូលដ្ឋាននៅភ្នំពេញ',
     'A growing team of coaches': 'ក្រុមគ្រូបង្វឹកដែលកំពុងរីកធំ',
     'Our mission': 'បេសកកម្មរបស់យើង',

@@ -15,7 +15,6 @@ export function AccountLinks({ customer, user, onPassword, onPhone }) {
     <>
       <Who customer={customer} user={user} />
       {customer?.isSetUp && <Link href="/account">My lessons</Link>}
-      {customer?.isSetUp && <Link href="/account/swimmers">My swimmers</Link>}
       {user && <Link href="/dashboard">Dashboard</Link>}
       {user?.coach && !customer && <Link href={`/dashboard/coaches/${user.coach.slug}/profile`}>My profile</Link>}
       {customer?.isSetUp && <button type="button" onClick={onPhone}>Change phone number</button>}

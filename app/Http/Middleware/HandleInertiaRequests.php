@@ -61,7 +61,7 @@ class HandleInertiaRequests extends Middleware
             'swimLevels' => fn () => $request->user('web') && $request->is('dashboard', 'dashboard/*') ? Swimmer::LEVELS : null,
             // the signed-in swimmer, and which sign-in buttons work (public pages only)
             'account' => fn () => $request->is('dashboard', 'dashboard/*') ? null : [
-                'customer' => ($customer = $request->user('customer')) ? [...$customer->only(['name', 'contact', 'phone', 'photo']), 'role' => $customer->role(), 'isSetUp' => $customer->isSetUp(), 'asksOldPassword' => ! $request->session()->has('customer_provider')] : null,
+                'customer' => ($customer = $request->user('customer')) ? [...$customer->only(['name', 'contact', 'phone', 'photo']), 'role' => $customer->role(), 'isSetUp' => $customer->isSetUp(), 'asksOldPassword' => $customer->asksOldPassword()] : null,
                 'providers' => SocialSignIn::ready(),
             ],
             'site' => fn () => $request->is('dashboard', 'dashboard/*') ? null : SiteContent::forSite('site'),

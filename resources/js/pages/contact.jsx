@@ -61,7 +61,7 @@ export default function Contact({ content, questions }) {
 
   return (
     <>
-      <Head title="Contact & Booking | Aquaholic Swim Club" />
+      <Head title="Contact | Aquaholic Swim Club" />
       <PageHero crumb="Aquaholic / Contact" content={content.hero} />
       <section className="section contact-sec"><div className="container contact-layout">
       <div className="contact-side">

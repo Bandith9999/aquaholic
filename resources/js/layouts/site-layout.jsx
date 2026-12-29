@@ -5,7 +5,8 @@ import { SPLASH_LEAD, playSplashTap, prepareSplash, splashAt } from '@/lib/splas
 import { AccountLinks, AccountMenu } from '@/components/account-menu';
 import { PhoneDialog } from '@/components/phone-dialog';
 import { PasswordDialog } from '@/components/dashboard/password-dialog';
-import { PinIcon, ChatIcon } from '@/components/icons';
+import { Menu } from '@/components/dashboard/header-menus';
+import { CheckIcon, ChevronDown, PinIcon, ChatIcon } from '@/components/icons';
 import { SocialLinks, activeNetworks } from '@/components/social-links';
 
 const NAV = [
@@ -17,6 +18,8 @@ const NAV = [
   ['/news', 'News'],
   ['/contact', 'Contact'],
 ];
+
+const LANGUAGES = { en: 'English', km: 'ខ្មែរ' };
 
 function setLang(next) {
   if (next === window.AQUA_LANG) return;
@@ -130,13 +133,16 @@ export default function SiteLayout({ children }) {
           </nav>
           <div className="nav-actions">
             <Link className="navcta" href="/book">Book a lesson</Link>
-            <div className="lang-switch" role="group" aria-label="Language" data-no-i18n>
-              <button type="button" lang="en" aria-pressed={lang === 'en'} onClick={() => setLang('en')}>EN</button>
-              <button type="button" lang="km" aria-pressed={lang === 'km'} onClick={() => setLang('km')}>ខ្មែរ</button>
-            </div>
             {isSignedIn
               ? <AccountMenu {...account} />
               : <Link className="nav-signup" href="/sign-in">Log in</Link>}
+            <div className="lang-switch" data-no-i18n>
+              <Menu label={'Language: ' + LANGUAGES[lang]} button={<><span lang={lang}>{lang === 'km' ? LANGUAGES.km : 'EN'}</span><ChevronDown /></>}>
+                {close => Object.entries(LANGUAGES).map(([code, name]) => (
+                  <button key={code} type="button" lang={code} aria-pressed={lang === code} onClick={() => { close(); setLang(code); }}>{name}{lang === code && <CheckIcon />}</button>
+                ))}
+              </Menu>
+            </div>
             <button className="burger" type="button" aria-label={menuOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={menuOpen} aria-controls="navlinks" onClick={() => setMenuOpen(o => !o)}><span /><span /><span /></button>
           </div>
         </div>

@@ -14,9 +14,9 @@ class AccountPasswordController extends Controller
 {
     public function update(Request $request): RedirectResponse
     {
-        $isForgotten = $request->session()->has('customer_provider');
+        $customer = $request->user('customer');
         $data = $request->validate([
-            'current_password' => $isForgotten ? ['nullable'] : ['required', 'string', 'current_password:customer'],
+            'current_password' => $customer->asksOldPassword() ? ['required', 'string', 'current_password:customer'] : ['nullable'],
             'password' => ['required', 'string', 'confirmed', Password::min(8)],
         ], [
             'current_password.current_password' => 'This is not your current password.',
@@ -24,7 +24,6 @@ class AccountPasswordController extends Controller
             'password.min' => 'Use at least 8 characters.',
         ]);
 
-        $customer = $request->user('customer');
         $customer->update(['password' => $data['password']]);
         $customer->setRememberToken(Str::random(60)); // "keep me signed in" ends on other devices
         $customer->save();

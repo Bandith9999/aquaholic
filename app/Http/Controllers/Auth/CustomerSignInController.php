@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\Customer;
+use App\Support\CambodianPhone;
 use App\Support\SocialSignIn;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
@@ -92,18 +93,36 @@ class CustomerSignInController extends Controller
             'last_login_at' => now(),
         ])->save();
 
+        $phone = $customer->isSetUp() ? null : $this->phone($claims);
+        if ($phone && $provider === 'telegram' && $customer->canUsePhone($phone, canClaim: true)) {
+            $customer = $customer->signUpWithPhone($phone); // nothing left to ask
+        }
+
         Auth::guard('customer')->login($customer, remember: true);
         $request->session()->regenerate();
+        $request->session()->put('sign_up_phone', $phone); // filled in for them if the setup page is still needed
         $request->session()->put('customer_provider', $provider); // lets them set a new password without the old one
 
         return redirect($next ?? route('account'));
+    }
+
+    /**
+     * Telegram sends the phone number when the visitor agrees to share it. Numbers from other countries can't be used here.
+     *
+     * @param  array<string, mixed>  $claims
+     */
+    private function phone(array $claims): ?string
+    {
+        $phone = ($claims['phone_number_verified'] ?? true) ? ($claims['phone_number'] ?? null) : null;
+
+        return is_string($phone) || is_int($phone) ? CambodianPhone::normalize((string) $phone) : null;
     }
 
     /** Signs out the swimmer only; a staff login in the same browser stays. */
     public function destroy(Request $request): RedirectResponse
     {
         Auth::guard('customer')->logout();
-        $request->session()->forget(['customer_provider', 'setup_next']);
+        $request->session()->forget(['customer_provider', 'setup_next', 'sign_up_phone']);
         $request->session()->regenerate(true);
         $request->session()->regenerateToken();
 

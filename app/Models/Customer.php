@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\CambodianPhone;
+use App\Support\Notify;
 use Closure;
 use Database\Factories\CustomerFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -37,10 +38,19 @@ class Customer extends Authenticatable
         return $this->password ?? '';
     }
 
-    /** False until they add the phone number and password they log in with next time. */
+    /**
+     * False until they add the phone number and password they log in with next time. With Telegram the number
+     * is enough: Telegram can share it, and they log in there again. They can still set a password later.
+     */
     public function isSetUp(): bool
     {
-        return $this->phone !== null && $this->password !== null;
+        return $this->phone !== null && ($this->password !== null || $this->provider === 'telegram');
+    }
+
+    /** Not right after signing in with Google or Telegram, for when it is forgotten, or when there is none. */
+    public function asksOldPassword(): bool
+    {
+        return $this->password !== null && ! session()->has('customer_provider');
     }
 
     /** Added by an admin; the parent has not signed up with the phone number yet. */
@@ -86,6 +96,29 @@ class Customer extends Authenticatable
         });
     }
 
+    /** Whether no other account has this number. While signing up, one an admin added is fine too. */
+    public function canUsePhone(string $phone, bool $canClaim = false): bool
+    {
+        return self::where('phone', $phone)->whereKeyNot($this->id)->doesntExist() || ($canClaim && self::waitingFor($phone));
+    }
+
+    /**
+     * Finishes signing up with this number. Returns the account that is theirs from now on: the one an admin
+     * added for the number, or else this one.
+     */
+    public function signUpWithPhone(string $phone): self
+    {
+        $account = self::waitingFor($phone) ?? $this;
+        if ($account !== $this) {
+            $account->claimBy($this);
+            Notify::accountClaimed($account);
+        }
+        $account->changePhone($phone);
+        $account->connectBookings();
+
+        return $account;
+    }
+
     /**
      * A Cambodian mobile number that no other account uses. While signing up, the number of an account
      * an admin added is fine too: it becomes theirs.
@@ -98,7 +131,7 @@ class Customer extends Authenticatable
             $phone = CambodianPhone::normalize($value);
             if (! $phone) {
                 $fail('Enter a Cambodian mobile number, for example 012 345 678.');
-            } elseif (self::where('phone', $phone)->whereKeyNot($this->id)->exists() && ! ($canClaim && self::waitingFor($phone))) {
+            } elseif (! $this->canUsePhone($phone, $canClaim)) {
                 $fail('This phone number is already used by another account.');
             }
         }];

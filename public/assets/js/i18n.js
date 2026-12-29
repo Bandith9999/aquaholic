@@ -424,7 +424,7 @@
     'Read more about how we teach on our Approach page.': 'អានបន្ថែមអំពីរបៀបដែលយើងបង្រៀន នៅលើទំព័រវិធីសាស្ត្ររបស់យើង',
 
     /* ---- contact ---- */
-    'Contact & Booking | Aquaholic Swim Club': 'ទំនាក់ទំនង និងការកក់ | Aquaholic Swim Club',
+    'Contact | Aquaholic Swim Club': 'ទំនាក់ទំនង | Aquaholic Swim Club',
     'Aquaholic / Contact': 'Aquaholic / ទំនាក់ទំនង',
     'Tell us about your swimmer.': 'ប្រាប់យើងអំពីអ្នកហែលទឹករបស់អ្នក',
     "Share a few details and we'll suggest a lesson.": 'ចែករំលែកព័ត៌មានបន្តិច ហើយយើងនឹងណែនាំមេរៀនដែលសមស្រប',

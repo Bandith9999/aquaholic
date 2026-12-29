@@ -26,7 +26,7 @@ class SocialSignIn
             'issuer' => 'https://oauth.telegram.org',
             'authorize' => 'https://oauth.telegram.org/auth',
             'token' => 'https://oauth.telegram.org/token',
-            'scope' => 'openid profile',
+            'scope' => 'openid profile phone',
             'extra' => [],
         ],
     ];

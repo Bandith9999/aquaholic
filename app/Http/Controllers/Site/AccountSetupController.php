@@ -3,9 +3,7 @@
 namespace App\Http\Controllers\Site;
 
 use App\Http\Controllers\Controller;
-use App\Models\Customer;
 use App\Support\CambodianPhone;
-use App\Support\Notify;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -19,7 +17,7 @@ use Inertia\Response;
  */
 class AccountSetupController extends Controller
 {
-    public function show(): Response|RedirectResponse
+    public function show(Request $request): Response|RedirectResponse
     {
         $customer = Auth::guard('customer')->user();
         if (! $customer) {
@@ -29,7 +27,7 @@ class AccountSetupController extends Controller
             return redirect()->route('account');
         }
 
-        return Inertia::render('account-setup', ['phone' => CambodianPhone::normalize($customer->contact)]);
+        return Inertia::render('account-setup', ['phone' => $request->session()->get('sign_up_phone') ?? CambodianPhone::normalize($customer->contact)]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -47,16 +45,12 @@ class AccountSetupController extends Controller
             'password.min' => 'Use at least 8 characters.',
         ]);
 
-        $phone = CambodianPhone::normalize($data['phone']);
-        if ($waiting = Customer::waitingFor($phone)) {
-            $waiting->claimBy($customer);
-            $customer = $waiting;
-            Auth::guard('customer')->login($customer, remember: true);
-            Notify::accountClaimed($customer);
+        $account = $customer->signUpWithPhone(CambodianPhone::normalize($data['phone']));
+        $account->update(['password' => $data['password']]);
+        if (! $account->is($customer)) {
+            Auth::guard('customer')->login($account, remember: true);
         }
-        $customer->update(['password' => $data['password']]);
-        $customer->changePhone($phone);
-        $customer->connectBookings();
+        $request->session()->forget('sign_up_phone');
 
         return redirect($request->session()->pull('setup_next') ?? route('account'));
     }

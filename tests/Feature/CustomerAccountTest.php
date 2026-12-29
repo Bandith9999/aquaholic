@@ -136,6 +136,82 @@ class CustomerAccountTest extends TestCase
         Http::assertNothingSent();
     }
 
+    /** @param  array<string, mixed>  $claims */
+    #[DataProvider('telegramPhones')]
+    public function test_telegram_parents_who_share_their_number_skip_the_setup_page(array $claims, ?string $phone): void
+    {
+        $lesson = Booking::create(['ref' => 'A', 'lesson_type_id' => LessonType::value('id'), 'date' => '2030-01-15', 'start_time' => '15:00', 'length' => 30,
+            'customer_name' => 'Dara', 'contact' => '012 345 678', 'status' => 'confirmed']);
+        $this->signInWith('telegram', ['preferred_username' => 'dara_swims', ...$claims], '/book')->assertRedirect('/book');
+
+        $customer = Customer::sole();
+        $this->assertSame([$phone, null, '@dara_swims'], [$customer->phone, $customer->password, $customer->contact]);
+        $this->assertSame($phone ? $customer->id : null, $lesson->refresh()->customer_id);
+        $phone ? $this->get('/account')->assertOk() : $this->get('/account')->assertRedirect('/account/setup');
+    }
+
+    public function test_a_shared_telegram_number_opens_the_account_an_admin_added(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $added = Customer::factory()->unclaimed()->create(['phone' => '012345678']);
+
+        $this->signInWith('telegram', ['phone_number' => '85512345678'])->assertRedirect('/account');
+
+        $this->assertSame([$added->id, 'telegram', '777'], [Customer::sole()->id, $added->refresh()->provider, $added->provider_id]);
+        $this->assertAuthenticatedAs($added, 'customer');
+        $this->get('/account')->assertOk();
+        $this->assertSame('Parent signed up', $admin->notifications()->sole()->data['title']);
+    }
+
+    public function test_a_shared_telegram_number_of_another_parent_is_not_taken_over(): void
+    {
+        $other = Customer::factory()->create(['phone' => '012345678']);
+
+        $this->signInWith('telegram', ['phone_number' => '85512345678']);
+
+        $this->assertNull(Customer::firstWhere('provider', 'telegram')->phone);
+        $this->assertSame('google', $other->refresh()->provider);
+        $this->get('/account')->assertRedirect('/account/setup');
+        $this->post('/account/setup', ['phone' => '012345678', 'password' => 'swim-fast-1', 'password_confirmation' => 'swim-fast-1'])
+            ->assertSessionHasErrors(['phone' => 'This phone number is already used by another account.']);
+    }
+
+    public function test_signing_in_with_telegram_again_keeps_a_changed_number(): void
+    {
+        $customer = Customer::factory()->create(['provider' => 'telegram', 'provider_id' => '777', 'phone' => '011222333']);
+
+        $this->signInWith('telegram', ['phone_number' => '85512345678'])->assertRedirect('/account');
+
+        $this->assertSame('011222333', $customer->refresh()->phone);
+    }
+
+    public function test_telegram_parents_without_a_password_can_set_one_and_then_log_in_by_phone(): void
+    {
+        $customer = Customer::factory()->create(['provider' => 'telegram', 'phone' => '012345678', 'password' => null]);
+        $this->post('/login', ['username' => '012345678', 'password' => 'swim-fast-1'])->assertSessionHasErrors('username');
+
+        // kept signed in from an earlier day: there is no old password to ask for
+        $this->actingAs($customer, 'customer')->get('/account')
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('account.customer.isSetUp', true)->where('account.customer.asksOldPassword', false));
+        $this->put('/account/password', ['password' => 'swim-fast-1', 'password_confirmation' => 'swim-fast-1'])->assertSessionHasNoErrors();
+        $this->put('/account/password', ['password' => 'swim-fast-2', 'password_confirmation' => 'swim-fast-2'])->assertSessionHasErrors('current_password');
+
+        $this->post('/sign-out');
+        $this->post('/login', ['username' => '012345678', 'password' => 'swim-fast-1'])->assertRedirect('/account');
+    }
+
+    /** @return array<string, array{array<string, mixed>, ?string}> */
+    public static function telegramPhones(): array
+    {
+        return [
+            'with plus' => [['phone_number' => '+85512345678'], '012345678'],
+            'without plus' => [['phone_number' => '85512345678'], '012345678'],
+            'another country' => [['phone_number' => '+66812345678'], null],
+            'not shared' => [[], null],
+            'not verified' => [['phone_number' => '85512345678', 'phone_number_verified' => false], null],
+        ];
+    }
+
     public function test_a_refusal_by_telegram_is_logged_with_its_reason(): void
     {
         Exceptions::fake();

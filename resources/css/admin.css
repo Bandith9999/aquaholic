@@ -559,4 +559,5 @@ html body .cal-avatar{flex:none;width:40px;height:40px;border-radius:50%;border:
 .hs-level{margin:0 0 12px}
 .hs .ac-staff{margin:0 0 16px}
 
+.d-table .an-text{min-width:220px;white-space:pre-line;overflow-wrap:anywhere}
 .qa-answer{margin:8px 0;padding:10px 14px;border-radius:10px;background:#eef9ff;white-space:pre-line;overflow-wrap:anywhere}

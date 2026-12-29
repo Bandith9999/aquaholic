@@ -43,11 +43,11 @@ class TelegramWebhookController extends Controller
             return 'To get lesson messages here, open My lessons on our website and press Connect Telegram.';
         }
         if (in_array($text, ['/start', '/stop'], true)) {
-            $customer->update(['telegram_off' => $text === '/start' ? null : ParentTelegram::KINDS]);
+            $customer->update(['telegram_stopped' => $text === '/stop']);
         }
 
-        return array_diff(ParentTelegram::KINDS, $customer->telegram_off ?? [])
-            ? 'Lesson messages are on. Send /stop to turn them off.'
-            : 'Lesson messages are off. Send /start to turn them on.';
+        return $customer->telegram_stopped
+            ? 'Messages are off. Send /start to turn them on.'
+            : 'Messages are on. Send /stop to turn them off.';
     }
 }

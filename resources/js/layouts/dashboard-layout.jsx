@@ -60,6 +60,7 @@ export default function DashboardLayout({ title, actions, children }) {
     ['People', [
       ['/dashboard/customers', 'Parent accounts'],
       ['/dashboard/users', 'Staff accounts'],
+      ['/dashboard/announcements', 'Announcements'],
     ], TeamIcon],
     ['Website', [
       ['/dashboard/website', 'Website pages'],

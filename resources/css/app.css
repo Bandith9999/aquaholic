@@ -2024,10 +2024,6 @@ html body .bk-fields .bk-pill{flex:0 1 auto;min-width:0;border-radius:999px;over
 .acc-telegram>div{flex:1 1 200px}
 .acc-telegram b,.acc-telegram span{display:block}
 .acc-telegram span{color:var(--muted,#4b5d78);font-size:.92rem}
-.acc-telegram p{display:flex;flex-wrap:wrap;flex:1 0 100%;gap:6px 24px;margin:0;padding-top:8px;border-top:1px solid #d5e9f6}
-.acc-telegram label{display:flex;align-items:center;gap:9px;min-height:36px;cursor:pointer}
-.acc-telegram input{width:20px;height:20px;accent-color:var(--outline)}
-.acc-telegram label span{color:var(--navy);font-size:1rem}
 .acc-offer>svg{width:52px;height:52px;margin-bottom:10px;color:#1f7fb8}
 .acc-offer .d-btn{width:100%;min-height:50px;justify-content:center}
 .acc-skip{display:inline-block;margin-top:14px;padding:8px 12px;color:var(--outline);font-weight:700}

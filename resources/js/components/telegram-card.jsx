@@ -1,9 +1,7 @@
-/* On My lessons: connect the club's Telegram bot, and choose which messages it sends. */
+/* On My lessons: connect the club's Telegram bot, or disconnect it. */
 import { router } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import { TelegramIcon } from '@/components/icons';
-
-const KINDS = [['booking', 'New lessons'], ['reminder', 'Reminders'], ['change', 'Changes']];
 
 /* Opens the bot in a new tab; this page then looks whether they pressed START. */
 export function useTelegramConnect(isConnected) {
@@ -22,19 +20,15 @@ export function useTelegramConnect(isConnected) {
 
 export function TelegramCard({ telegram }) {
   const { isWaiting, setIsWaiting, link } = useTelegramConnect(telegram.isConnected);
-  const options = { preserveScroll: true, preserveState: true };
 
   return (
     <div className="acc-telegram">
       <TelegramIcon />
       <div><b>Lesson messages on Telegram</b>
-        <span role="status">{telegram.isConnected ? 'Connected' : isWaiting ? 'Press START in Telegram to finish.' : 'Not connected'}</span></div>
+        <span role="status">{telegram.isConnected ? (telegram.isOn ? 'Connected' : 'Messages are off. Send /start to the bot.') : isWaiting ? 'Press START in Telegram to finish.' : 'Not connected'}</span></div>
       {telegram.isConnected
-        ? <button type="button" className="d-btn ghost small" onClick={() => { setIsWaiting(false); router.delete('/account/telegram', options); }}>Disconnect</button>
+        ? <button type="button" className="d-btn ghost small" onClick={() => { setIsWaiting(false); router.delete('/account/telegram', { preserveScroll: true, preserveState: true }); }}>Disconnect</button>
         : link('d-btn small')}
-      {telegram.isConnected && <p>{KINDS.map(([kind, label]) => (
-        <label key={kind}><input type="checkbox" checked={telegram.on[kind]} onChange={e => router.put('/account/telegram', { kind, on: e.target.checked }, options)} /><span>{label}</span></label>
-      ))}</p>}
     </div>
   );
 }

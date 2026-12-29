@@ -63,7 +63,6 @@ Route::middleware('customer.setup')->group(function () {
     Route::controller(AccountTelegramController::class)->prefix('/account/telegram')->name('account.telegram')->middleware(['auth:customer', 'throttle:20,1'])->group(function () {
         Route::get('/', 'connect');
         Route::get('/offer', 'offer')->withoutMiddleware('throttle:20,1')->name('.offer');
-        Route::put('/', 'update')->name('.update');
         Route::delete('/', 'destroy')->name('.destroy');
     });
     Route::put('/account/password', [AccountPasswordController::class, 'update'])->middleware(['auth:customer', 'throttle:10,1'])->name('account.password');
@@ -140,6 +139,7 @@ Route::middleware(['auth:web', 'auth.session'])->prefix('dashboard')->name('dash
         Route::resource('bookings', Admin\BookingController::class)->only(['index', 'destroy']);
         Route::resource('enquiries', Admin\EnquiryController::class)->only(['index', 'update', 'destroy']);
         Route::put('/enquiries/{enquiry}/answer', [Admin\EnquiryController::class, 'answer'])->name('enquiries.answer');
+        Route::resource('announcements', Admin\AnnouncementController::class)->only(['index', 'store']);
         Route::resource('news', Admin\NewsPostController::class)->except(['show'])->parameters(['news' => 'newsPost']);
         Route::get('/prices', [Admin\LessonTypeController::class, 'index'])->name('prices.index');
         Route::put('/prices', [Admin\LessonTypeController::class, 'update'])->name('prices.update');

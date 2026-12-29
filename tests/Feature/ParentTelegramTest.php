@@ -9,6 +9,7 @@ use App\Models\LessonType;
 use App\Models\User;
 use App\Support\ParentTelegram;
 use Database\Seeders\SiteSeeder;
+use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
@@ -86,7 +87,7 @@ class ParentTelegramTest extends TestCase
 
         $this->assertSame(555, $customer->refresh()->telegram_chat_id);
         $this->assertNotNull($customer->telegram_connected_at);
-        $this->get('/account')->assertInertia(fn (AssertableInertia $page) => $page->where('telegram', ['isConnected' => true, 'on' => ['booking' => true, 'reminder' => true, 'change' => true]]));
+        $this->get('/account')->assertInertia(fn (AssertableInertia $page) => $page->where('telegram', ['isConnected' => true, 'isOn' => true]));
 
         // the code works once
         $this->write('/start '.$code, 666)->assertSee('too old');
@@ -162,32 +163,13 @@ class ParentTelegramTest extends TestCase
             ->assertInertia(fn (AssertableInertia $page) => $page->where('customers.data.0.hasTelegramBot', true)->where('customers.data.0.provider', 'google')->missing('customers.data.0.telegram_chat_id'));
     }
 
-    public function test_each_kind_of_message_can_be_turned_off(): void
-    {
-        $customer = $this->connected();
-        $lesson = $this->lesson($customer);
-        $turn = fn (string $kind, bool $on) => $this->actingAs($customer, 'customer')->put('/account/telegram', ['kind' => $kind, 'on' => $on]);
-        $turn('payment', false)->assertSessionHasErrors('kind');
-        $turn('reminder', false)->assertSessionHasNoErrors();
-        $turn('reminder', false);
-        $this->assertSame(['reminder'], $customer->refresh()->telegram_off);
-
-        $this->artisan('lessons:remind')->expectsOutput('0 reminders sent.');
-        app('auth')->shouldUse('web');
-        $this->actingAs(User::factory()->create(['role' => 'admin']))->put("/dashboard/bookings/{$lesson->id}", ['status' => 'cancelled', 'cancelled_by' => 'club', 'cancel_reason' => 'Rain']);
-        $this->assertSame(['Lesson cancelled'], $this->titles());
-
-        $turn('reminder', true);
-        $this->assertTrue($customer->refresh()->getsTelegram('reminder'));
-    }
-
     public function test_messages_are_turned_off_and_on_in_the_bot_and_disconnected_on_the_website(): void
     {
         $customer = $this->connected();
         $this->write('/stop')->assertSee('are off');
-        $this->assertFalse($customer->refresh()->getsTelegram('booking'));
+        $this->assertFalse($customer->refresh()->getsTelegram());
         $this->write('/start')->assertSee('are on');
-        $this->assertTrue($customer->refresh()->getsTelegram('booking'));
+        $this->assertTrue($customer->refresh()->getsTelegram());
 
         $this->actingAs($customer, 'customer')->delete('/account/telegram')->assertRedirect();
         $this->assertNull($customer->refresh()->telegram_chat_id);
@@ -239,9 +221,9 @@ class ParentTelegramTest extends TestCase
         $cancel = fn (Booking $lesson) => $this->actingAs($admin)->put("/dashboard/bookings/{$lesson->id}", ['status' => 'cancelled', 'cancelled_by' => 'club', 'cancel_reason' => 'Rain'])->assertSessionHasNoErrors();
 
         $cancel($past);
-        $customer->update(['telegram_off' => ParentTelegram::KINDS]);
+        $customer->update(['telegram_stopped' => true]);
         $cancel($coming);
-        $customer->update(['telegram_off' => null, 'disabled_at' => now()]);
+        $customer->update(['telegram_stopped' => false, 'disabled_at' => now()]);
         $this->artisan('lessons:remind')->assertSuccessful();
 
         Http::assertNothingSent();
@@ -264,7 +246,7 @@ class ParentTelegramTest extends TestCase
     public function test_reminders_run_at_six_in_the_evening(): void
     {
         $this->artisan('schedule:list')->expectsOutputToContain('lessons:remind');
-        $event = collect(app(Schedule::class)->events())->sole();
+        $event = collect(app(Schedule::class)->events())->sole(fn (Event $event) => str_contains($event->command, 'lessons:remind'));
 
         $this->assertTrue($event->isDue($this->app));
         $this->travel(1)->hours();

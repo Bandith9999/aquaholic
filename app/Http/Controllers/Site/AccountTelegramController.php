@@ -7,11 +7,10 @@ use App\Http\Controllers\Controller;
 use App\Support\ParentTelegram;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** Parents connect the club's Telegram bot, and choose which messages they get. */
+/** Parents connect or disconnect the club's Telegram bot. */
 class AccountTelegramController extends Controller
 {
     /** Shown once after signing up. They can skip it and connect later on My lessons. */
@@ -29,16 +28,6 @@ class AccountTelegramController extends Controller
         abort_unless(ParentTelegram::isReady(), 404);
 
         return redirect()->away(ParentTelegram::connectUrl($request->user('customer')));
-    }
-
-    public function update(Request $request): RedirectResponse
-    {
-        $data = $request->validate(['kind' => ['required', Rule::in(ParentTelegram::KINDS)], 'on' => ['required', 'boolean']]);
-        $customer = $request->user('customer');
-        $off = array_diff($customer->telegram_off ?? [], [$data['kind']]);
-        $customer->update(['telegram_off' => $request->boolean('on') ? array_values($off) : [...array_values($off), $data['kind']]]);
-
-        return back();
     }
 
     public function destroy(Request $request): RedirectResponse

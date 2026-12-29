@@ -26,7 +26,7 @@ class Notify
         $coaches = self::coachUsers($booking->coach_id);
         self::send($coaches->merge(self::admins()), 'confirmed', 'New lesson booked', $booking);
         self::coachNeeded($booking);
-        ParentTelegram::tell($booking, 'booking', 'Lesson confirmed');
+        ParentTelegram::tell($booking, 'Lesson confirmed');
     }
 
     /** A lesson added by hand in the dashboard. */
@@ -34,7 +34,7 @@ class Notify
     {
         $people = self::coachUsers($booking->coach_id)->merge(self::admins());
         self::send($people->except($actor->id), 'confirmed', 'New lesson booked', $booking);
-        ParentTelegram::tell($booking, 'booking', 'Lesson confirmed');
+        ParentTelegram::tell($booking, 'Lesson confirmed');
     }
 
     public static function bookingChanged(Booking $booking, User $actor, string $previousStatus, ?int $previousCoachId): void
@@ -51,10 +51,10 @@ class Notify
         }
 
         match (true) {
-            $booking->status === 'cancelled' => ParentTelegram::tell($booking, 'change', 'Lesson cancelled'),
+            $booking->status === 'cancelled' => ParentTelegram::tell($booking, 'Lesson cancelled'),
             $booking->status === 'done' || $previousStatus === 'done' => null, // nothing for the parent to do
-            $statusChanged => ParentTelegram::tell($booking, 'booking', 'Lesson confirmed'),
-            default => ParentTelegram::tell($booking, 'change', 'Your lesson has a new coach'),
+            $statusChanged => ParentTelegram::tell($booking, 'Lesson confirmed'),
+            default => ParentTelegram::tell($booking, 'Your lesson has a new coach'),
         };
 
         [$kind, $title] = match (true) {
@@ -81,7 +81,7 @@ class Notify
     public static function bookingDeleted(Booking $booking): void
     {
         if (in_array($booking->status, ['pending', 'confirmed'], true)) {
-            ParentTelegram::tell($booking, 'change', 'Lesson cancelled');
+            ParentTelegram::tell($booking, 'Lesson cancelled');
         }
     }
 

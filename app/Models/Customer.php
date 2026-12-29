@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\DB;
  * A swimmer or parent who signed up with Google or Telegram, or was added by an admin with their phone number.
  * Has no access to the dashboard.
  */
-#[Fillable(['provider', 'provider_id', 'name', 'photo', 'email', 'contact', 'phone', 'password', 'last_login_at', 'disabled_at', 'telegram_chat_id', 'telegram_connected_at', 'telegram_off'])]
+#[Fillable(['provider', 'provider_id', 'name', 'photo', 'email', 'contact', 'phone', 'password', 'last_login_at', 'disabled_at', 'telegram_chat_id', 'telegram_connected_at', 'telegram_stopped'])]
 #[Hidden(['password', 'remember_token', 'telegram_chat_id'])]
 class Customer extends Authenticatable
 {
@@ -30,7 +30,7 @@ class Customer extends Authenticatable
     protected function casts(): array
     {
         return ['last_login_at' => 'datetime', 'disabled_at' => 'datetime', 'password' => 'hashed',
-            'telegram_chat_id' => 'integer', 'telegram_connected_at' => 'datetime', 'telegram_off' => 'array'];
+            'telegram_chat_id' => 'integer', 'telegram_connected_at' => 'datetime', 'telegram_stopped' => 'boolean'];
     }
 
     /** New accounts have no password yet, but Laravel only keeps people signed in when this is a string. */
@@ -54,10 +54,10 @@ class Customer extends Authenticatable
         return $this->password !== null && ! session()->has('customer_provider');
     }
 
-    /** Whether the club's bot writes to them about this kind of news (ParentTelegram::KINDS). */
-    public function getsTelegram(string $kind): bool
+    /** Whether the club's bot writes to them: connected, and not stopped with /stop in the bot. */
+    public function getsTelegram(): bool
     {
-        return $this->telegram_chat_id !== null && $this->disabled_at === null && ! in_array($kind, $this->telegram_off ?? [], true);
+        return $this->telegram_chat_id !== null && ! $this->telegram_stopped && $this->disabled_at === null;
     }
 
     public function disconnectTelegram(): void

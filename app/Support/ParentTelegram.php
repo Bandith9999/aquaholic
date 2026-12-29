@@ -14,15 +14,12 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 /**
- * Lesson messages to parents from the club's Telegram bot. A bot can only write to people who pressed START, so
+ * Lesson messages and announcements to parents from the club's Telegram bot. A bot can only write to people who pressed START, so
  * parents connect first: the website opens the bot with a one-time code, and the bot sends it back to
  * TelegramWebhookController together with their chat.
  */
 class ParentTelegram
 {
-    /** What parents can turn on and off: a new lesson, the evening before it, and a new time, a new coach or a cancellation. */
-    public const KINDS = ['booking', 'reminder', 'change'];
-
     private const CODE_MINUTES = 15;
 
     public static function isReady(): bool
@@ -39,16 +36,13 @@ class ParentTelegram
     }
 
     /**
-     * For the website: whether they are connected and which messages are on. Null without a bot.
+     * For the website: whether they are connected, and did not send /stop. Null without a bot.
      *
-     * @return array{isConnected: bool, on: array<string, bool>}|null
+     * @return array{isConnected: bool, isOn: bool}|null
      */
     public static function status(Customer $customer): ?array
     {
-        return self::isReady() ? [
-            'isConnected' => $customer->telegram_chat_id !== null,
-            'on' => collect(self::KINDS)->mapWithKeys(fn (string $kind) => [$kind => ! in_array($kind, $customer->telegram_off ?? [], true)])->all(),
-        ] : null;
+        return self::isReady() ? ['isConnected' => $customer->telegram_chat_id !== null, 'isOn' => ! $customer->telegram_stopped] : null;
     }
 
     /** Opens the bot. The code in it is random, works once and only for a short time. */
@@ -69,7 +63,7 @@ class ParentTelegram
         }
         DB::transaction(function () use ($customer, $chatId) {
             Customer::where('telegram_chat_id', $chatId)->whereKeyNot($customer->id)->get()->each->disconnectTelegram(); // one account for each chat
-            $customer->update(['telegram_chat_id' => $chatId, 'telegram_connected_at' => now()]);
+            $customer->update(['telegram_chat_id' => $chatId, 'telegram_connected_at' => now(), 'telegram_stopped' => false]);
         });
 
         return $customer;
@@ -82,9 +76,9 @@ class ParentTelegram
     }
 
     /** After the page is answered, so nobody waits for Telegram. Past lessons are not worth a message. */
-    public static function tell(Booking $booking, string $kind, string $title, ?string $more = null): void
+    public static function tell(Booking $booking, string $title, ?string $more = null): void
     {
-        if (self::isReady() && ! $booking->startsAt()->isPast() && $booking->customer?->getsTelegram($kind)) {
+        if (self::isReady() && ! $booking->startsAt()->isPast() && $booking->customer?->getsTelegram()) {
             $customer = $booking->customer;
             $text = self::text($booking, $title, $more); // now: the lesson may be gone by then
             defer(fn () => self::send($customer, $text))->always();
@@ -93,7 +87,7 @@ class ParentTelegram
 
     public static function moved(Booking $booking, Carbon $previous): void
     {
-        self::tell($booking, 'change', 'Lesson moved to a new time', 'Was: '.$previous->format('D j M, g:i A'));
+        self::tell($booking, 'Lesson moved to a new time', 'Was: '.$previous->format('D j M, g:i A'));
     }
 
     public static function text(Booking $booking, string $title, ?string $more = null): string

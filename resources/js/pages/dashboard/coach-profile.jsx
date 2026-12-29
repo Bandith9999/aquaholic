@@ -6,6 +6,7 @@ import { Field, ImageList, ImagePicker, ListEditor } from '@/components/dashboar
 export default function CoachProfile({ coach }) {
   const { auth } = usePage().props;
   const isAdmin = auth.user.role === 'admin';
+  const { telegram } = auth.user; // once connected, it is only in the profile menu
   const form = useForm({
     name: coach.name, role: coach.role,
     bio: coach.bio.length ? coach.bio : [''],
@@ -30,7 +31,7 @@ export default function CoachProfile({ coach }) {
 
   return (
     <form className="dash-form" onSubmit={submit}>
-      {auth.user.telegram && auth.user.coach?.slug === coach.id && <StaffTelegram />}
+      {telegram && !(telegram.isConnected && telegram.isOn) && auth.user.coach?.slug === coach.id && <StaffTelegram />}
       <div className="panel">
         <h2>Name and role</h2>
         <div className="df-grid">

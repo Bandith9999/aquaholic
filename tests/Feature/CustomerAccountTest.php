@@ -10,6 +10,7 @@ use App\Models\User;
 use Database\Seeders\SiteSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
@@ -129,6 +130,24 @@ class CustomerAccountTest extends TestCase
 
         $this->assertGuest('customer');
         Http::assertNothingSent();
+    }
+
+    public function test_opening_the_callback_directly_shows_the_sign_in_page_without_an_error(): void
+    {
+        Exceptions::fake();
+
+        $this->get('/auth/google/callback')->assertRedirect('/sign-in')->assertSessionHasNoErrors();
+        Exceptions::assertNothingReported();
+    }
+
+    public function test_reloading_the_callback_after_signing_in_keeps_the_parent_signed_in(): void
+    {
+        Exceptions::fake();
+        $this->signInWith('google');
+
+        $this->get('/auth/google/callback?code=abc&state=used')->assertRedirect('/account')->assertSessionHasNoErrors();
+        $this->assertAuthenticated('customer');
+        Exceptions::assertNothingReported();
     }
 
     public function test_the_google_picture_is_saved_and_kept_up_to_date(): void

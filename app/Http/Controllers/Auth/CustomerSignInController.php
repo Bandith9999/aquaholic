@@ -60,11 +60,17 @@ class CustomerSignInController extends Controller
     public function callback(Request $request, string $provider): RedirectResponse
     {
         abort_unless(SocialSignIn::isReady($provider), 404);
+        if (! $request->hasAny(['state', 'code', 'error'])) { // opened directly, e.g. by a search engine
+            return redirect()->route('sign-in');
+        }
         $next = $request->session()->pull('sign_in_next');
 
         try {
             $claims = SocialSignIn::claims($request, $provider);
         } catch (RuntimeException|RequestException|ConnectionException $e) {
+            if (Auth::guard('customer')->check()) { // the same answer again: they went back or reloaded after signing in
+                return redirect($next ?? route('account'));
+            }
             if (! $request->has('error')) { // "error" is sent when the visitor pressed cancel
                 report($e);
             }

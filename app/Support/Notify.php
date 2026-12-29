@@ -54,17 +54,19 @@ class Notify
         self::send(self::admins(), 'new', 'Payment to check: $'.number_format((float) $payment->amount, 2), $payment->booking, '/dashboard/bookings?booking='.$payment->booking_id, '. '.$payment->reason);
     }
 
-    /** A lesson added by hand in the dashboard. Weekly lessons are one message. */
-    public static function bookingAdded(Booking $booking, User $actor, bool $isWeekly = false): void
+    /**
+     * Lessons added by hand in the dashboard. More days, or every week, are still one message.
+     *
+     * @param  Collection<int, Booking>  $lessons  the first one first
+     */
+    public static function bookingAdded(Collection $lessons, User $actor, bool $isWeekly = false): void
     {
-        $people = self::coachUsers($booking->coach_id)->merge(self::admins())->except($actor->id);
-        if ($isWeekly) {
-            self::send($people, 'confirmed', 'New weekly lesson booked', $booking, more: '. Every week');
-            TelegramBot::tell($booking, 'Weekly lessons confirmed', 'Every '.$booking->date->format('l').' at this time');
-        } else {
-            self::send($people, 'confirmed', 'New lesson booked', $booking);
-            TelegramBot::tell($booking, 'Lesson confirmed');
-        }
+        $first = $lessons->first();
+        $others = $lessons->slice(1)->map(fn (Booking $lesson) => $lesson->date->format('D j M').' at '.substr($lesson->start_time, 0, 5))->join(', ', ' and ');
+        $more = array_filter([$others ? 'Also '.$others : null, $isWeekly ? 'Every week' : null]);
+        $people = self::coachUsers($first->coach_id)->merge(self::admins())->except($actor->id);
+        self::send($people, 'confirmed', $isWeekly ? 'New weekly lesson booked' : ($others ? 'New lessons booked' : 'New lesson booked'), $first, more: implode('', array_map(fn (string $text) => '. '.$text, $more)));
+        TelegramBot::tell($first, $isWeekly ? 'Weekly lessons confirmed' : ($others ? 'Lessons confirmed' : 'Lesson confirmed'), implode("\n", $more) ?: null);
     }
 
     /** The same lesson every week was stopped; this is the last one. */

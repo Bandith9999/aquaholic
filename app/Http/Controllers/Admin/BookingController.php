@@ -11,9 +11,12 @@ use App\Models\SessionLength;
 use App\Models\Swimmer;
 use App\Models\WeeklyBooking;
 use App\Support\CambodianPhone;
+use App\Support\MapPlace;
 use App\Support\Notify;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -24,6 +27,9 @@ use Inertia\Response;
 /** Bookings: admins manage all, coaches their own. A lesson is confirmed as soon as it is booked; pending is only one that still needs a coach. */
 class BookingController extends Controller
 {
+    /** How many days one new booking can have. */
+    private const MAX_DAYS = 7;
+
     public function index(Request $request): Response
     {
         $status = $request->query('status', 'upcoming');
@@ -76,7 +82,7 @@ class BookingController extends Controller
         return ' '.($count === 1 ? '1 other lesson' : $count.' other lessons').' at this time '.($count === 1 ? 'needs' : 'need').' a new coach'.($isAdmin ? '.' : ': the admin has been told.');
     }
 
-    /** Add a lesson by hand, or the same one every week until it is stopped. Admins choose the coach; a coach books only for themselves. */
+    /** Add a lesson by hand, on one or more days, once or every week until it is stopped. Admins choose the coach; a coach books only for themselves. */
     public function store(Request $request): RedirectResponse
     {
         Gate::authorize('create', Booking::class);
@@ -94,7 +100,12 @@ class BookingController extends Controller
             'notes' => ['nullable', 'string', 'max:3000'],
             'swimmer' => [Rule::prohibitedIf(! $isAdmin), 'nullable', 'integer', Rule::exists('swimmers', 'id')],
             'weekly' => ['nullable', 'boolean'],
-        ], ['coach.required' => 'Choose a coach.']);
+            'more' => ['nullable', 'array', 'max:'.(self::MAX_DAYS - 1)], // other days of the same lesson
+            'more.*.date' => ['required', 'date_format:Y-m-d', 'after_or_equal:today'],
+            'more.*.start' => ['required', 'date_format:H:i'],
+        ], ['coach.required' => 'Choose a coach.', 'more.*.date.required' => 'Choose a date.', 'more.*.date.after_or_equal' => 'Choose a day from today.', 'more.*.start.required' => 'Choose a time.']);
+        $isWeekly = $request->boolean('weekly');
+        $this->refuseSameDays($data, $isWeekly);
 
         // from a parent account's page: the lesson goes on that swimmer's record
         $swimmer = isset($data['swimmer']) ? Swimmer::with('customer')->findOrFail($data['swimmer']) : null;
@@ -122,24 +133,70 @@ class BookingController extends Controller
         if (! $swimmer && $phone && $customer = Customer::firstWhere('phone', $phone)) {
             $booking->assignToAccount($customer);
         }
-        if ($coach && $clash = $booking->clashFor($coach)) {
-            throw ValidationException::withMessages(['coach' => $clash]);
-        }
-        $booking->save();
+        $lessons = $this->saveDays($booking, $coach, $data['more'] ?? []);
         if ($swimmer && ! $swimmer->customer->contact) {
             $swimmer->customer->update(['contact' => $data['contact']]);
         }
-        $isWeekly = $request->boolean('weekly');
-        Notify::bookingAdded($booking, $request->user(), $isWeekly);
-        $message = 'Booking '.$booking->ref.' added.'.$this->coachNeeded($booking, $isAdmin);
+        Notify::bookingAdded($lessons, $request->user(), $isWeekly);
+        $all = $lessons;
+        $message = $lessons->count() === 1 ? 'Booking '.$booking->ref.' added.'
+            : $lessons->count().' lessons added: '.$lessons->map(fn (Booking $lesson) => $lesson->date->format('D j M'))->join(', ', ' and ').'.';
         if ($isWeekly) {
-            [$added, $leftOut] = WeeklyBooking::startFrom($booking)->bookAhead();
-            $message = 'Weekly lesson added, every '.$booking->date->format('l').'.'
-                .($leftOut->isEmpty() ? '' : ' Not booked, because the coach is busy: '.$leftOut->map(fn (Booking $lesson) => $lesson->date->format('j M'))->join(', ', ' and ').'.')
-                .$this->coachNeeded($booking, $isAdmin).$added->map(fn (Booking $lesson) => $this->coachNeeded($lesson, $isAdmin))->join('');
+            $leftOut = new Collection;
+            foreach ($lessons as $lesson) {
+                [$added, $busy] = WeeklyBooking::startFrom($lesson)->bookAhead();
+                $all = $all->concat($added);
+                $leftOut = $leftOut->concat($busy);
+            }
+            $message = 'Weekly lesson added, every '.$lessons->map(fn (Booking $lesson) => $lesson->date->format('l'))->unique()->join(', ', ' and ').'.'
+                .($leftOut->isEmpty() ? '' : ' Not booked, because the coach is busy: '.$leftOut->sortBy('date')->map(fn (Booking $lesson) => $lesson->date->format('j M'))->join(', ', ' and ').'.');
         }
 
-        return back()->with('success', $message);
+        return back()->with('success', $message.$all->map(fn (Booking $lesson) => $this->coachNeeded($lesson, $isAdmin))->join(''));
+    }
+
+    /**
+     * Two days in one form can't be the same time, or for weekly lessons the same time on the same weekday.
+     *
+     * @param  array{date: string, start: string, more?: list<array{date: string, start: string}>|null}  $data
+     */
+    private function refuseSameDays(array $data, bool $isWeekly): void
+    {
+        $time = fn (array $day) => date($isWeekly ? 'l' : 'Y-m-d', strtotime($day['date'])).' '.$day['start'];
+        $times = [$time($data)];
+        foreach ($data['more'] ?? [] as $i => $day) {
+            if (in_array($time($day), $times, true)) {
+                throw ValidationException::withMessages(["more.$i.date" => $isWeekly ? 'This weekday and time is already in the list.' : 'This day and time is already in the list.']);
+            }
+            $times[] = $time($day);
+        }
+    }
+
+    /**
+     * Saves the lesson, and the same one on the other days: all of them, or none when the coach is not free.
+     *
+     * @param  list<array{date: string, start: string}>  $more
+     * @return Collection<int, Booking>
+     */
+    private function saveDays(Booking $first, Coach $coach, array $more): Collection
+    {
+        MapPlace::name($first->location); // looks up a map link, so not while the coach is locked
+
+        return DB::transaction(function () use ($first, $coach, $more) {
+            Coach::whereKey($coach->id)->lockForUpdate()->first();
+            $lessons = new Collection([$first]);
+            foreach ($more as $day) {
+                $lessons->push($first->replicate()->fill(['date' => $day['date'], 'start_time' => $day['start'], 'ref' => Booking::newRef($day['date'])]));
+            }
+            foreach ($lessons as $lesson) {
+                if ($clash = $lesson->clashFor($coach)) {
+                    throw ValidationException::withMessages(['coach' => ($more ? $lesson->date->format('D j M').': ' : '').$clash]);
+                }
+                $lesson->save();
+            }
+
+            return $lessons->sortBy(fn (Booking $lesson) => $lesson->startsAt())->values();
+        });
     }
 
     /** Stop booking this lesson every week. This one and the ones before it stay. */

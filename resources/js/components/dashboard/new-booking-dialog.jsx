@@ -7,16 +7,23 @@ import { Field, TextInput } from '@/components/dashboard/fields';
 
 const weekday = date => new Date(date + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'long' });
 
+const MAX_DAYS = 7; // as in BookingController.php
+
 export function NewBookingDialog({ lessonTypes, lengths, coaches = [], coach = '', date = '', swimmer, contact = '', onClose }) {
   const isAdmin = usePage().props.auth.user.role === 'admin';
   const ref = useRef(null);
   const form = useForm({
     name: swimmer?.name || '', contact: contact || '', swimmer_age: String(swimmer?.age ?? ''), swimmer: swimmer?.id ?? null, lesson_type: lessonTypes[0]?.slug ?? '', length: lengths[0], date, start: '',
-    coach: isAdmin ? coach : '', location: '', notes: '',
+    coach: isAdmin ? coach : '', location: '', notes: '', more: [],
   });
   const { data, setData, errors } = form;
   const [isWeekly, setIsWeekly] = useState(false);
   useEffect(() => { ref.current.showModal(); }, []);
+  // another day of the same lesson: at the same time, until it is changed
+  const addDay = () => setData('more', [...data.more, { date: '', start: data.start }]);
+  const setDay = (i, change) => setData('more', data.more.map((d, j) => (j === i ? { ...d, ...change } : d)));
+  const removeDay = i => { form.clearErrors(); setData('more', data.more.filter((_, j) => j !== i)); };
+  const weekdays = [...new Set([data, ...data.more].filter(d => d.date).map(d => weekday(d.date)))];
   form.transform(d => ({ ...d, weekly: isWeekly }));
   const submit = e => { e.preventDefault(); form.post('/dashboard/bookings', { preserveScroll: true, onSuccess: onClose }); };
 
@@ -42,6 +49,14 @@ export function NewBookingDialog({ lessonTypes, lengths, coaches = [], coach = '
           </Field>
           <Field label="Date" error={errors.date}><TextInput form={form} name="date" type="date" required /></Field>
           <Field label="Start time" error={errors.start}><TextInput form={form} name="start" type="time" required /></Field>
+          {data.more.map((d, i) => (
+            <div key={i} className="nb-day">
+              <Field label={`Date ${i + 2}`} error={errors[`more.${i}.date`]}><input type="date" value={d.date} onChange={e => setDay(i, { date: e.target.value })} required /></Field>
+              <Field label="Start time" error={errors[`more.${i}.start`]}><input type="time" value={d.start} onChange={e => setDay(i, { start: e.target.value })} required /></Field>
+              <button type="button" className="d-btn ghost small" aria-label={`Remove date ${i + 2}`} onClick={() => removeDay(i)}><CloseIcon /></button>
+            </div>
+          ))}
+          {data.more.length < MAX_DAYS - 1 && <button type="button" className="d-btn ghost small nb-add" onClick={addDay}>+ Add another day</button>}
           {isAdmin && (
             <Field label="Coach" error={errors.coach}>
               <select value={data.coach} onChange={e => setData('coach', e.target.value)} required>
@@ -55,7 +70,7 @@ export function NewBookingDialog({ lessonTypes, lengths, coaches = [], coach = '
         </div>
         <div className="nb-weekly">
           <label className="df-check"><input type="checkbox" checked={isWeekly} onChange={e => setIsWeekly(e.target.checked)} /> Book every week</label>
-          {isWeekly && <small className="df-hint">{data.date ? `Every ${weekday(data.date)}` : 'Every week'} until you stop it. To stop, open the booking and untick “Every week”.</small>}
+          {isWeekly && <small className="df-hint">{weekdays.length ? 'Every ' + weekdays.join(', ').replace(/, ([^,]*)$/, ' and $1') : 'Every week'} until you stop it. To stop, open the booking and untick “Every week”.</small>}
         </div>
         <Field label="Notes (optional)" hint="The parent can see this" error={errors.notes}><textarea rows="2" value={data.notes} maxLength={3000} onChange={e => setData('notes', e.target.value)} /></Field>
         {!isAdmin && errors.coach && <p className="df-error">{errors.coach}</p>}

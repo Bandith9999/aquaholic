@@ -383,6 +383,38 @@ class BookingProcessTest extends TestCase
         $this->assertCount(3, $weekly());
     }
 
+    public function test_one_booking_by_hand_can_have_more_days(): void
+    {
+        $this->travelTo('2030-01-14 08:00');
+        $coach = $this->coachUser('puch');
+        $add = fn (array $more, array $changes = []) => $this->actingAs($this->admin)->post('/dashboard/bookings', $this->newBooking(['coach' => 'puch', 'more' => $more, ...$changes]));
+
+        $add([['date' => '2030-01-19', 'start' => '09:00'], ['date' => '2030-01-17', 'start' => '16:00']])
+            ->assertSessionHas('success', '3 lessons added: Tue 15 Jan, Thu 17 Jan and Sat 19 Jan.');
+        $this->assertSame(['2030-01-15 16:00', '2030-01-17 16:00', '2030-01-19 09:00'], Booking::orderBy('date')->get()->map(fn (Booking $b) => $b->startsAt()->format('Y-m-d H:i'))->all());
+        $this->assertCount(3, Booking::pluck('ref')->unique());
+        $this->assertStringEndsWith('Also Thu 17 Jan at 16:00 and Sat 19 Jan at 09:00', $coach->notifications()->sole()->data['body']); // one message
+
+        // one day that is not possible and nothing is booked
+        $add([['date' => '2030-01-17', 'start' => '16:30']], ['date' => '2030-01-22'])->assertSessionHasErrors(['coach' => 'Thu 17 Jan: Puch already has a lesson at 16:00 (Dara).']);
+        $add([['date' => '2030-01-22', 'start' => '16:00']], ['date' => '2030-01-22'])->assertSessionHasErrors('more.0.date');
+        $add([['date' => '2030-01-29', 'start' => '16:00']], ['date' => '2030-01-22', 'weekly' => true])->assertSessionHasErrors('more.0.date'); // the same weekday
+        $add([['date' => '', 'start' => '']], ['date' => '2030-01-22'])->assertSessionHasErrors(['more.0.date', 'more.0.start']);
+        $this->assertSame(3, Booking::count());
+    }
+
+    public function test_every_week_on_more_days_is_stopped_for_each_day(): void
+    {
+        $this->travelTo('2030-01-14 08:00');
+        $this->actingAs($this->admin)->post('/dashboard/bookings', $this->newBooking(['coach' => 'puch', 'weekly' => true, 'more' => [['date' => '2030-01-17', 'start' => '10:00']]]))
+            ->assertSessionHas('success', 'Weekly lesson added, every Tuesday and Thursday.');
+        $this->assertSame([12, 12], [Booking::where('start_time', 'like', '16:00%')->count(), Booking::where('start_time', 'like', '10:00%')->count()]);
+
+        $tuesday = Booking::orderBy('date')->first();
+        $this->delete("/dashboard/bookings/{$tuesday->id}/weekly")->assertSessionHasNoErrors();
+        $this->assertSame([1, 12], [Booking::where('start_time', 'like', '16:00%')->count(), Booking::where('start_time', 'like', '10:00%')->count()]);
+    }
+
     public function test_a_parent_cannot_book_every_week(): void
     {
         $this->travelTo('2030-01-10');

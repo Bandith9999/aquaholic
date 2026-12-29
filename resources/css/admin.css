@@ -69,6 +69,11 @@
 .df-error{color:#b42318;font-size:.84rem;font-weight:700}
 .df-check{display:flex;align-items:center;gap:8px;font-weight:700;color:var(--navy);cursor:pointer}
 .df-check input{width:18px;height:18px;accent-color:var(--sky-ink)}
+.nb-day{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) 42px;gap:0 14px;align-items:start}
+.nb-day .d-btn{width:42px;height:42px;margin-top:30px;padding:9px}
+.nb-day .d-btn svg{width:20px;height:20px}
+@media(max-width:760px){.nb-day{grid-template-columns:minmax(0,1fr) 42px}.nb-day>:first-child{grid-column:1/-1}}
+.nb-add{grid-column:1/-1;justify-self:start;margin:0 0 16px}
 .nb-weekly{display:grid;gap:6px;margin:2px 0 16px}
 .df-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 22px;align-items:start}
 .df-grid.three{grid-template-columns:repeat(3,minmax(0,1fr))}

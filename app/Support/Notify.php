@@ -54,18 +54,30 @@ class Notify
         self::send(self::admins(), 'new', 'Payment to check: $'.number_format((float) $payment->amount, 2), $payment->booking, '/dashboard/bookings?booking='.$payment->booking_id, '. '.$payment->reason);
     }
 
-    /** A lesson added by hand in the dashboard. Weekly lessons are one message, with the day of the last one. */
-    public static function bookingAdded(Booking $booking, User $actor, Booking $last): void
+    /** A lesson added by hand in the dashboard. Weekly lessons are one message. */
+    public static function bookingAdded(Booking $booking, User $actor, bool $isWeekly = false): void
     {
         $people = self::coachUsers($booking->coach_id)->merge(self::admins())->except($actor->id);
-        if ($last->is($booking)) {
+        if ($isWeekly) {
+            self::send($people, 'confirmed', 'New weekly lesson booked', $booking, more: '. Every week');
+            TelegramBot::tell($booking, 'Weekly lessons confirmed', 'Every '.$booking->date->format('l').' at this time');
+        } else {
             self::send($people, 'confirmed', 'New lesson booked', $booking);
             TelegramBot::tell($booking, 'Lesson confirmed');
-
-            return;
         }
-        self::send($people, 'confirmed', 'New weekly lesson booked', $booking, more: '. Every week until '.$last->date->format('D j M Y'));
-        TelegramBot::tell($booking, 'Weekly lessons confirmed', 'Every week until '.$last->date->format('l j F Y'));
+    }
+
+    /** The same lesson every week was stopped; this is the last one. */
+    public static function weeklyStopped(Booking $last, User $actor): void
+    {
+        self::send(self::coachUsers($last->coach_id)->merge(self::admins())->except($actor->id), 'cancelled', 'Weekly lesson stopped', $last, more: ' is the last one');
+        TelegramBot::tell($last, 'Weekly lessons stopped', 'This is the last lesson');
+    }
+
+    /** A week that could not be booked, because the coach is busy or away. The lesson is not saved. */
+    public static function weeklyLeftOut(Booking $lesson): void
+    {
+        self::send(self::coachUsers($lesson->coach_id)->merge(self::admins()), 'cancelled', 'Weekly lesson not booked: the coach is busy', $lesson);
     }
 
     public static function bookingChanged(Booking $booking, User $actor, string $previousStatus, ?int $previousCoachId): void

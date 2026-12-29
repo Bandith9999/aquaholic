@@ -9,12 +9,11 @@ use App\Models\Customer;
 use App\Models\LessonType;
 use App\Models\SessionLength;
 use App\Models\Swimmer;
+use App\Models\WeeklyBooking;
 use App\Support\CambodianPhone;
 use App\Support\Notify;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -77,7 +76,7 @@ class BookingController extends Controller
         return ' '.($count === 1 ? '1 other lesson' : $count.' other lessons').' at this time '.($count === 1 ? 'needs' : 'need').' a new coach'.($isAdmin ? '.' : ': the admin has been told.');
     }
 
-    /** Add a lesson by hand, or the same one every week. Admins choose the coach; a coach books only for themselves. */
+    /** Add a lesson by hand, or the same one every week until it is stopped. Admins choose the coach; a coach books only for themselves. */
     public function store(Request $request): RedirectResponse
     {
         Gate::authorize('create', Booking::class);
@@ -94,7 +93,7 @@ class BookingController extends Controller
             'location' => ['nullable', 'string', 'max:1000'],
             'notes' => ['nullable', 'string', 'max:3000'],
             'swimmer' => [Rule::prohibitedIf(! $isAdmin), 'nullable', 'integer', Rule::exists('swimmers', 'id')],
-            'weeks' => ['nullable', 'integer', 'between:1,'.Booking::MAX_WEEKS],
+            'weekly' => ['nullable', 'boolean'],
         ], ['coach.required' => 'Choose a coach.']);
 
         // from a parent account's page: the lesson goes on that swimmer's record
@@ -123,39 +122,39 @@ class BookingController extends Controller
         if (! $swimmer && $phone && $customer = Customer::firstWhere('phone', $phone)) {
             $booking->assignToAccount($customer);
         }
-        $lessons = $this->saveWeekly($booking, $coach, (int) ($data['weeks'] ?? 1));
+        if ($coach && $clash = $booking->clashFor($coach)) {
+            throw ValidationException::withMessages(['coach' => $clash]);
+        }
+        $booking->save();
         if ($swimmer && ! $swimmer->customer->contact) {
             $swimmer->customer->update(['contact' => $data['contact']]);
         }
-        Notify::bookingAdded($booking, $request->user(), $lessons->last());
-        $message = $lessons->count() === 1 ? 'Booking '.$booking->ref.' added.'
-            : $lessons->count().' weekly lessons added, until '.$lessons->last()->date->format('D j M Y').'.';
+        $isWeekly = $request->boolean('weekly');
+        Notify::bookingAdded($booking, $request->user(), $isWeekly);
+        $message = 'Booking '.$booking->ref.' added.'.$this->coachNeeded($booking, $isAdmin);
+        if ($isWeekly) {
+            [$added, $leftOut] = WeeklyBooking::startFrom($booking)->bookAhead();
+            $message = 'Weekly lesson added, every '.$booking->date->format('l').'.'
+                .($leftOut->isEmpty() ? '' : ' Not booked, because the coach is busy: '.$leftOut->map(fn (Booking $lesson) => $lesson->date->format('j M'))->join(', ', ' and ').'.')
+                .$this->coachNeeded($booking, $isAdmin).$added->map(fn (Booking $lesson) => $this->coachNeeded($lesson, $isAdmin))->join('');
+        }
 
-        return back()->with('success', $message.$lessons->map(fn (Booking $lesson) => $this->coachNeeded($lesson, $isAdmin))->join(''));
+        return back()->with('success', $message);
     }
 
-    /**
-     * Saves the lesson, and the same one in the weeks after it. All of them or none: the coach must be free every week.
-     *
-     * @return Collection<int, Booking>
-     */
-    private function saveWeekly(Booking $first, Coach $coach, int $weeks): Collection
+    /** Stop booking this lesson every week. This one and the ones before it stay. */
+    public function stopWeekly(Request $request, Booking $booking): RedirectResponse
     {
-        return DB::transaction(function () use ($first, $coach, $weeks) {
-            Coach::whereKey($coach->id)->lockForUpdate()->first(); // nobody else books this coach meanwhile
-            $lessons = new Collection([$first]);
-            for ($week = 1; $week < $weeks; $week++) {
-                $date = $first->date->copy()->addWeeks($week);
-                $lessons->push($first->replicate()->fill(['date' => $date, 'ref' => Booking::newRef($date->format('Y-m-d'))]));
-            }
-            $busy = $lessons->filter(fn (Booking $lesson) => $lesson->clashFor($coach) !== null);
-            if ($busy->isNotEmpty()) {
-                throw ValidationException::withMessages(['coach' => $weeks === 1 ? $first->clashFor($coach)
-                    : $coach->name.' is busy on '.$busy->map(fn (Booking $lesson) => $lesson->date->format('j M'))->join(', ', ' and ').'. Choose another time or fewer weeks.']);
-            }
+        Gate::authorize('update', $booking);
+        $weekly = $booking->weeklyBooking;
+        if (! $weekly) {
+            return back()->with('success', 'This lesson is not booked every week.');
+        }
+        abort_unless($request->user()->isAdmin() || $weekly->coach_id === $request->user()->coach_id, 403);
+        $weekly->stopAfter($booking);
+        Notify::weeklyStopped($booking, $request->user());
 
-            return $lessons->each(fn (Booking $lesson) => $lesson->save());
-        }, attempts: 3);
+        return back()->with('success', 'Weekly booking stopped. The last lesson is '.$booking->date->format('D j M Y').'.');
     }
 
     /**

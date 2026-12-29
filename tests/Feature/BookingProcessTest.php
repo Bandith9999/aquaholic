@@ -351,24 +351,64 @@ class BookingProcessTest extends TestCase
         $this->assertSame(2, Booking::count());
     }
 
-    public function test_a_booking_by_hand_can_take_the_same_time_every_week(): void
+    public function test_a_weekly_booking_goes_on_until_it_is_stopped(): void
     {
+        $this->travelTo('2030-01-14 08:00'); // 12 weeks ahead is 8 April
         $coach = $this->coachUser('puch');
-        $add = fn (array $changes) => $this->actingAs($this->admin)->post('/dashboard/bookings', $this->newBooking(['coach' => 'puch', ...$changes]));
+        $this->booking('BUSY', ['status' => 'confirmed', 'date' => '2030-01-29', 'start_time' => '16:30']);
+        $weekly = fn () => Booking::whereNot('ref', 'BUSY')->orderBy('date')->get();
 
-        $add(['weeks' => 4, 'location' => 'Olympic pool'])->assertSessionHas('success', '4 weekly lessons added, until Tue 5 Feb 2030.');
+        $this->actingAs($this->admin)->post('/dashboard/bookings', $this->newBooking(['coach' => 'puch', 'weekly' => true, 'location' => 'Olympic pool']))
+            ->assertSessionHas('success', 'Weekly lesson added, every Tuesday. Not booked, because the coach is busy: 29 Jan.');
 
-        $lessons = Booking::orderBy('date')->get();
-        $this->assertSame(['2030-01-15', '2030-01-22', '2030-01-29', '2030-02-05'], $lessons->map(fn (Booking $b) => $b->date->format('Y-m-d'))->all());
-        $this->assertSame([['confirmed', $coach->coach_id, '16:00', 'Olympic pool']], $lessons->map(fn (Booking $b) => [$b->status, $b->coach_id, substr($b->start_time, 0, 5), $b->location])->unique()->values()->all());
-        $this->assertCount(4, $lessons->pluck('ref')->unique());
-        $this->assertSame('New weekly lesson booked', $coach->notifications()->sole()->data['title']); // one message, not four
-        $this->assertStringContainsString('until Tue 5 Feb 2030', $coach->notifications()->sole()->data['body']);
+        $this->assertCount(11, $weekly()); // 15 January to 2 April, without 29 January
+        $this->assertSame('2030-04-02', $weekly()->last()->date->format('Y-m-d'));
+        $this->assertSame([['confirmed', $coach->coach_id, '16:00', 'Olympic pool', 'Dara']], $weekly()->map(fn (Booking $b) => [$b->status, $b->coach_id, substr($b->start_time, 0, 5), $b->location, $b->customer_name])->unique()->values()->all());
+        $this->assertSame('New weekly lesson booked', $coach->notifications()->sole()->data['title']); // one message, not eleven
 
-        // one busy week and nothing is booked
-        $add(['date' => '2030-01-29', 'start' => '16:30', 'weeks' => 3])->assertSessionHasErrors(['coach' => 'Puch is busy on 29 Jan and 5 Feb. Choose another time or fewer weeks.']);
-        $add(['start' => '10:00', 'weeks' => 27])->assertSessionHasErrors('weeks');
-        $this->assertSame(4, Booking::count());
+        // the next weeks are added every night, once
+        $this->travelTo('2030-01-29 01:00');
+        $this->artisan('lessons:repeat')->assertSuccessful();
+        $this->artisan('lessons:repeat')->assertSuccessful();
+        $this->assertCount(14, $weekly());
+        $this->assertSame('2030-04-23', $weekly()->last()->date->format('Y-m-d'));
+
+        // stopped after the lesson on 5 February: the ones before it stay
+        $lesson = $weekly()->first(fn (Booking $b) => $b->date->format('Y-m-d') === '2030-02-05');
+        $this->actingAs($this->coachUser('imra'))->delete("/dashboard/bookings/{$lesson->id}/weekly")->assertForbidden();
+        $this->actingAs($coach)->delete("/dashboard/bookings/{$lesson->id}/weekly")->assertSessionHas('success', 'Weekly booking stopped. The last lesson is Tue 5 Feb 2030.');
+        $this->assertSame(['2030-01-15', '2030-01-22', '2030-02-05'], $weekly()->map(fn (Booking $b) => $b->date->format('Y-m-d'))->all());
+        $this->assertContains('Weekly lesson stopped', $this->admin->notifications()->get()->pluck('data.title'));
+        $this->artisan('lessons:repeat')->assertSuccessful();
+        $this->assertCount(3, $weekly());
+    }
+
+    public function test_a_parent_cannot_book_every_week(): void
+    {
+        $this->travelTo('2030-01-10');
+        $this->sendAsUser('/bookings', [...$this->newBooking(['coach' => 'puch', 'weekly' => true, 'swimmer_name' => 'Dara']), 'ref' => 'AQ-300115-AAA'])->assertCreated();
+
+        $this->artisan('lessons:repeat')->assertSuccessful();
+        $this->assertSame([null], Booking::pluck('weekly_booking_id')->all());
+    }
+
+    public function test_a_weekly_lesson_can_be_changed_on_its_own_and_is_not_booked_when_the_first_time_is_taken(): void
+    {
+        $this->travelTo('2030-01-14 08:00');
+        $this->actingAs($this->admin)->post('/dashboard/bookings', $this->newBooking(['coach' => 'puch', 'weekly' => true]))->assertSessionHasNoErrors();
+        $this->post('/dashboard/bookings', $this->newBooking(['coach' => 'puch', 'weekly' => true, 'start' => '16:30']))->assertSessionHasErrors('coach');
+        $this->assertSame(12, Booking::count());
+
+        [$first, $second] = Booking::orderBy('date')->get();
+        $this->put("/dashboard/bookings/{$first->id}", ['status' => 'cancelled', 'cancelled_by' => 'swimmer', 'cancel_reason' => 'Sick'])->assertSessionHasNoErrors();
+        $this->put("/dashboard/bookings/{$second->id}", ['status' => 'confirmed', 'coach' => 'imra'])->assertSessionHasNoErrors();
+        $this->assertSame(11, Booking::where('status', 'confirmed')->count());
+
+        // the coach who takes over one lesson can't stop the others
+        $this->actingAs($this->coachUser('imra'))->delete("/dashboard/bookings/{$second->id}/weekly")->assertForbidden();
+        $this->travelTo('2030-01-29 01:00');
+        $this->artisan('lessons:repeat')->assertSuccessful();
+        $this->assertSame('puch', Booking::latest('id')->first()->coach->slug);
     }
 
     public function test_coach_can_add_a_booking_only_for_themselves(): void

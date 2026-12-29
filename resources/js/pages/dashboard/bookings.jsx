@@ -5,13 +5,14 @@ import { Place } from '@/components/dashboard/place';
 import { BookingDialog, canFinish, NoteStatus, statusLabel, whoLabel } from '@/components/dashboard/booking-dialog';
 import { NewBookingDialog } from '@/components/dashboard/new-booking-dialog';
 import { fmtDay, Pager } from '@/components/dashboard/fields';
+import { ReceiptDialog } from '@/components/receipt-dialog';
 
 const TABS = [['upcoming', 'Upcoming'], ['payments', 'Payments to check'], ['unpaid', 'Not paid'], ['pending', 'Needs a coach'], ['done', 'Finished'], ['notes', 'Notes to approve'], ['cancelled', 'Cancelled'], ['all', 'All']];
 
-function Row({ b, open }) {
+function Row({ b, open, onReceipt }) {
   return (
     <tr>
-      <td className="nowrap"><b>{fmtDay(b.date)}</b><br />{b.start} · {b.length} min</td>
+      <td className="nowrap"><b>{fmtDay(b.date)}</b><br />{b.start} · {b.length} min{b.isWeekly && <><br /><span className="muted">Every week</span></>}</td>
       <td><b>{b.customer}</b><br />{b.contact}</td>
       <td>{b.lesson}<br /><span className="muted">{b.coachName || 'No coach yet'}</span></td>
       <td className="bk-place"><Place location={b.location} name={b.placeName} /></td>
@@ -27,6 +28,7 @@ function Row({ b, open }) {
         {b.noteStatus === 'waiting' && <><button type="button" className="d-btn small" onClick={() => open(b, 'report')}>Review note</button>{' '}</>}
         {canFinish(b) && <><button type="button" className="d-btn small" onClick={() => open(b, 'report')}>Finish</button>{' '}</>}
         {(b.status === 'pending' || b.status === 'confirmed') && <><button type="button" className="d-btn ghost small danger" onClick={() => open(b, 'cancel')}>Cancel</button>{' '}</>}
+        {b.payment?.receipt && b.payment.status !== 'rejected' && <><button type="button" className="d-btn ghost small" onClick={() => onReceipt(b.payment)}>Receipt</button>{' '}</>}
         <button type="button" className="d-btn ghost small" onClick={() => open(b, 'view')}>Details</button>
       </td>
     </tr>
@@ -36,6 +38,7 @@ function Row({ b, open }) {
 export default function Bookings({ bookings, status, notesWaiting, needsCoach, paymentsWaiting, unpaid, openNote, assign, openBooking, coaches, lessonTypes, lengths }) {
   const counts = { payments: paymentsWaiting, unpaid, pending: needsCoach }; // these tabs only show when there is something in them
   const [adding, setAdding] = useState(false);
+  const [receipt, setReceipt] = useState(null); // the payment whose receipt is open
   const [dialog, setDialog] = useState(() => {
     if (assign) return { booking: assign, step: 'confirm' };
     if (openBooking) return { booking: openBooking, step: 'view' };
@@ -55,12 +58,13 @@ export default function Bookings({ bookings, status, notesWaiting, needsCoach, p
         {bookings.data.length ? (
           <table className="d-table">
             <thead><tr><th>When</th><th>Swimmer</th><th>Lesson and coach</th><th>Location</th><th>Parent note</th><th>Status</th><th /></tr></thead>
-            <tbody>{bookings.data.map(b => <Row key={b.id} b={b} open={(booking, step) => setDialog({ booking, step })} />)}</tbody>
+            <tbody>{bookings.data.map(b => <Row key={b.id} b={b} open={(booking, step) => setDialog({ booking, step })} onReceipt={setReceipt} />)}</tbody>
           </table>
         ) : <p className="muted">{status === 'notes' ? 'No coach notes to approve.' : 'No bookings here.'}</p>}
         <Pager links={bookings.links} />
       </div>
       {adding && <NewBookingDialog {...{ lessonTypes, lengths, coaches }} onClose={() => setAdding(false)} />}
+      {receipt && <ReceiptDialog amount={receipt.amount} isPaid={receipt.status === 'approved'} image={receipt.receipt} onClose={() => setReceipt(null)} />}
       {dialog && <BookingDialog {...dialog} coaches={coaches} onClose={() => setDialog(null)} />}
     </>
   );

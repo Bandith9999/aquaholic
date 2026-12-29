@@ -20,7 +20,7 @@ use Illuminate\Support\Str;
  * A lesson. Booked on the website it is unpaid until the payment is approved (PaymentCheck), and then confirmed at once.
  * Only confirmed bookings block a coach's time.
  */
-#[Fillable(['ref', 'lesson_type_id', 'coach_id', 'customer_id', 'swimmer_id', 'date', 'start_time', 'length', 'location', 'status',
+#[Fillable(['ref', 'weekly_booking_id', 'lesson_type_id', 'coach_id', 'customer_id', 'swimmer_id', 'date', 'start_time', 'length', 'location', 'status',
     'cancelled_by', 'cancel_reason', 'handled_by_id', 'handled_at',
     'customer_name', 'contact', 'swimmer_name', 'swimmer_age', 'notes', 'report_note', 'report_photos', 'report_approved_at'])]
 #[Hidden(['coach_pay', 'price'])] // confidential: only shown through CoachPayController and FinanceController
@@ -30,9 +30,6 @@ class Booking extends Model
 
     /** Lesson dates and times are saved in the club's local time. */
     public const TIMEZONE = 'Asia/Phnom_Penh';
-
-    /** How many weeks one weekly booking can take. */
-    public const MAX_WEEKS = 26;
 
     public const CANCELLED_BY = ['swimmer', 'coach', 'club'];
 
@@ -93,6 +90,12 @@ class Booking extends Model
     public function swimmer(): BelongsTo
     {
         return $this->belongsTo(Swimmer::class);
+    }
+
+    /** Set while this lesson is one of the same lesson every week. */
+    public function weeklyBooking(): BelongsTo
+    {
+        return $this->belongsTo(WeeklyBooking::class);
     }
 
     public function payments(): HasMany
@@ -268,7 +271,7 @@ class Booking extends Model
     public static function prepareForDashboard(Collection $bookings): void
     {
         self::findConflicts($bookings);
-        $bookings->loadMissing('payment.reviewedBy');
+        $bookings->loadMissing(['payment.reviewedBy', 'weeklyBooking']);
 
         $coming = $bookings->filter(fn (Booking $b) => $b->swimmer_id !== null && in_array($b->status, ['pending', 'confirmed'], true));
         $done = $coming->isEmpty() ? [] : self::whereIn('swimmer_id', $coming->pluck('swimmer_id')->unique())->where('status', 'done')
@@ -337,6 +340,8 @@ class Booking extends Model
             'id' => $this->id, 'ref' => $this->ref, 'status' => $this->status,
             'date' => $this->date->format('Y-m-d'), 'start' => substr($this->start_time, 0, 5), 'length' => $this->length,
             'endsAt' => $this->endsAt()->toIso8601String(),
+            // a coach who only takes over one lesson can't stop the others
+            'isWeekly' => $this->weeklyBooking !== null && ($forAdmin || $this->weeklyBooking->coach_id === $this->coach_id),
             'location' => $this->location, 'placeName' => $this->place_name, 'conflict' => $this->conflict,
             'lesson' => $this->lessonType ? $this->lessonType->name.' '.$this->lessonType->ratio : '',
             'coach' => $this->coach?->slug, 'coachName' => $this->coach?->name,

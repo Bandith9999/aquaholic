@@ -31,6 +31,7 @@ class AccountController extends Controller
                     'coach' => $b->coach?->name, 'location' => $b->location, 'placeName' => $b->place_name,
                     'age' => $b->swimmer_age, 'contact' => $b->contact, 'notes' => $b->notes,
                     'payment' => $b->startsAt()->isPast() ? null : $b->toPay(),
+                    'receipt' => $b->payment?->setRelation('booking', $b)->toReceipt(),
                     'note' => $b->noteStatus() === 'approved' ? $b->report_note : null,
                 ]),
         ]);

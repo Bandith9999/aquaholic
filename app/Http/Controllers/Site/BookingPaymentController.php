@@ -7,8 +7,9 @@ use App\Support\PaymentCheck;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
-/** A signed-in parent sends the receipt for a lesson they booked. */
+/** A signed-in parent sends the receipt for a lesson they booked, and sees it again when it is paid. */
 class BookingPaymentController extends Controller
 {
     public function store(Request $request, string $ref): JsonResponse
@@ -25,5 +26,12 @@ class BookingPaymentController extends Controller
             'status' => $payment->status, 'reason' => $payment->status === 'rejected' ? $payment->reason : null,
             'isConfirmed' => $payment->booking()->value('status') === 'confirmed',
         ]);
+    }
+
+    public function show(string $ref): StreamedResponse
+    {
+        $booking = Auth::guard('customer')->user()->bookings()->where('ref', $ref)->firstOrFail();
+
+        return $booking->payments()->where('status', 'approved')->firstOrFail()->receiptResponse();
     }
 }

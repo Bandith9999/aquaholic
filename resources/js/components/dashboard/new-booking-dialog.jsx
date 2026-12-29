@@ -5,15 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { CloseIcon } from '@/components/icons';
 import { Field, TextInput } from '@/components/dashboard/fields';
 
-const MAX_WEEKS = 26; // as in Booking.php
-
-/* "Every Tuesday, until 3 Mar 2027" */
-function weeklyText(date, weeks) {
-  const first = new Date(date + 'T00:00:00');
-  if (isNaN(first) || !(weeks >= 2 && weeks <= MAX_WEEKS)) return undefined;
-  const last = new Date(first.getFullYear(), first.getMonth(), first.getDate() + (weeks - 1) * 7);
-  return `Every ${first.toLocaleDateString('en-GB', { weekday: 'long' })}, until ${last.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`;
-}
+const weekday = date => new Date(date + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'long' });
 
 export function NewBookingDialog({ lessonTypes, lengths, coaches = [], coach = '', date = '', swimmer, contact = '', onClose }) {
   const isAdmin = usePage().props.auth.user.role === 'admin';
@@ -24,9 +16,8 @@ export function NewBookingDialog({ lessonTypes, lengths, coaches = [], coach = '
   });
   const { data, setData, errors } = form;
   const [isWeekly, setIsWeekly] = useState(false);
-  const [weeks, setWeeks] = useState('10');
   useEffect(() => { ref.current.showModal(); }, []);
-  form.transform(d => ({ ...d, weeks: isWeekly ? weeks : 1 }));
+  form.transform(d => ({ ...d, weekly: isWeekly }));
   const submit = e => { e.preventDefault(); form.post('/dashboard/bookings', { preserveScroll: true, onSuccess: onClose }); };
 
   return (
@@ -64,13 +55,13 @@ export function NewBookingDialog({ lessonTypes, lengths, coaches = [], coach = '
         </div>
         <div className="nb-weekly">
           <label className="df-check"><input type="checkbox" checked={isWeekly} onChange={e => setIsWeekly(e.target.checked)} /> Book every week</label>
-          {isWeekly && <Field label="How many weeks" hint={weeklyText(data.date, Number(weeks))} error={errors.weeks}><input type="number" min="2" max={MAX_WEEKS} value={weeks} onChange={e => setWeeks(e.target.value)} required /></Field>}
+          {isWeekly && <small className="df-hint">{data.date ? `Every ${weekday(data.date)}` : 'Every week'} until you stop it. To stop, open the booking and untick “Every week”.</small>}
         </div>
         <Field label="Notes (optional)" hint="The parent can see this" error={errors.notes}><textarea rows="2" value={data.notes} maxLength={3000} onChange={e => setData('notes', e.target.value)} /></Field>
         {!isAdmin && errors.coach && <p className="df-error">{errors.coach}</p>}
         <footer className="bd-foot">
           <button type="button" className="d-btn ghost" onClick={onClose}>Close</button>
-          <button type="submit" className="d-btn" disabled={form.processing}>{form.processing ? 'Saving…' : isWeekly ? 'Add weekly bookings' : 'Add booking'}</button>
+          <button type="submit" className="d-btn" disabled={form.processing}>{form.processing ? 'Saving…' : isWeekly ? 'Add weekly booking' : 'Add booking'}</button>
         </footer>
       </form>
     </dialog>

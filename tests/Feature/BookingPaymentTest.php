@@ -14,6 +14,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
@@ -231,6 +232,25 @@ class BookingPaymentTest extends TestCase
         $this->send($booking, by: Customer::factory()->create())->assertNotFound();
         $this->send($booking, UploadedFile::fake()->create('receipt.pdf', 20, 'application/pdf'))->assertJsonValidationErrors('receipt');
         $this->assertSame(0, Payment::count());
+    }
+
+    public function test_a_parent_sees_the_receipt_of_their_own_paid_lesson(): void
+    {
+        $this->aiReads(['paid_at' => null]);
+        $booking = $this->unpaid();
+        $url = "/bookings/{$booking->ref}/receipt";
+        $this->send($booking);
+        $this->get('/account')->assertInertia(fn (AssertableInertia $page) => $page->where('bookings.0.receipt', null)); // not approved yet
+        $this->get($url)->assertNotFound();
+
+        $this->actingAs($this->admin, 'web')->put("/dashboard/bookings/{$booking->id}/payment/approve")->assertSessionHasNoErrors();
+
+        $this->actingAs($this->parent, 'customer')->get('/account')->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('bookings.0.receipt', ['amount' => 30, 'paidAt' => '2030-01-10 07:00', 'number' => '100200300400', 'image' => $url]));
+        $this->get($url)->assertOk()->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->actingAs(Customer::factory()->create(), 'customer')->get($url)->assertNotFound();
+        Auth::guard('customer')->logout();
+        $this->get($url)->assertRedirect();
     }
 
     public function test_an_admin_approves_or_sends_back_a_receipt(): void

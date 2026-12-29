@@ -48,6 +48,8 @@ Route::middleware(['auth:customer', 'customer.setup', 'throttle:10,1'])->group(f
     Route::post('/bookings/{ref}/receipt', [BookingPaymentController::class, 'store'])->name('bookings.receipt');
 });
 
+Route::get('/bookings/{ref}/receipt', [BookingPaymentController::class, 'show'])->middleware('auth:customer')->name('bookings.receipt.show');
+
 // old addresses from the HTML template keep working
 foreach ([
     'index.html' => '/', 'about.html' => '/about', 'lessons.html' => '/programmes', 'approach.html' => '/programmes',
@@ -122,6 +124,7 @@ Route::middleware(['auth:web', 'auth.session'])->prefix('dashboard')->name('dash
     Route::post('/bookings', [Admin\BookingController::class, 'store'])->name('bookings.store');
     Route::put('/bookings/{booking}', [Admin\BookingController::class, 'update'])->name('bookings.update');
     Route::put('/bookings/{booking}/schedule', [Admin\BookingController::class, 'reschedule'])->name('bookings.reschedule');
+    Route::delete('/bookings/{booking}/weekly', [Admin\BookingController::class, 'stopWeekly'])->name('bookings.weekly.stop');
     Route::put('/bookings/{booking}/location', [Admin\BookingController::class, 'updateLocation'])->name('bookings.location');
     Route::get('/bookings/{booking}/history', SwimmerHistoryController::class)->name('bookings.history');
     Route::post('/bookings/{booking}/report', [BookingReportController::class, 'update'])->name('bookings.report');

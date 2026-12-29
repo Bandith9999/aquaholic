@@ -29,7 +29,7 @@ class DashboardPermissionTest extends TestCase
     private const array COACH_ROUTES = [
         'index', 'calendar', 'password', 'telegram', 'telegram.update', 'telegram.destroy', 'notifications.read', 'notifications.open',
         'coaches.profile', 'coaches.profile.update', 'coaches.schedule', 'coaches.schedule.update', 'coaches.time-off.store', 'coaches.time-off.destroy',
-        'pay.show', 'pay.receipt', 'bookings.store', 'bookings.update', 'bookings.reschedule', 'bookings.location', 'bookings.history', 'bookings.report', 'bookings.report.photo',
+        'pay.show', 'pay.receipt', 'bookings.store', 'bookings.update', 'bookings.reschedule', 'bookings.location', 'bookings.weekly.stop', 'bookings.history', 'bookings.report', 'bookings.report.photo',
     ];
 
     /** Records of coach Imra, for the addresses. @var array<string, string|int> */

@@ -80,6 +80,7 @@ export function BookingDialog({ booking: b, coaches = [], step: firstStep = 'vie
   };
   const approve = () => { if (hasReceipt || confirm('Mark this lesson as paid without a receipt?')) { setErrors({}); router.put(`/dashboard/bookings/${b.id}/payment/approve`, {}, options); } };
   const remove = () => { if (confirm(`Delete booking ${b.ref}? This can't be undone.`)) router.delete(`/dashboard/bookings/${b.id}`, options); };
+  const stopWeekly = () => { if (confirm(`Stop booking this lesson every week? The lessons after ${fmtDay(b.date)} will be removed.`)) router.delete(`/dashboard/bookings/${b.id}/weekly`, options); };
   const back = () => { setErrors({}); if (firstStep === 'view') setStep('view'); else onClose(); };
   const isConfirmed = b.status === 'confirmed';
   const isCancelled = b.status === 'cancelled';
@@ -122,6 +123,11 @@ export function BookingDialog({ booking: b, coaches = [], step: firstStep = 'vie
           {b.handledBy && <div><dt>Updated by</dt><dd>{b.handledBy}, {fmtMoment(b.handledAt)}</dd></div>}
           <div><dt>Ref</dt><dd>{b.ref}</dd></div>
         </dl>}
+
+        {step === 'view' && b.isWeekly && isOpen && <div className="nb-weekly">
+          <label className="df-check"><input type="checkbox" checked disabled={busy} onChange={stopWeekly} /> Every week</label>
+          <small className="df-hint">Untick to stop after this lesson.</small>
+        </div>}
 
         {step === 'confirm' && (
           <Field label="Coach" error={errors.coach}>

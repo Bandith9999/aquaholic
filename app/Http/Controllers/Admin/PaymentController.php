@@ -9,7 +9,6 @@ use App\Support\PaymentCheck;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -46,9 +45,6 @@ class PaymentController extends Controller
 
     public function receipt(Payment $payment): StreamedResponse
     {
-        $path = Payment::RECEIPTS.'/'.$payment->receipt;
-        abort_unless($payment->receipt && Storage::disk('local')->exists($path), 404);
-
-        return Storage::disk('local')->response($path, null, ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
+        return $payment->receiptResponse();
     }
 }

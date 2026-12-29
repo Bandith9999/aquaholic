@@ -2058,3 +2058,12 @@ html body .ms-note p:not(.ms-none){color:var(--navy)}
 .sw-details span,.sw-setup code{overflow-wrap:anywhere}
 @media(max-width:600px){.sw-head{flex-wrap:wrap}}
 @media(max-width:600px){.sw-form{grid-template-columns:1fr}.ms-card{padding:22px 18px}.ms-step{flex-basis:100%}.ms-list li{grid-template-columns:1fr}}
+
+/* Home hero on phones and upright tablets: the whole landscape photo (3:2) on top, the text on blue below it */
+@media(max-width:820px){
+  html body .hero{display:block;min-height:0}
+  html body .hero::before{display:none}
+  html body .hero-slides{position:relative;inset:auto;aspect-ratio:3/2;overflow:hidden}
+  html body .hero-slides .slide{background-position:center;transform:none;transition:opacity 1.2s ease}
+  html body .hero-content{padding:30px 0 104px}
+}

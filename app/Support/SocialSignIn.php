@@ -90,6 +90,9 @@ class SocialSignIn
                 'client_id' => $clientId,
                 'code_verifier' => $started['verifier'],
             ])->throw();
+        if ($response->json('error')) { // Telegram answers 200 also when it refuses
+            throw new RuntimeException("$provider refused the sign-in: ".$response->json('error'));
+        }
 
         return self::readIdToken((string) $response->json('id_token'), self::PROVIDERS[$provider]['issuer'], $clientId);
     }

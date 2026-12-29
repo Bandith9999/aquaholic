@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 use Tests\TestCase;
 
 class CustomerAccountTest extends TestCase
@@ -26,13 +27,16 @@ class CustomerAccountTest extends TestCase
     /** The ID token the provider sends back. */
     private string $idToken = '';
 
+    /** Set when the provider refuses the code instead. */
+    private ?string $refusal = null;
+
     protected function setUp(): void
     {
         parent::setUp();
         $this->seed(SiteSeeder::class);
         config(['inertia.ssr.enabled' => false]); // it calls the Vite dev server when that is running
         Http::preventStrayRequests();
-        Http::fake(fn () => Http::response(['id_token' => $this->idToken]));
+        Http::fake(fn () => Http::response($this->refusal ? ['error' => $this->refusal] : ['id_token' => $this->idToken]));
         foreach (array_keys(self::ISSUERS) as $provider) {
             config(["services.$provider" => ['client_id' => '12345', 'client_secret' => 'secret']]);
         }
@@ -130,6 +134,16 @@ class CustomerAccountTest extends TestCase
 
         $this->assertGuest('customer');
         Http::assertNothingSent();
+    }
+
+    public function test_a_refusal_by_telegram_is_logged_with_its_reason(): void
+    {
+        Exceptions::fake();
+        $this->refusal = 'invalid_client';
+
+        $this->signInWith('telegram')->assertRedirect('/sign-in')->assertSessionHasErrors('sign_in');
+        $this->assertGuest('customer');
+        Exceptions::assertReported(fn (RuntimeException $e) => $e->getMessage() === 'telegram refused the sign-in: invalid_client');
     }
 
     public function test_opening_the_callback_directly_shows_the_sign_in_page_without_an_error(): void

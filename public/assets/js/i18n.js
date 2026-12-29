@@ -255,7 +255,7 @@
     'This phone number is already used by another account.': 'លេខទូរសព្ទនេះត្រូវបានប្រើដោយគណនីផ្សេងរួចហើយ',
     'The two passwords do not match.': 'ពាក្យសម្ងាត់ទាំងពីរមិនដូចគ្នា',
     'Use at least 8 characters.': 'សូមប្រើយ៉ាងតិច ៨ តួអក្សរ',
-    'Forgot it? Sign out and continue with Google.': 'ភ្លេចមែនទេ? សូមចាកចេញ រួចបន្តជាមួយ Google',
+    'Forgot it? Sign out and continue with Google or Telegram.': 'ភ្លេចមែនទេ? សូមចាកចេញ រួចបន្តជាមួយ Google ឬ Telegram',
     'Parent': 'មាតាបិតា',
     'Parent or swimmer': 'មាតាបិតា ឬអ្នកហែលទឹក',
     'Parent and swimmer': 'មាតាបិតា និងអ្នកហែលទឹក',

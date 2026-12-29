@@ -25,7 +25,7 @@ export function PasswordDialog({ onClose, showDone, isParent, asksOld = true }) 
           <button type="button" className="bd-close" aria-label="Close" onClick={onClose}><CloseIcon /></button>
         </header>
         {isDone ? <p role="status">Password changed.</p> : <>
-        {asksOld && <Field label="Current password" hint={isParent ? 'Forgot it? Sign out and continue with Google.' : undefined} error={form.errors.current_password}>{input('current_password', 'current-password', { autoFocus: true })}</Field>}
+        {asksOld && <Field label="Current password" hint={isParent ? 'Forgot it? Sign out and continue with Google or Telegram.' : undefined} error={form.errors.current_password}>{input('current_password', 'current-password', { autoFocus: true })}</Field>}
         <Field label="New password" hint="At least 8 characters" error={form.errors.password}>{input('password', 'new-password', { minLength: 8 })}</Field>
         <Field label="New password again" error={form.errors.password_confirmation}>{input('password_confirmation', 'new-password')}</Field>
         </>}

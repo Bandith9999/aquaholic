@@ -7,6 +7,7 @@ use App\Models\Coach;
 use App\Models\Customer;
 use App\Models\LessonType;
 use App\Models\Payment;
+use App\Models\PaymentSetting;
 use App\Models\User;
 use Database\Seeders\SiteSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -153,6 +154,17 @@ class BookingPaymentTest extends TestCase
             'an old payment' => [['paid_at' => '2030-01-09 18:00'], 'before this lesson was booked'],
             'a future payment' => [['paid_at' => '2030-01-11 08:00'], 'in the future'],
         ];
+    }
+
+    public function test_receipts_are_checked_against_the_account_an_admin_saved(): void
+    {
+        PaymentSetting::create(['name' => 'AQUAHOLIC CLUB', 'account' => '001222333', 'links' => []]);
+        $booking = $this->unpaid();
+
+        $this->aiReads();
+        $this->send($booking)->assertJson(['status' => 'rejected', 'reason' => 'This payment was sent to another account.']);
+        $this->aiReads(['receiver_name' => 'AQUAHOLIC CLUB', 'receiver_account' => '001 222 333']);
+        $this->send($booking)->assertJson(['status' => 'approved']);
     }
 
     public function test_a_receipt_pays_for_one_lesson_only(): void

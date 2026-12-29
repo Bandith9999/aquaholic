@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\Booking;
 use App\Models\Coach;
 use App\Models\Payment;
+use App\Models\PaymentSetting;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
@@ -100,7 +101,7 @@ class PaymentCheck
         return match (true) {
             ! $reading['is_receipt'] => 'We could not see a payment receipt in this picture. Please send a clear screenshot of the receipt.',
             ! $reading['is_completed'] => 'This payment is not completed yet. Please send the receipt after it is paid.',
-            $reading['receiver_name'] !== null && ! self::isClubName($reading['receiver_name']) && self::account($reading) !== config('aquaholic.payment.account') => 'This payment was sent to another account.',
+            $reading['receiver_name'] !== null && ! self::isClubName($reading['receiver_name']) && self::account($reading) !== PaymentSetting::current()->account => 'This payment was sent to another account.',
             $isUsd && $reading['amount'] !== null && round((float) $reading['amount'], 2) !== round((float) $payment->amount, 2) => 'The amount on this receipt is not the price of this lesson.',
             default => null,
         };
@@ -122,7 +123,7 @@ class PaymentCheck
             strtoupper((string) $reading['currency']) !== 'USD' || $reading['amount'] === null => 'The amount in US dollars is not shown.',
             $reading['receiver_name'] === null => 'The name of the receiver is not shown.',
             ! self::isClubName($reading['receiver_name']) => 'The name of the receiver is not the club\'s.',
-            strlen($account) === strlen(config('aquaholic.payment.account')) && ! str_contains((string) $reading['receiver_account'], '*') && $account !== config('aquaholic.payment.account') => 'The account number is not the club\'s.',
+            strlen($account) === strlen(PaymentSetting::current()->account) && ! str_contains((string) $reading['receiver_account'], '*') && $account !== PaymentSetting::current()->account => 'The account number is not the club\'s.',
             $numbers === [] => 'There is no transaction number.',
             $paidAt === null => 'The date and time are not shown.',
             $paidAt->lt($payment->booking->created_at->subMinutes(self::CLOCK_MINUTES)) => 'It was paid before this lesson was booked.',
@@ -195,7 +196,7 @@ class PaymentCheck
     private static function numbers(array $reading): array
     {
         return collect($reading['transaction_numbers'])->map(fn (string $number) => mb_substr(preg_replace('/[^A-Z0-9]/', '', strtoupper($number)), 0, 100))
-            ->filter(fn (string $number) => strlen($number) >= 6 && $number !== config('aquaholic.payment.account'))->unique()->values()->all();
+            ->filter(fn (string $number) => strlen($number) >= 6 && $number !== PaymentSetting::current()->account)->unique()->values()->all();
     }
 
     /** @param  array<string, mixed>  $reading */
@@ -208,7 +209,7 @@ class PaymentCheck
     {
         $words = fn (string $text) => preg_split('/[^A-Z]+/', strtoupper($text), flags: PREG_SPLIT_NO_EMPTY);
 
-        return array_diff($words(config('aquaholic.payment.name')), $words($name)) === [];
+        return array_diff($words(PaymentSetting::current()->name), $words($name)) === [];
     }
 
     private static function paidAt(?string $text): ?Carbon

@@ -12,8 +12,8 @@ return [
         'min_notice_hours' => 12,
     ],
 
-    // where parents pay: one ABA link for each total price (US$). The same QR is in public/assets/pay/<amount>.svg.
-    // A price without a link shows the account name and number instead.
+    // where parents pay, until an admin saves it on Lessons and prices (App\Models\PaymentSetting): one ABA link for each
+    // total price (US$). The same QR is in public/assets/pay/<amount>.svg. A price without a link shows the account instead.
     'payment' => [
         'name' => 'OWN MANITH',
         'account' => '003481801',

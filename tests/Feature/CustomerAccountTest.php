@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -90,6 +91,54 @@ class CustomerAccountTest extends TestCase
 
         $customer = Customer::sole();
         $this->assertSame(['telegram', '777', '@dara_swims', null], [$customer->provider, $customer->provider_id, $customer->contact, $customer->email]);
+    }
+
+    #[TestWith(['admin'])]
+    #[TestWith(['coach'])]
+    public function test_staff_who_connected_their_telegram_log_in_with_it(string $role): void
+    {
+        $staff = User::factory()->create(['role' => $role, 'telegram_chat_id' => 987654321, 'telegram_stopped' => true]);
+
+        $this->signInWith('telegram', ['id' => 987654321])->assertRedirect('/dashboard');
+
+        $this->assertAuthenticatedAs($staff, 'web');
+        $this->assertGuest('customer');
+        $this->assertSame(0, Customer::count());
+        $this->get('/dashboard')->assertOk();
+        $this->get('/auth/telegram/callback?code=abc&state=used')->assertRedirect('/dashboard')->assertSessionHasNoErrors(); // reloaded
+    }
+
+    public function test_only_the_connected_telegram_opens_a_staff_account(): void
+    {
+        $staff = User::factory()->create(['role' => 'admin', 'telegram_chat_id' => 987654321, 'telegram_username' => 'boss']);
+        User::factory()->create(['role' => 'admin']); // not connected
+
+        // the same name or "sub", another person or no id
+        $this->signInWith('telegram', ['id' => 111, 'sub' => '987654321', 'preferred_username' => 'boss'])->assertRedirect('/account');
+        $this->assertGuest('web');
+        $this->post('/sign-out');
+        $this->signInWith('telegram', ['preferred_username' => 'boss'])->assertRedirect('/account');
+        $this->assertGuest('web');
+        $this->post('/sign-out');
+        $this->signInWith('google', ['id' => 987654321])->assertRedirect('/account');
+        $this->assertGuest('web');
+        $this->post('/sign-out');
+
+        $staff->update(['disabled_at' => now()]);
+        $this->signInWith('telegram', ['id' => 987654321])->assertRedirect('/sign-in')->assertSessionHasErrors(['sign_in' => 'This account is disabled. Please ask an admin.']);
+        $this->assertGuest('web');
+    }
+
+    public function test_staff_are_never_signed_in_as_a_parent(): void
+    {
+        $staff = User::factory()->create(['role' => 'coach', 'telegram_chat_id' => 987654321]);
+        Customer::factory()->create(['provider' => 'telegram', 'provider_id' => '777']); // made with the same Telegram before
+
+        $this->signInWith('telegram', ['id' => 987654321], '/book')->assertRedirect('/dashboard');
+
+        $this->assertAuthenticatedAs($staff, 'web');
+        $this->assertGuest('customer');
+        $this->get('/sign-in?next=/book')->assertRedirect('/dashboard');
     }
 
     /** @param  array<string, mixed>  $claims */
@@ -273,12 +322,12 @@ class CustomerAccountTest extends TestCase
         $this->get('/login')->assertInertia(fn (AssertableInertia $page) => $page->component('sign-in'));
     }
 
-    public function test_signed_in_staff_go_to_the_dashboard_unless_they_came_to_book(): void
+    public function test_signed_in_staff_go_to_the_dashboard_also_when_they_came_to_book(): void
     {
         foreach (['admin', 'coach'] as $role) {
             $this->actingAs(User::factory()->create(['role' => $role]), 'web');
             $this->get('/sign-in')->assertRedirect('/dashboard');
-            $this->get('/sign-in?next=/book')->assertOk();
+            $this->get('/sign-in?next=/book')->assertRedirect('/dashboard');
         }
     }
 

@@ -127,16 +127,17 @@ class StaffTelegramTest extends TestCase
         $this->assertNull($this->coach->refresh()->telegram_chat_id);
     }
 
-    public function test_one_telegram_can_be_both_staff_and_a_parent(): void
+    public function test_one_telegram_is_for_staff_or_a_parent_but_not_both(): void
     {
         $parent = Customer::factory()->create(['telegram_chat_id' => 555, 'telegram_connected_at' => now()]);
         $this->connect($this->coach);
+        $this->assertSame([null, 555], [$parent->refresh()->telegram_chat_id, $this->coach->refresh()->telegram_chat_id]);
 
-        $this->assertSame([555, 555], [$parent->refresh()->telegram_chat_id, $this->coach->refresh()->telegram_chat_id]);
-        $this->write('/stop');
-        $this->assertFalse($parent->refresh()->getsTelegram() || $this->coach->refresh()->getsTelegram());
+        $code = explode('=', TelegramBot::connectUrl($parent))[1];
+        $this->write('/start '.$code)->assertOk()->assertSee('belongs to a staff account');
+        $this->assertSame([null, 555], [$parent->refresh()->telegram_chat_id, $this->coach->refresh()->telegram_chat_id]);
 
-        // but not two staff accounts
+        // nor two staff accounts
         $admin = User::factory()->create(['role' => 'admin']);
         $this->connect($admin);
         $this->assertSame([null, 555], [$this->coach->refresh()->telegram_chat_id, $admin->refresh()->telegram_chat_id]);

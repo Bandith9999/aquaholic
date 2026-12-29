@@ -113,12 +113,11 @@ class Booking extends Model
         if ($this->status !== 'unpaid') {
             return null;
         }
-        $settings = config('aquaholic.payment');
+        $settings = PaymentSetting::current();
         $amount = (float) $this->price;
-        $link = fmod($amount, 1.0) === 0.0 ? $settings['links'][(int) $amount] ?? null : null;
 
-        return ['ref' => $this->ref, 'amount' => $amount, 'link' => $link, 'qr' => $link ? '/assets/pay/'.(int) $amount.'.svg' : null,
-            'name' => $settings['name'], 'account' => $settings['account'], 'isTaken' => $this->isTimeTaken($this->coach),
+        return ['ref' => $this->ref, 'amount' => $amount, ...$settings->for($amount),
+            'name' => $settings->name, 'account' => $settings->account, 'isTaken' => $this->isTimeTaken($this->coach),
             'status' => $this->payment?->status, 'reason' => $this->payment?->status === 'rejected' ? $this->payment->reason : null];
     }
 

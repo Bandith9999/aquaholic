@@ -18,7 +18,7 @@ use Illuminate\Support\Str;
 /**
  * The club's Telegram bot: lesson messages and announcements to parents, and dashboard notifications to staff. A bot can
  * only write to people who pressed START, so they connect first: the website opens the bot with a one-time code, and the
- * bot sends it back to TelegramWebhookController together with their chat. Someone can be a parent and staff in one chat.
+ * bot sends it back to TelegramWebhookController together with their chat. A Telegram is for a parent or for staff, never both.
  */
 class TelegramBot
 {
@@ -56,16 +56,19 @@ class TelegramBot
         return 'https://t.me/'.config('services.telegram.bot_username').'?start='.$code;
     }
 
-    /** The account that asked for this code, now connected to the chat, or null for a code that is wrong or too old. */
-    public static function connect(string $code, int $chatId, ?string $username): Customer|User|null
+    /** The account that asked for this code, now connected to the chat; null for a code that is wrong or too old, false for a parent with the Telegram of staff. */
+    public static function connect(string $code, int $chatId, ?string $username): Customer|User|false|null
     {
         $found = Cache::pull(self::codeKey($code));
         $account = is_array($found) ? $found[0]::whereNull('disabled_at')->find($found[1]) : null;
         if (! $account) {
             return null;
         }
+        if ($account instanceof Customer && User::where('telegram_chat_id', $chatId)->whereNull('disabled_at')->exists()) {
+            return false;
+        }
         DB::transaction(function () use ($account, $chatId, $username) {
-            $account::where('telegram_chat_id', $chatId)->whereKeyNot($account->id)->get()->each->disconnectTelegram(); // one of each kind for a chat
+            self::accountsIn($chatId)->reject(fn (Customer|User $other) => $other->is($account))->each->disconnectTelegram(); // one account for a chat
             $account->connectTelegram($chatId, $username);
         });
 
@@ -73,7 +76,7 @@ class TelegramBot
     }
 
     /**
-     * Everyone who connected this chat: a parent, someone of the staff, or both.
+     * Who connected this chat: a parent or someone of the staff. Chats from before they were kept apart can have both.
      *
      * @return Collection<int, Customer|User>
      */

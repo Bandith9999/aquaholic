@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\LessonType;
+use App\Models\PaymentSetting;
 use App\Models\SessionLength;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -28,6 +29,7 @@ class LessonTypeController extends Controller
                 'id' => $l->id, 'name' => $l->name, 'name_km' => $l->name_km ?? '', 'swimmers' => (int) Str::after($l->ratio, ':'),
                 'prices' => array_map(fn (int $minutes) => $l->prices[$minutes] ?? '', array_keys($lengths)),
             ]),
+            'payment' => PaymentSetting::current()->toDashboardArray(), // saved by PaymentSettingController
         ]);
     }
 

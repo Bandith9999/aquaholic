@@ -563,3 +563,16 @@ html body .cal-avatar{flex:none;width:40px;height:40px;border-radius:50%;border:
 .qa-answer{margin:8px 0;padding:10px 14px;border-radius:10px;background:#eef9ff;white-space:pre-line;overflow-wrap:anywhere}
 .bd-receipt{display:block;width:96px;margin-top:8px}
 .bd-receipt img{display:block;width:96px;height:128px;object-fit:cover;object-position:top;border-radius:10px;border:2px solid #b7d7ee}.bd-pay-note{display:block;color:var(--muted);font-size:.88rem;font-weight:400}
+
+/* ABA links under the prices */
+.pl-account{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 18px;max-width:640px}
+.pl-amount{color:var(--outline);font-size:1.1rem}
+.pl-lesson{display:block}
+.pl-link{min-width:260px;width:50%}
+.pl-link>div{display:flex;align-items:center;gap:8px}
+.d-table .pl-link input{flex:1;min-width:0}
+.pl-link .d-btn{white-space:nowrap}
+.pl-qr>*{margin-right:8px;vertical-align:middle}
+.pl-qr img{width:56px;height:56px;object-fit:contain;border:1px solid var(--line);border-radius:8px;background:#fff}
+.pl-file{display:inline-block;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl-qr small{display:block;margin-top:6px}

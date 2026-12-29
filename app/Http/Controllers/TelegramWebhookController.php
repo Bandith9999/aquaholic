@@ -40,6 +40,7 @@ class TelegramWebhookController extends Controller
             return match (true) {
                 $account instanceof User => TelegramBot::message($chatId, '<b>Connected</b>'."\n\n".'Your notifications, '.e($account->name).', will come here. Send /stop to turn them off.', 'Dashboard', route('dashboard.index')),
                 $account instanceof Customer => TelegramBot::message($chatId, '<b>Connected</b>'."\n\n".'Lesson messages for '.e($account->name).' will come here. Send /stop to turn them off.'),
+                $account === false => TelegramBot::message($chatId, 'This Telegram belongs to a staff account. Please use another Telegram for a parent account.', 'Dashboard', route('dashboard.index')),
                 default => TelegramBot::message($chatId, 'This link is too old. Press Connect Telegram on our website again.'),
             };
         }

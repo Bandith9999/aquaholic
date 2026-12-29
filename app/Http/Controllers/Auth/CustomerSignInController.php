@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\Customer;
+use App\Models\User;
 use App\Support\CambodianPhone;
 use App\Support\SocialSignIn;
 use App\Support\TelegramBot;
@@ -17,7 +18,10 @@ use Inertia\Inertia;
 use Inertia\Response;
 use RuntimeException;
 
-/** Parents sign up and sign in with Google or Telegram. The same page has the username form for staff (LoginController). */
+/**
+ * Parents sign up and sign in with Google or Telegram; staff who connected their Telegram in the dashboard come in with it too.
+ * The same page has the username form for staff (LoginController).
+ */
 class CustomerSignInController extends Controller
 {
     /** Pages that ask visitors to sign in and get them back afterwards. */
@@ -28,8 +32,7 @@ class CustomerSignInController extends Controller
         if (Auth::guard('customer')->check()) {
             return redirect($this->next($request) ?? route('account'));
         }
-        // staff who came to book or enquire still need the page: that takes a parent account
-        if (Auth::guard('web')->check() && ! $this->next($request)) {
+        if (Auth::guard('web')->check()) { // staff are not parents, also when they came to book
             return redirect()->route('dashboard.index');
         }
 
@@ -73,11 +76,18 @@ class CustomerSignInController extends Controller
             if (Auth::guard('customer')->check()) { // the same answer again: they went back or reloaded after signing in
                 return redirect($next ?? route('account'));
             }
+            if (Auth::guard('web')->check()) {
+                return redirect()->route('dashboard.index');
+            }
             if (! $request->has('error')) { // "error" is sent when the visitor pressed cancel
                 report($e);
             }
 
             return redirect()->route('sign-in', ['next' => $next])->withErrors(['sign_in' => 'Sign in did not finish. Please try again.']);
+        }
+
+        if ($provider === 'telegram' && $staff = $this->staff($claims)) {
+            return $this->welcomeStaff($request, $staff);
         }
 
         $username = $claims['preferred_username'] ?? null;
@@ -106,6 +116,30 @@ class CustomerSignInController extends Controller
         $request->session()->put('customer_provider', $provider); // lets them set a new password without the old one
 
         return redirect($next ?? route('account'));
+    }
+
+    /**
+     * The admin or coach who connected this Telegram. "id" is the Telegram user, the same number as their chat with the bot; "sub" is another one.
+     *
+     * @param  array<string, mixed>  $claims
+     */
+    private function staff(array $claims): ?User
+    {
+        $id = filter_var($claims['id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+
+        return $id ? User::firstWhere('telegram_chat_id', $id) : null;
+    }
+
+    /** Like the username form without "Keep me signed in". */
+    private function welcomeStaff(Request $request, User $staff): RedirectResponse
+    {
+        if ($staff->disabled_at) {
+            return redirect()->route('sign-in')->withErrors(['sign_in' => 'This account is disabled. Please ask an admin.']);
+        }
+        Auth::guard('web')->login($staff);
+        $request->session()->regenerate();
+
+        return redirect()->intended(route('dashboard.index'));
     }
 
     /**

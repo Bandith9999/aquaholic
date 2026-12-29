@@ -20,6 +20,8 @@ function Row({ c }) {
       <td>{c.phone || c.contact || '—'}{c.phone && c.contact?.startsWith('@') && <><br /><span className="muted">{c.contact}</span></>}</td>
       <td>{shown.length ? <ol className="ua-swimmers">{shown.map((name, i) => <li key={i}>{name}</li>)}</ol> : <span className="muted">None yet</span>}
         {c.swimmers.length > MOST && <span className="muted">+{c.swimmers.length - MOST} more</span>}</td>
+      <td>{SIGN_UP[c.provider] || '—'}</td>
+      <td>{c.hasTelegramBot ? <span className="badge confirmed ua-bot">Connected</span> : <span className="muted">Not connected</span>}</td>
       <td>{c.bookings}</td><td className="nowrap">{fmtDate(c.joined)}</td>
       <td className="right ua-go" aria-hidden="true">›</td>
     </tr>
@@ -64,7 +66,7 @@ export default function Customers({ customers, filters, counts, levels, provider
       <div className="panel">
         {customers.data.length ? (
           <table className="d-table ua-table">
-            <thead><tr><th>Account</th><th>Phone / Telegram</th><th>Swimmers</th><th>Lessons</th><th>Joined</th><th /></tr></thead>
+            <thead><tr><th>Account</th><th>Phone / Telegram</th><th>Swimmers</th><th>Login</th><th>Telegram bot</th><th>Lessons</th><th>Joined</th><th /></tr></thead>
             <tbody>{customers.data.map(c => <Row key={c.id} c={c} />)}</tbody>
           </table>
         ) : isFiltered ? <p className="muted">Nothing found. <button type="button" className="d-btn ghost small" onClick={clear}>Clear search and filters</button></p>

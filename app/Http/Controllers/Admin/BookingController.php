@@ -212,6 +212,7 @@ class BookingController extends Controller
     public function destroy(Booking $booking): RedirectResponse
     {
         Storage::disk('local')->deleteDirectory($booking->reportFolder());
+        Notify::bookingDeleted($booking);
         $booking->delete();
 
         return back()->with('success', 'Booking deleted.');

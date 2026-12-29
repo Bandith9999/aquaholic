@@ -384,6 +384,7 @@ html body .cal-avatar{flex:none;width:40px;height:40px;border-radius:50%;border:
 .ua-swimmers{margin:0;padding-left:1.4em;list-style:decimal}
 .ua-name a{color:var(--navy);font-weight:800}
 .ua-name a:hover{text-decoration:underline}
+.ua-bot{text-transform:none;white-space:nowrap}
 .ua-go{color:var(--outline);font-size:1.4rem}
 .ua-back{display:inline-block;margin-bottom:14px;color:var(--outline);font-weight:700}
 .sw-setup summary{cursor:pointer;font-weight:700}

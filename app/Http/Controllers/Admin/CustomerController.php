@@ -122,6 +122,7 @@ class CustomerController extends Controller
         return [
             ...$customer->only(['id', 'name', 'photo', 'contact', 'phone', 'email', 'provider']),
             'isUnclaimed' => $customer->isUnclaimed(),
+            'hasTelegramBot' => $customer->telegram_chat_id !== null,
             'isDisabled' => $customer->disabled_at !== null,
             'bookings' => $customer->bookings_count,
             'joined' => $customer->created_at->format('Y-m-d'),

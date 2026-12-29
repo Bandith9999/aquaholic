@@ -3,6 +3,7 @@ import { useState } from 'react';
 import SiteLayout from '@/layouts/site-layout';
 import { AccountHead } from '@/components/account-head';
 import { LessonDialog } from '@/components/lesson-dialog';
+import { TelegramCard } from '@/components/telegram-card';
 import { Place } from '@/components/dashboard/place';
 import { fmtDate, STATUS } from '@/lib/lessons';
 
@@ -26,7 +27,7 @@ function Lessons({ title, items, onOpen }) {
   );
 }
 
-export default function Account({ bookings }) {
+export default function Account({ bookings, telegram }) {
   const [openRef, setOpenRef] = useState(null);
   usePoll(REFRESH, { only: ['bookings'] });
   const opened = bookings.find(b => b.ref === openRef);
@@ -36,6 +37,7 @@ export default function Account({ bookings }) {
       <Head title="My lessons | Aquaholic Swim Club" />
       <div className="container acc-page">
         <AccountHead />
+        {telegram && <TelegramCard telegram={telegram} />}
         {!bookings.length && <p className="acc-empty">No lessons yet. Lessons you book while signed in show here.</p>}
         <Lessons title="Coming up" items={bookings.filter(isNext).reverse()} onOpen={setOpenRef} />
         <Lessons title="Past and cancelled" items={bookings.filter(b => !isNext(b))} onOpen={setOpenRef} />

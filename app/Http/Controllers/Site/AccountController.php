@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Site;
 
 use App\Http\Controllers\Controller;
 use App\Models\Booking;
+use App\Support\ParentTelegram;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
@@ -20,7 +21,8 @@ class AccountController extends Controller
         }
 
         return Inertia::render('account', [
-            'bookings' => $customer->bookings()->with(['lessonType', 'coach', 'swimmer'])
+            'telegram' => fn () => ParentTelegram::status($customer),
+            'bookings' => fn () => $customer->bookings()->with(['lessonType', 'coach', 'swimmer'])
                 ->orderByDesc('date')->orderByDesc('start_time')->limit(100)->get()
                 ->map(fn (Booking $b) => [
                     'ref' => $b->ref, 'swimmer' => $b->swimmerName(), 'isMe' => (bool) $b->swimmer?->is_owner, 'status' => $b->status, 'date' => $b->date->format('Y-m-d'),

@@ -19,8 +19,8 @@ use Illuminate\Support\Facades\DB;
  * A swimmer or parent who signed up with Google or Telegram, or was added by an admin with their phone number.
  * Has no access to the dashboard.
  */
-#[Fillable(['provider', 'provider_id', 'name', 'photo', 'email', 'contact', 'phone', 'password', 'last_login_at', 'disabled_at'])]
-#[Hidden(['password', 'remember_token'])]
+#[Fillable(['provider', 'provider_id', 'name', 'photo', 'email', 'contact', 'phone', 'password', 'last_login_at', 'disabled_at', 'telegram_chat_id', 'telegram_connected_at', 'telegram_off'])]
+#[Hidden(['password', 'remember_token', 'telegram_chat_id'])]
 class Customer extends Authenticatable
 {
     /** @use HasFactory<CustomerFactory> */
@@ -29,7 +29,8 @@ class Customer extends Authenticatable
     /** @return array<string, string> */
     protected function casts(): array
     {
-        return ['last_login_at' => 'datetime', 'disabled_at' => 'datetime', 'password' => 'hashed'];
+        return ['last_login_at' => 'datetime', 'disabled_at' => 'datetime', 'password' => 'hashed',
+            'telegram_chat_id' => 'integer', 'telegram_connected_at' => 'datetime', 'telegram_off' => 'array'];
     }
 
     /** New accounts have no password yet, but Laravel only keeps people signed in when this is a string. */
@@ -51,6 +52,17 @@ class Customer extends Authenticatable
     public function asksOldPassword(): bool
     {
         return $this->password !== null && ! session()->has('customer_provider');
+    }
+
+    /** Whether the club's bot writes to them about this kind of news (ParentTelegram::KINDS). */
+    public function getsTelegram(string $kind): bool
+    {
+        return $this->telegram_chat_id !== null && $this->disabled_at === null && ! in_array($kind, $this->telegram_off ?? [], true);
+    }
+
+    public function disconnectTelegram(): void
+    {
+        $this->update(['telegram_chat_id' => null, 'telegram_connected_at' => null]);
     }
 
     /** Added by an admin; the parent has not signed up with the phone number yet. */

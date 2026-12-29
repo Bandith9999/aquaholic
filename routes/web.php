@@ -18,9 +18,11 @@ use App\Http\Controllers\Site\AccountPasswordController;
 use App\Http\Controllers\Site\AccountPhoneController;
 use App\Http\Controllers\Site\AccountSetupController;
 use App\Http\Controllers\Site\AccountSwimmerController;
+use App\Http\Controllers\Site\AccountTelegramController;
 use App\Http\Controllers\Site\BookingRequestController;
 use App\Http\Controllers\Site\EnquiryController;
 use App\Http\Controllers\Site\PageController;
+use App\Http\Controllers\TelegramWebhookController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -58,6 +60,12 @@ Route::middleware('customer.setup')->group(function () {
     Route::get('/account', AccountController::class)->name('account');
     Route::get('/account/swimmers', AccountSwimmerController::class)->name('account.swimmers');
     Route::put('/account/phone', [AccountPhoneController::class, 'update'])->middleware(['auth:customer', 'throttle:10,1'])->name('account.phone');
+    Route::controller(AccountTelegramController::class)->prefix('/account/telegram')->name('account.telegram')->middleware(['auth:customer', 'throttle:20,1'])->group(function () {
+        Route::get('/', 'connect');
+        Route::get('/offer', 'offer')->withoutMiddleware('throttle:20,1')->name('.offer');
+        Route::put('/', 'update')->name('.update');
+        Route::delete('/', 'destroy')->name('.destroy');
+    });
     Route::put('/account/password', [AccountPasswordController::class, 'update'])->middleware(['auth:customer', 'throttle:10,1'])->name('account.password');
 });
 Route::get('/account/setup', [AccountSetupController::class, 'show'])->name('account.setup');
@@ -68,6 +76,9 @@ Route::controller(CustomerSignInController::class)->group(function () {
     Route::get('/auth/{provider}/callback', 'callback')->middleware('throttle:20,1')->name('customer.callback');
     Route::post('/sign-out', 'destroy')->name('customer.sign-out');
 });
+
+// from Telegram's servers, so no session or form token: a secret header proves it
+Route::post('/telegram/webhook', TelegramWebhookController::class)->withoutMiddleware('web')->name('telegram.webhook');
 
 /*
 | Staff sign in

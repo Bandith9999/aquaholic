@@ -35,19 +35,28 @@ class InstantBookingTest extends TestCase
             'start' => '16:00', 'coach' => 'puch', 'name' => 'Dara', 'swimmer_name' => 'Nita', 'contact' => '012345678', ...$changes]);
     }
 
-    public function test_a_free_time_is_confirmed_at_once(): void
+    /** @param  array<string, mixed>  $changes */
+    private function bookAndPay(array $changes = []): void
+    {
+        $this->book($changes)->assertCreated();
+        $this->payFor(Booking::where('status', 'unpaid')->sole());
+    }
+
+    public function test_a_free_time_waits_for_the_payment(): void
     {
         $puch = Coach::firstWhere('slug', 'puch');
 
-        $this->book()->assertCreated()->assertExactJson(['coach' => $puch->name]);
+        $this->book()->assertCreated()->assertJson(['ref' => 'AQ-300115-001', 'coach' => $puch->name, 'payment' => ['amount' => 30, 'isTaken' => false]]);
 
         $booking = Booking::sole();
-        $this->assertSame(['confirmed', $puch->id], [$booking->status, $booking->coach_id]);
+        $this->assertSame(['unpaid', $puch->id, '30.00'], [$booking->status, $booking->coach_id, $booking->price]);
+        $this->payFor($booking);
+        $this->assertSame('confirmed', $booking->refresh()->status);
     }
 
     public function test_a_taken_time_is_refused_and_saves_nothing(): void
     {
-        $this->book()->assertCreated();
+        $this->bookAndPay();
 
         $this->book(['start' => '16:30'])->assertConflict();
         $this->book(['for_me' => true, 'swimmer_name' => null])->assertConflict();
@@ -59,12 +68,24 @@ class InstantBookingTest extends TestCase
 
     public function test_a_cancelled_or_unconfirmed_lesson_does_not_hold_the_time(): void
     {
-        $this->book()->assertCreated();
+        $this->bookAndPay();
         Booking::sole()->update(['status' => 'cancelled']);
-        $this->book()->assertCreated();
+        $this->bookAndPay();
         Booking::where('status', 'confirmed')->sole()->update(['status' => 'pending']);
 
         $this->book()->assertCreated();
+    }
+
+    public function test_booking_with_the_phone_number_keeps_the_telegram_name(): void
+    {
+        $withPhone = Customer::factory()->create(['phone' => '012345678', 'contact' => '@dara']);
+        $this->actingAs($withPhone, 'customer');
+        $this->get('/book')->assertInertia(fn (AssertableInertia $page) => $page->where('account.customer.phone', '012345678')->where('account.customer.contact', '@dara'));
+        $this->postJson('/bookings', ['ref' => 'AQ-300115-ABC', 'lesson_type' => 'private', 'length' => 60, 'date' => '2030-01-15', 'start' => '16:00',
+            'coach' => 'puch', 'name' => 'Dara', 'swimmer_name' => 'Nita', 'contact' => '012345678'])->assertCreated();
+
+        $this->assertSame('012345678', Booking::sole()->contact);
+        $this->assertSame('@dara', $withPhone->refresh()->contact);
     }
 
     /** @param  array<string, mixed>  $changes */
@@ -118,7 +139,7 @@ class InstantBookingTest extends TestCase
     #[TestWith(['group'])]
     public function test_nobody_can_join_a_lesson_that_is_booked(string $type): void
     {
-        $this->book(['lesson_type' => $type])->assertCreated();
+        $this->bookAndPay(['lesson_type' => $type]);
 
         $this->book(['lesson_type' => $type])->assertConflict();
         $this->book(['lesson_type' => $type, 'length' => 30])->assertConflict();

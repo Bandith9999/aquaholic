@@ -16,8 +16,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 /**
- * Books a lesson for a signed-in parent. A free time is confirmed at once, without the club; when someone else
- * has just taken it, nothing is saved (409) and the booking page asks for another time.
+ * Books a lesson for a signed-in parent. It waits for their payment (BookingPaymentController) and does not take the coach's
+ * time before that. When someone else has just taken the time, nothing is saved (409) and the booking page asks for another.
  */
 class BookingRequestController extends Controller
 {
@@ -44,21 +44,28 @@ class BookingRequestController extends Controller
 
         $coach = Coach::firstWhere('slug', $data['coach']);
         $booking = DB::transaction(function () use ($data, $coach, $customer, $swimmer, $isForMe) {
-            $booking = new Booking([
-                'ref' => $data['ref'],
-                'lesson_type_id' => LessonType::where('slug', $data['lesson_type'])->value('id'),
+            $lessonType = LessonType::firstWhere('slug', $data['lesson_type']);
+            // sent again before paying: the same booking with the newest details
+            $same = $customer->bookings()->where('status', 'unpaid')->where('coach_id', $coach->id)->whereDate('date', $data['date'])
+                ->where('start_time', $data['start'])->where('length', $data['length'])->where('lesson_type_id', $lessonType->id)->lockForUpdate()->first();
+            $booking = ($same ?? new Booking(['ref' => $data['ref']]))->fill([
+                'lesson_type_id' => $lessonType->id,
                 'coach_id' => $coach->id,
                 'customer_id' => $customer->id,
                 'date' => $data['date'],
                 'start_time' => $data['start'],
                 'length' => $data['length'],
-                'status' => 'confirmed',
+                'status' => 'unpaid',
                 'customer_name' => $data['name'],
                 'contact' => $data['contact'],
                 'notes' => $data['notes'] ?? null,
             ]);
             if (! OpenTimes::isOpen($booking, $coach)) { // first: it locks the coach
                 return null;
+            }
+            $booking->price ??= $lessonType->totalFor((int) $data['length']);
+            if (! (float) $booking->price) { // nothing to pay
+                $booking->status = 'confirmed';
             }
             if ($isForMe) {
                 $swimmer = $customer->ownSwimmer($data['name'], $data['swimmer_age'] ?? null);
@@ -77,9 +84,13 @@ class BookingRequestController extends Controller
         }
 
         $booking->update(['location' => $data['location'] ?? null]); // looks up a map link, so not while the coach is locked
-        $customer->update(['contact' => $data['contact']]); // filled in for them next time
-        Notify::bookingMade($booking);
+        if (! $customer->phone || ! str_starts_with((string) $customer->contact, '@')) { // a phone number does not replace their Telegram name
+            $customer->update(['contact' => $data['contact']]);
+        }
+        if ($booking->status === 'confirmed') {
+            Notify::bookingMade($booking);
+        }
 
-        return response()->json(['coach' => $coach->name], 201);
+        return response()->json(['ref' => $booking->ref, 'coach' => $coach->name, 'payment' => $booking->toPay()], 201);
     }
 }

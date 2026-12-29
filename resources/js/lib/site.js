@@ -24,3 +24,8 @@ export function postJson(url, data) {
     body: JSON.stringify(data),
   });
 }
+export function postFile(url, name, file) {
+  const body = new FormData();
+  body.append(name, file);
+  return fetch(url, { method: 'POST', headers: { Accept: 'application/json', 'X-XSRF-TOKEN': xsrf() }, credentials: 'same-origin', body });
+}

@@ -53,8 +53,11 @@ class DashboardNotificationTest extends TestCase
             'ref' => 'AQ-300115-ABC', 'lesson_type' => 'private', 'length' => 60, 'date' => '2030-01-15', 'start' => '16:00',
             'coach' => 'puch', 'name' => 'Dara', 'swimmer_name' => 'Dara', 'contact' => '012345678',
         ])->assertCreated();
+        $this->assertSame([], [...$this->titles($this->admin), ...$this->titles($this->puch)]); // not paid yet
 
-        $this->assertEqualsCanonicalizing(['New lesson booked', 'Choose a new coach: '.$older->coach->name.' is busy'], $this->titles($this->admin));
+        $this->payFor(Booking::where('status', 'unpaid')->sole());
+
+        $this->assertEqualsCanonicalizing(['Paid lesson confirmed', 'Choose a new coach: '.$older->coach->name.' is busy'], $this->titles($this->admin));
         $this->assertSame(['New lesson booked'], $this->titles($this->puch));
         $this->assertSame([], $this->titles($this->imra));
     }

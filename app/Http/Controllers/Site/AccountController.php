@@ -22,7 +22,7 @@ class AccountController extends Controller
 
         return Inertia::render('account', [
             'telegram' => fn () => TelegramBot::status($customer),
-            'bookings' => fn () => $customer->bookings()->with(['lessonType', 'coach', 'swimmer'])
+            'bookings' => fn () => $customer->bookings()->with(['lessonType', 'coach', 'swimmer', 'payment'])
                 ->orderByDesc('date')->orderByDesc('start_time')->limit(100)->get()
                 ->map(fn (Booking $b) => [
                     'ref' => $b->ref, 'swimmer' => $b->swimmerName(), 'isMe' => (bool) $b->swimmer?->is_owner, 'status' => $b->status, 'date' => $b->date->format('Y-m-d'),
@@ -30,6 +30,7 @@ class AccountController extends Controller
                     'lesson' => $b->lessonType ? $b->lessonType->name.' '.$b->lessonType->ratio : '',
                     'coach' => $b->coach?->name, 'location' => $b->location, 'placeName' => $b->place_name,
                     'age' => $b->swimmer_age, 'contact' => $b->contact, 'notes' => $b->notes,
+                    'payment' => $b->startsAt()->isPast() ? null : $b->toPay(),
                     'note' => $b->noteStatus() === 'approved' ? $b->report_note : null,
                 ]),
         ]);

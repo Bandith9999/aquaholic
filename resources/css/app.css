@@ -2091,3 +2091,26 @@ html body .ms-note p:not(.ms-none){color:var(--navy)}
   html body .hero-content .hero-actions{gap:8px}
   html body .hero-content .btn{padding:8px 10px;font-size:.8rem}
 }
+
+/* paying for a lesson (components/pay-dialog.jsx) */
+.bk-pay{margin-bottom:12px}
+.pay .bd-body{display:grid;gap:14px}
+.pay .bd-head{margin:0}
+.pay p{margin:0}
+.pay-box{display:grid;justify-items:center;gap:10px;padding:16px;border-radius:14px;background:#eaf8ff;text-align:center}
+.pay-box img{width:min(220px,62vw);height:auto;aspect-ratio:1;padding:6px;border-radius:12px;background:#fff}
+.pay-to span{display:block;color:var(--ink);font-weight:700}
+.pay-amount{display:block;color:var(--outline);font-size:1.9rem;line-height:1.2}
+.pay-open{width:100%;min-height:48px}
+.pay-hint{color:var(--muted,#4b5d78);font-size:.87rem;text-align:center}
+.pay-taken{padding:12px 14px;border-left:4px solid #b42318;border-radius:10px;background:#fdecea}
+.pay-receipt{display:grid;gap:10px}
+.pay-receipt .d-btn{min-height:48px}
+.pay-receipt .df-error{margin:0}
+.pay-file{position:relative;display:flex;align-items:center;justify-content:center;gap:14px;min-height:64px;padding:10px;border:2px dashed #7fb6dc;border-radius:14px;color:var(--navy);font-weight:700;cursor:pointer}
+.pay-file input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.pay-file:focus-within{box-shadow:0 0 0 3px rgba(41,182,246,.35)}
+.pay-file img{width:64px;height:84px;object-fit:cover;object-position:top;border-radius:8px}
+.pay-result{display:grid;justify-items:center;gap:14px;padding:8px 0;text-align:center}
+.pay-result .d-btn{min-width:140px}
+.acc-pay{grid-column:1/-1;padding-top:12px;border-top:1px solid #d5e9f6;color:var(--muted,#4b5d78);font-size:.92rem}

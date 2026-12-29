@@ -12,6 +12,24 @@ return [
         'min_notice_hours' => 12,
     ],
 
+    // where parents pay: one ABA link for each total price (US$). The same QR is in public/assets/pay/<amount>.svg.
+    // A price without a link shows the account name and number instead.
+    'payment' => [
+        'name' => 'OWN MANITH',
+        'account' => '003481801',
+        'links' => [
+            20 => 'https://pay.ababank.com/oRF8/jqsd1ri1',
+            25 => 'https://pay.ababank.com/oRF8/4da4j693',
+            30 => 'https://pay.ababank.com/oRF8/ydhy69lk',
+            36 => 'https://pay.ababank.com/oRF8/r9pe8oiu',
+            40 => 'https://pay.ababank.com/oRF8/nq3kgjlv',
+            45 => 'https://pay.ababank.com/oRF8/mzl9slyq',
+            50 => 'https://pay.ababank.com/oRF8/4upf5m5r',
+            60 => 'https://pay.ababank.com/oRF8/lm5jq6xe',
+            70 => 'https://pay.ababank.com/oRF8/3805wm6p',
+        ],
+    ],
+
     // uploaded images go straight into public/uploads (no storage:link needed)
     'uploads' => [
         'max_kb' => 8192,

@@ -14,6 +14,7 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Defer\DeferredCallbackCollection;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Testing\TestResponse;
@@ -188,10 +189,13 @@ class ParentTelegramTest extends TestCase
     {
         $this->actingAs($this->connected(), 'customer')->postJson('/bookings', ['ref' => 'AQ-300115-001', 'lesson_type' => 'private', 'length' => 60, 'date' => '2030-01-15',
             'start' => '16:00', 'coach' => 'puch', 'name' => 'Dara', 'swimmer_name' => 'Nita <3', 'contact' => '012345678', 'location' => 'Sofitel'])->assertCreated();
+        Http::assertNothingSent(); // not paid yet
+        $this->payFor(Booking::sole());
+        $this->app->make(DeferredCallbackCollection::class)->invoke();
 
         Http::assertSentCount(1);
         Http::assertSent(fn (Request $request) => $request->url() === 'https://api.telegram.org/bot123:secret-token/sendMessage' && $request['chat_id'] === 555
-            && $request['text'] === "<b>Lesson confirmed</b>\n\nSwimmer: Nita &lt;3\nDate: Tuesday 15 January 2030\nTime: 4:00 PM (60 min)\nCoach: ".Coach::firstWhere('slug', 'puch')->name."\nLocation: Sofitel");
+            && $request['text'] === "<b>Payment received. Lesson confirmed</b>\n\nSwimmer: Nita &lt;3\nDate: Tuesday 15 January 2030\nTime: 4:00 PM (60 min)\nCoach: ".Coach::firstWhere('slug', 'puch')->name."\nLocation: Sofitel");
     }
 
     public function test_a_parent_hears_what_staff_change(): void

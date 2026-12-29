@@ -32,7 +32,8 @@ class BookingController extends Controller
             ->when($status === 'upcoming', fn ($q) => $q->where(fn ($q) => $q->where('status', 'confirmed')->orWhere(fn ($q) => $q->needsCoach())))
             ->when($status === 'notes', fn ($q) => $q->noteWaiting())
             ->when($status === 'pending', fn ($q) => $q->needsCoach())
-            ->when(in_array($status, ['confirmed', 'done', 'cancelled'], true), fn ($q) => $q->where('status', $status))
+            ->when($status === 'payments', fn ($q) => $q->paymentWaiting())
+            ->when(in_array($status, ['unpaid', 'confirmed', 'done', 'cancelled'], true), fn ($q) => $q->where('status', $status))
             ->orderBy('date', in_array($status, ['upcoming', 'pending'], true) ? 'asc' : 'desc')->orderBy('start_time')
             ->paginate(25)->withQueryString();
         Booking::prepareForDashboard($bookings->getCollection());
@@ -41,19 +42,23 @@ class BookingController extends Controller
         return Inertia::render('dashboard/bookings', [
             'bookings' => $bookings,
             'status' => $status,
-            'assign' => $this->toAssign($request->integer('assign')), // from a notification
+            // from a notification
+            'assign' => $this->opened($request->integer('assign'), 'pending'),
+            'openBooking' => $this->opened($request->integer('booking')),
             'openNote' => $request->integer('note') ?: null, // from a notification
             'needsCoach' => Booking::needsCoach()->count(),
+            'paymentsWaiting' => Booking::paymentWaiting()->count(),
+            'unpaid' => Booking::where('status', 'unpaid')->count(),
             'notesWaiting' => Booking::noteWaiting()->count(),
             'coaches' => Coach::orderBy('name')->get(['slug', 'name']),
             ...LessonType::bookingChoices(),
         ]);
     }
 
-    /** @return array<string, mixed>|null the request to choose a coach for, when it is still waiting */
-    private function toAssign(int $id): ?array
+    /** @return array<string, mixed>|null one booking to open at once, when it still has this status */
+    private function opened(int $id, ?string $status = null): ?array
     {
-        $found = Booking::with(['lessonType', 'coach', 'handledBy', 'swimmer', 'customer.swimmers'])->whereKey($id)->where('status', 'pending')->get();
+        $found = Booking::with(['lessonType', 'coach', 'handledBy', 'swimmer', 'customer.swimmers'])->whereKey($id)->when($status, fn ($q) => $q->where('status', $status))->get();
         Booking::prepareForDashboard($found);
 
         return $found->first()?->toDashboardArray(forAdmin: true);

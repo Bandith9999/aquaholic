@@ -24,7 +24,7 @@ class BookingPolicy
     /** Mark as done and write the report. */
     public function report(User $user, Booking $booking): bool
     {
-        return $this->viewReport($user, $booking) && $booking->status !== 'cancelled';
+        return $this->viewReport($user, $booking) && ! in_array($booking->status, ['unpaid', 'cancelled'], true);
     }
 
     /** The swimmer's earlier lessons, while this one is still to come. */

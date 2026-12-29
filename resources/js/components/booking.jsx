@@ -1,7 +1,8 @@
-/* Book a lesson: lesson, calendar, time, coach. A free time is confirmed at once (BookingRequestController).
+/* Book a lesson: lesson, calendar, time, coach. The parent then pays (PayDialog), which confirms the lesson.
    Weekly hours, confirmed bookings and time off come from the database. */
 import { Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { PayDialog } from '@/components/pay-dialog';
 import { postJson } from '@/lib/site';
 import { CheckIcon, ChevronLeft, ChevronRight } from '@/components/icons';
 import { CoachPhoto } from '@/components/coaches';
@@ -39,6 +40,7 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
   const [who, setWho] = useState(mySwimmers[0]?.id ?? 'child');
   const whoChoices = [...mySwimmers.map(s => [s.id, s.is_owner ? 'Me' : s.name]), ...(mySwimmers.some(s => s.is_owner) ? [] : [['me', 'Me']]), ['child', mySwimmers.some(s => !s.is_owner) ? 'Another child' : 'My child']];
   const [done, setDone] = useState(null);
+  const [paying, setPaying] = useState(null); // what to pay, while the pop-up is open
   const [failed, setFailed] = useState('');
   const [isSending, setIsSending] = useState(false);
   const sending = useRef(false); // set at once, so a double click sends one request
@@ -145,6 +147,9 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
 
   const ids = time != null ? slots.get(time) || [] : [];
 
+  const lastPayment = useRef(null);
+  if (paying) lastPayment.current = paying;
+  const payAgain = () => setPaying({ ...lastPayment.current, reason: null });
   const refreshTimes = () => router.reload({ only: ['booking'] });
   const send = e => {
     e.preventDefault();
@@ -161,7 +166,11 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
       ref, lesson_type: lesson, length: len, date: ymd(date), start: fromMin(time), coach,
       name: f.get('Name'), contact: f.get('Contact'), swimmer: swimmer?.id ?? null, for_me: who === 'me', swimmer_name: swimmerName, swimmer_age: f.get('Swimmer age'), location: f.get('Location'), notes: f.get('Notes'),
     }).then(async r => {
-      if (r.ok) setDone({ ref, when: fmtDate(date) + ', ' + fromMin(time) + ' with ' + (await r.json()).coach });
+      if (r.ok) {
+        const saved = await r.json();
+        setDone({ ref: saved.ref, when: fmtDate(date) + ', ' + fromMin(time) + ' with ' + saved.coach, status: saved.payment ? 'unpaid' : 'confirmed' });
+        setPaying(saved.payment);
+      }
       else if (r.status === 401) { keepChoices(); router.visit('/sign-in?next=/book'); } // signed out meanwhile, e.g. in another tab
       else if (r.status === 409) {
         setFailed('This time was just taken. Please choose another time.'); setTime(null); setCoach(null);
@@ -173,7 +182,7 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
   };
   useEffect(() => { if (done) { setDone(null); refreshTimes(); } }, [lesson, len, date, time, coach, who]); // another choice is another booking
   useEffect(() => { if (time != null) setFailed(''); }, [time]);
-  useEffect(() => { if (done) doneRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, [done]);
+  useEffect(() => { if (done && !paying) doneRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, [done, paying]);
 
   const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
   const nextMonth = new Date(month.getFullYear(), month.getMonth() + 1, 1);
@@ -261,7 +270,7 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
             {customer ? <>
             <div className="bk-fields">
               <div className="field"><label htmlFor="bkName">Your name <span className="req" aria-hidden="true">*</span></label><input id="bkName" name="Name" defaultValue={customer?.name} required autoComplete="name" /></div>
-              <div className="field"><label htmlFor="bkContact">Phone / Telegram <span className="req" aria-hidden="true">*</span></label><input id="bkContact" name="Contact" defaultValue={customer?.contact ?? undefined} required autoComplete="tel" /></div>
+              <div className="field"><label htmlFor="bkContact">Phone / Telegram <span className="req" aria-hidden="true">*</span></label><input id="bkContact" name="Contact" defaultValue={customer.phone || customer.contact || undefined} required autoComplete="tel" /></div>
               <div className="field"><span className="bk-who" id="bkWho">Who is swimming?</span>
                 <div className="bk-lengths" role="group" aria-labelledby="bkWho">{whoChoices.map(([key, label]) => (
                   <button key={key} className="bk-pill" type="button" aria-pressed={who === key} data-no-i18n={typeof key === 'number' && label !== 'Me' ? '' : undefined} onClick={() => setWho(key)}><span>{label}</span></button>
@@ -274,17 +283,20 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
             </div>
             <button className="btn bk-send" type="submit" disabled={!complete || isSending || !!done}>{isSending ? 'Sending…' : 'Book this lesson'}</button>
             {failed && time != null && <p className="bk-note bk-failed" role="alert">{failed}</p>}
-            <p className="bk-note">Your lesson is confirmed right away.</p>
+            <p className="bk-note">Next you pay by ABA or any bank app. Your lesson is confirmed after that.</p>
             </> : <Link className="btn bk-send" href="/sign-in?next=/book" onClick={keepChoices}>Sign in to book</Link>}
           </form>
           <div ref={doneRef} className="bk-card bk-done" hidden={!done} role="status">
-            <span className="bk-done-icon"><CheckIcon /></span><h2>Lesson confirmed</h2>
-            <p>You can see it in My lessons.</p>
+            {done?.status === 'confirmed' && <span className="bk-done-icon"><CheckIcon /></span>}
+            <h2>{{ unpaid: 'Not paid yet', review: 'We are checking your payment', pending: 'Payment received' }[done?.status] || 'Lesson confirmed'}</h2>
+            <p>{done?.status === 'unpaid' ? 'We keep this time for you only after you pay. You can also pay later in My lessons.' : 'You can see it in My lessons.'}</p>
+            {done?.status === 'unpaid' && <button type="button" className="btn bk-send bk-pay" onClick={payAgain}>Pay now</button>}
             <dl className="bk-summary"><div><dt>Ref</dt><dd data-done="ref">{done?.ref}</dd></div><div><dt>When</dt><dd data-done="when">{done?.when}</dd></div></dl>
             <Link className="btn bk-send" href="/account">My lessons</Link>
           </div>
         </aside>
       </div>
+      {paying && <PayDialog payment={paying} onChange={status => { setDone(d => ({ ...d, status })); if (status !== 'unpaid') refreshTimes(); }} onClose={() => setPaying(null)} />}
     </>
   );
 }

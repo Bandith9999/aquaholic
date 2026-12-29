@@ -17,11 +17,25 @@ const REASONS = {
 };
 /* ready sentences for the note: tap to add, tap again to take out */
 const NOTES = ['Good lesson today.', 'Practised floating and breathing.', 'Practised kicking and arm strokes.', 'More confident in the water.', 'Needs more practice with breathing.', 'A little tired today, so we kept it easy.', 'Ready for the next step.'];
-const TITLES = { view: 'Booking', confirm: 'Choose a coach', cancel: 'Cancel booking', location: 'Lesson location', schedule: 'Reschedule', report: 'Lesson report', history: 'History' };
+const TITLES = { view: 'Booking', confirm: 'Choose a coach', cancel: 'Cancel booking', location: 'Lesson location', schedule: 'Reschedule', report: 'Lesson report', history: 'History', reject: 'Send receipt back' };
+const PAYMENT = { review: 'Receipt to check', approved: 'Paid', rejected: 'Receipt sent back' };
+const REJECT = ['We did not receive this money.', 'The amount is not right.', 'The picture is not clear.', 'This receipt was already used.'];
+/* only admins get b.payment */
+function Payment({ b }) {
+  const p = b.payment;
+  return (
+    <div><dt>Payment</dt><dd>${p?.amount ?? b.price} · {PAYMENT[p?.status] || 'Not paid'}
+      {p?.reason && <span className="bd-pay-note">{p.reason}</span>}
+      {p?.number && <span className="bd-pay-note">Transaction {p.number}{p.paidAt && ', ' + p.paidAt}</span>}
+      {p?.checkedBy && <span className="bd-pay-note">Checked by {p.checkedBy}</span>}
+      {p?.receipt && <a className="bd-receipt" href={p.receipt} target="_blank" rel="noopener"><img src={p.receipt} alt="Receipt" /></a>}
+    </dd></div>
+  );
+}
 
 export const whoLabel = who => WHO.find(([k]) => k === who)?.[1];
 /* lessons are confirmed when they are booked; pending is left only for one that no coach could take */
-export const statusLabel = status => ({ pending: 'Needs a coach', done: 'Finished' }[status] || status);
+export const statusLabel = status => ({ unpaid: 'Not paid', pending: 'Needs a coach', done: 'Finished' }[status] || status);
 /* where a coach's note is on its way to the parent; nothing when there is no note or no parent account */
 export const NoteStatus = ({ status }) => status && <span className={'badge note-status ' + (status === 'approved' ? 'confirmed' : 'pending')}>{status === 'approved' ? 'Parent can see it' : 'Waiting for admin approval'}</span>;
 /* why a lesson needs a coach: the one it was for has another lesson then */
@@ -63,8 +77,10 @@ export function BookingDialog({ booking: b, coaches = [], step: firstStep = 'vie
     if (step === 'location') { setErrors({}); router.put(`/dashboard/bookings/${b.id}/location`, { location }, options); }
     if (step === 'schedule') { setErrors({}); router.put(`/dashboard/bookings/${b.id}/schedule`, { date: day, start }, options); }
     if (step === 'report') sendReport(isApproved);
+    if (step === 'reject') { setErrors({}); router.put(`/dashboard/bookings/${b.id}/payment/reject`, { reason }, options); }
     if (step === 'cancel') save({ status: 'cancelled', cancelled_by: who || null, cancel_reason: reason });
   };
+  const approve = () => { if (hasReceipt || confirm('Mark this lesson as paid without a receipt?')) { setErrors({}); router.put(`/dashboard/bookings/${b.id}/payment/approve`, {}, options); } };
   const remove = () => { if (confirm(`Delete booking ${b.ref}? This can't be undone.`)) router.delete(`/dashboard/bookings/${b.id}`, options); };
   const back = () => { setErrors({}); if (firstStep === 'view') setStep('view'); else onClose(); };
   const isConfirmed = b.status === 'confirmed';
@@ -75,6 +91,8 @@ export function BookingDialog({ booking: b, coaches = [], step: firstStep = 'vie
   const reportHint = !b.customerId ? null : !isAdmin ? 'An admin checks the note before the parent sees it.' : isApproved ? 'The parent can see this note.' : 'The parent sees this note after you approve it.';
   const isOpen = isConfirmed || b.status === 'pending';
   const finish = canFinish(b);
+  const isUnpaid = b.status === 'unpaid';
+  const hasReceipt = isUnpaid && b.payment?.status === 'review';
 
   return (
     <dialog ref={ref} className={'bd' + (step === 'report' || step === 'history' ? ' is-report' : '')} aria-labelledby="bd-title" onClose={onClose} onClick={e => { if (e.target === ref.current) onClose(); }}>
@@ -94,6 +112,7 @@ export function BookingDialog({ booking: b, coaches = [], step: firstStep = 'vie
           {b.contact && <div><dt>Contact</dt><dd>{b.contact}</dd></div>}
           <div><dt>Lesson</dt><dd>{b.lesson} · {b.length} min</dd></div>
           {step !== 'confirm' && <div><dt>Coach</dt><dd>{b.coachName || 'No coach yet'}</dd></div>}
+          {isAdmin && (isUnpaid || b.payment) && <Payment b={b} />}
           {step !== 'location' && <div><dt>Location</dt><dd><Place location={b.location} name={b.placeName} empty={<span className="bd-unset">Not set</span>} />
             {step === 'view' && isOpen && <button type="button" className="bd-edit" onClick={() => setStep('location')}>{b.location ? 'Change' : 'Add'}</button>}</dd></div>}
           {b.notes && <div><dt>Notes</dt><dd className="bd-notes">{b.notes}</dd></div>}
@@ -144,6 +163,15 @@ export function BookingDialog({ booking: b, coaches = [], step: firstStep = 'vie
           </>
         )}
 
+        {step === 'reject' && (
+          <>
+            <Field label="Reason (the parent sees this)" error={errors.reason}>
+              <input value={reason} onChange={e => setReason(e.target.value)} maxLength={300} placeholder="Write a reason or pick one below" autoFocus />
+            </Field>
+            <div className="bd-pills bd-reasons">{REJECT.map(r => <button key={r} type="button" aria-pressed={reason === r} onClick={() => setReason(r)}>{r}</button>)}</div>
+          </>
+        )}
+
         {step === 'cancel' && (
           <>
             <fieldset className="bd-choice">
@@ -170,6 +198,11 @@ export function BookingDialog({ booking: b, coaches = [], step: firstStep = 'vie
               <button type="button" className="d-btn ghost danger" disabled={busy} onClick={remove}>Delete</button>
               <button type="button" className="d-btn" onClick={() => setStep('confirm')}>Reopen</button>
             </>}
+            {step === 'view' && isUnpaid && <>
+              <button type="button" className="d-btn ghost danger" onClick={() => setStep('cancel')}>Cancel booking</button>
+              {hasReceipt && <button type="button" className="d-btn ghost" onClick={() => setStep('reject')}>Send back</button>}
+              <button type="button" className={'d-btn' + (hasReceipt ? '' : ' ghost')} disabled={busy} onClick={approve}>{hasReceipt ? 'Approve payment' : 'Mark as paid'}</button>
+            </>}
             {step === 'view' && isDone && <>
               {isAdmin && <button type="button" className="d-btn ghost" disabled={busy || !b.coach} onClick={() => save({ status: 'confirmed', coach: b.coach })}>Not finished</button>}
               <button type="button" className="d-btn" onClick={() => setStep('report')}>{isAdmin && b.noteStatus === 'waiting' ? 'Review note' : b.reportNote || b.reportPhotos.length ? 'Edit report' : 'Add report'}</button>
@@ -188,6 +221,7 @@ export function BookingDialog({ booking: b, coaches = [], step: firstStep = 'vie
             {step === 'report' && canApprove && isApproved && <button type="button" className="d-btn ghost" disabled={busy} onClick={() => sendReport(false)}>Hide from parent</button>}
             {step === 'report' && <button type="submit" className={'d-btn' + (canApprove && !isApproved ? ' ghost' : '')} disabled={busy}>{busy ? 'Saving…' : !isAdmin && b.customerId && note.trim() && note !== b.reportNote ? 'Send to admin' : isDone ? 'Save report' : 'Finish lesson'}</button>}
             {step === 'report' && canApprove && !isApproved && <button type="button" className="d-btn" disabled={busy} onClick={() => sendReport(true)}>Approve for parent</button>}
+            {step === 'reject' && <button type="submit" className="d-btn" disabled={busy || !reason.trim()}>Send back</button>}
             {step === 'cancel' && <button type="submit" className="d-btn ghost danger" disabled={busy}>Cancel booking</button>}
           </footer>
         )}

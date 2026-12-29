@@ -9,6 +9,7 @@ use App\Models\Customer;
 use App\Models\Enquiry;
 use App\Models\LessonType;
 use App\Models\NewsPost;
+use App\Models\Payment;
 use App\Models\Swimmer;
 use App\Models\User;
 use Database\Seeders\SiteSeeder;
@@ -16,6 +17,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Route as RouteDefinition;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 /** Walks every dashboard address, so one that is added without a lock fails here. */
@@ -43,10 +45,13 @@ class DashboardPermissionTest extends TestCase
         $booking = Booking::create(['ref' => 'AQ-300115-ABC', 'lesson_type_id' => LessonType::value('id'), 'coach_id' => $imra->id, 'customer_id' => $customer->id,
             'swimmer_id' => $swimmer->id, 'date' => '2030-01-15', 'start_time' => '16:00', 'length' => 60, 'customer_name' => 'Dara', 'contact' => '012345678', 'status' => 'confirmed']);
         $imraUser = User::factory()->create(['role' => 'coach', 'coach_id' => $imra->id]);
+        $coachPayment = CoachPayment::factory()->for($imra)->create();
+        Storage::fake('local')->put('payment-receipts/a.png', 'a');
+        Payment::factory()->for($booking)->create(['id' => $coachPayment->id, 'receipt' => 'a.png']);
         $this->parameters = [
             'coach' => 'imra', 'booking' => $booking->getRouteKey(), 'customer' => $customer->id, 'swimmer' => $swimmer->id, 'user' => $imraUser->id,
             'timeOff' => $imra->timeOffs()->create(['date' => '2030-01-20'])->id,
-            'payment' => CoachPayment::factory()->for($imra)->create()->id,
+            'payment' => $coachPayment->id,
             'enquiry' => Enquiry::forceCreate(['name' => 'Dara', 'contact' => '012345678', 'message' => 'Which day?'])->id,
             'newsPost' => NewsPost::firstOrFail()->getRouteKey(),
             'page' => 'home', 'name' => 'photo.jpg', 'notification' => '00000000-0000-0000-0000-000000000000',

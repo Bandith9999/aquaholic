@@ -109,7 +109,7 @@ class CustomerController extends Controller
      */
     private function sessions(Customer $customer): array
     {
-        $bookings = $customer->bookings()->with(['lessonType', 'coach', 'handledBy', 'swimmer', 'customer.swimmers'])->where('status', '!=', 'cancelled')
+        $bookings = $customer->bookings()->with(['lessonType', 'coach', 'handledBy', 'swimmer', 'customer.swimmers'])->whereNotIn('status', ['cancelled', 'unpaid'])
             ->latest('date')->latest('start_time')->get();
         Booking::prepareForDashboard($bookings);
 

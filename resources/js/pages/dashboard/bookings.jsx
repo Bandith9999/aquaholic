@@ -6,7 +6,7 @@ import { BookingDialog, canFinish, NoteStatus, statusLabel, whoLabel } from '@/c
 import { NewBookingDialog } from '@/components/dashboard/new-booking-dialog';
 import { fmtDay, Pager } from '@/components/dashboard/fields';
 
-const TABS = [['upcoming', 'Upcoming'], ['pending', 'Needs a coach'], ['done', 'Finished'], ['notes', 'Notes to approve'], ['cancelled', 'Cancelled'], ['all', 'All']];
+const TABS = [['upcoming', 'Upcoming'], ['payments', 'Payments to check'], ['unpaid', 'Not paid'], ['pending', 'Needs a coach'], ['done', 'Finished'], ['notes', 'Notes to approve'], ['cancelled', 'Cancelled'], ['all', 'All']];
 
 function Row({ b, open }) {
   return (
@@ -22,6 +22,7 @@ function Row({ b, open }) {
         {b.noteStatus === 'waiting' && <div className="bk-why is-note"><NoteStatus status={b.noteStatus} /><br />{b.reportNote}</div>}
       </td>
       <td className="right nowrap bk-actions">
+        {b.status === 'unpaid' && b.payment?.status === 'review' && <><button type="button" className="d-btn small" onClick={() => open(b, 'view')}>Check payment</button>{' '}</>}
         {b.status === 'pending' && <><button type="button" className="d-btn small" onClick={() => open(b, 'confirm')}>Choose coach</button>{' '}</>}
         {b.noteStatus === 'waiting' && <><button type="button" className="d-btn small" onClick={() => open(b, 'report')}>Review note</button>{' '}</>}
         {canFinish(b) && <><button type="button" className="d-btn small" onClick={() => open(b, 'report')}>Finish</button>{' '}</>}
@@ -32,17 +33,19 @@ function Row({ b, open }) {
   );
 }
 
-export default function Bookings({ bookings, status, notesWaiting, needsCoach, openNote, assign, coaches, lessonTypes, lengths }) {
+export default function Bookings({ bookings, status, notesWaiting, needsCoach, paymentsWaiting, unpaid, openNote, assign, openBooking, coaches, lessonTypes, lengths }) {
+  const counts = { payments: paymentsWaiting, unpaid, pending: needsCoach }; // these tabs only show when there is something in them
   const [adding, setAdding] = useState(false);
   const [dialog, setDialog] = useState(() => {
     if (assign) return { booking: assign, step: 'confirm' };
+    if (openBooking) return { booking: openBooking, step: 'view' };
     const booking = bookings.data.find(b => b.id === openNote && b.noteStatus === 'waiting');
     return booking ? { booking, step: 'report' } : null;
   });
   return (
     <>
       <div className="dash-intro">
-        <nav className="tabs">{TABS.filter(([k]) => k !== 'pending' || needsCoach > 0 || status === 'pending').map(([k, label]) => <Link key={k} href={`/dashboard/bookings?status=${k}`} className={status === k ? 'active' : undefined}>{label}{k === 'notes' && notesWaiting > 0 && ` (${notesWaiting})`}{k === 'pending' && ` (${needsCoach})`}</Link>)}</nav>
+        <nav className="tabs">{TABS.filter(([k]) => !(k in counts) || counts[k] > 0 || status === k).map(([k, label]) => <Link key={k} href={`/dashboard/bookings?status=${k}`} className={status === k ? 'active' : undefined}>{label}{k === 'notes' && notesWaiting > 0 && ` (${notesWaiting})`}{k in counts && ` (${counts[k]})`}</Link>)}</nav>
         <div className="dash-actions">
           <Link className="d-btn ghost" href="/dashboard/calendar">See calendar</Link>
           <button type="button" className="d-btn" onClick={() => setAdding(true)}>+ New booking</button>

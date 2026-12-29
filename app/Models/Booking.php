@@ -11,17 +11,22 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
-/** A lesson. Booked on the website it is confirmed at once (OpenTimes). Only confirmed bookings block a coach's time. */
+/**
+ * A lesson. Booked on the website it is unpaid until the payment is approved (PaymentCheck), and then confirmed at once.
+ * Only confirmed bookings block a coach's time.
+ */
 #[Fillable(['ref', 'lesson_type_id', 'coach_id', 'customer_id', 'swimmer_id', 'date', 'start_time', 'length', 'location', 'status',
     'cancelled_by', 'cancel_reason', 'handled_by_id', 'handled_at',
     'customer_name', 'contact', 'swimmer_name', 'swimmer_age', 'notes', 'report_note', 'report_photos', 'report_approved_at'])]
 #[Hidden(['coach_pay', 'price'])] // confidential: only shown through CoachPayController and FinanceController
 class Booking extends Model
 {
-    public const STATUSES = ['pending', 'confirmed', 'done', 'cancelled'];
+    public const STATUSES = ['unpaid', 'pending', 'confirmed', 'done', 'cancelled'];
 
     /** Lesson dates and times are saved in the club's local time. */
     public const TIMEZONE = 'Asia/Phnom_Penh';
@@ -42,7 +47,7 @@ class Booking extends Model
     /** The coach's pay follows the lesson: added when it is done, taken off when it is reopened. */
     protected static function booted(): void
     {
-        // the price is fixed when the lesson is done, so new prices never change past earnings
+        // the price is fixed when a parent books on the website, or else when the lesson is done, so new prices never change past earnings
         static::saving(function (self $booking) {
             if ($booking->status === 'done' && $booking->isDirty('status') && $booking->price === null) {
                 $booking->price = $booking->lessonType?->totalFor((int) $booking->length);
@@ -85,6 +90,42 @@ class Booking extends Model
     public function swimmer(): BelongsTo
     {
         return $this->belongsTo(Swimmer::class);
+    }
+
+    public function payments(): HasMany
+    {
+        return $this->hasMany(Payment::class);
+    }
+
+    /** The last payment sent for this lesson. */
+    public function payment(): HasOne
+    {
+        return $this->hasOne(Payment::class)->latestOfMany();
+    }
+
+    /**
+     * What the parent needs to pay an unpaid lesson, or null when there is nothing to pay.
+     *
+     * @return array{ref: string, amount: float, link: string|null, qr: string|null, name: string, account: string, isTaken: bool, status: string|null, reason: string|null}|null
+     */
+    public function toPay(): ?array
+    {
+        if ($this->status !== 'unpaid') {
+            return null;
+        }
+        $settings = config('aquaholic.payment');
+        $amount = (float) $this->price;
+        $link = fmod($amount, 1.0) === 0.0 ? $settings['links'][(int) $amount] ?? null : null;
+
+        return ['ref' => $this->ref, 'amount' => $amount, 'link' => $link, 'qr' => $link ? '/assets/pay/'.(int) $amount.'.svg' : null,
+            'name' => $settings['name'], 'account' => $settings['account'], 'isTaken' => $this->isTimeTaken($this->coach),
+            'status' => $this->payment?->status, 'reason' => $this->payment?->status === 'rejected' ? $this->payment->reason : null];
+    }
+
+    /** Whether this coach can no longer give the lesson. */
+    public function isTimeTaken(?Coach $coach): bool
+    {
+        return ! $coach?->is_active || $this->clashFor($coach) !== null;
     }
 
     /** Who swims: the chosen swimmer, or the name typed on the form. */
@@ -154,6 +195,13 @@ class Booking extends Model
         $query->where('status', 'pending')->whereDate('date', '>=', now(self::TIMEZONE)->toDateString());
     }
 
+    /** Receipts an admin has to check. */
+    #[Scope]
+    protected function paymentWaiting(Builder $query): void
+    {
+        $query->where('status', 'unpaid')->whereHas('payments', fn (Builder $payments) => $payments->where('status', 'review'));
+    }
+
     /** Coach notes an admin has to approve before the user sees them. Lessons without a parent account have nobody to send to. */
     #[Scope]
     protected function noteWaiting(Builder $query): void
@@ -218,6 +266,7 @@ class Booking extends Model
     public static function prepareForDashboard(Collection $bookings): void
     {
         self::findConflicts($bookings);
+        $bookings->loadMissing('payment.reviewedBy');
 
         $coming = $bookings->filter(fn (Booking $b) => $b->swimmer_id !== null && in_array($b->status, ['pending', 'confirmed'], true));
         $done = $coming->isEmpty() ? [] : self::whereIn('swimmer_id', $coming->pluck('swimmer_id')->unique())->where('status', 'done')
@@ -299,6 +348,7 @@ class Booking extends Model
             'reportNote' => $this->report_note, 'noteStatus' => $this->noteStatus(),
             'reportPhotos' => $this->reportPhotoUrls(), 'lessonsBefore' => $this->lessonsBefore,
             ...($forAdmin ? [
+                'price' => $this->price === null ? null : (float) $this->price, 'payment' => $this->payment?->toDashboardArray(),
                 'cancelledBy' => $this->cancelled_by, 'cancelReason' => $this->cancel_reason,
                 'handledBy' => $this->handledBy?->name, 'handledAt' => $this->handled_at?->toIso8601String(),
             ] : []),

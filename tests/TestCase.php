@@ -2,7 +2,9 @@
 
 namespace Tests;
 
+use App\Models\Booking;
 use App\Models\Customer;
+use App\Support\PaymentCheck;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Testing\TestResponse;
@@ -18,5 +20,10 @@ abstract class TestCase extends BaseTestCase
 
         return $response;
     }
-    //
+
+    /** The payment of an unpaid lesson is approved. */
+    protected function payFor(Booking $booking): void
+    {
+        PaymentCheck::approve($booking->payments()->create(['amount' => $booking->price]));
+    }
 }

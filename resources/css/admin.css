@@ -112,7 +112,7 @@
 .d-table .money input{width:80px}
 .thumb-cell img{width:64px;height:44px;object-fit:cover;border-radius:8px}
 .badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:.75rem;font-weight:800;text-transform:capitalize;background:#e6eef7;color:var(--navy)}
-.badge.pending{background:#fff3c4;color:#8a5a00}
+.badge:is(.pending,.unpaid){background:#fff3c4;color:#8a5a00}
 .badge.confirmed{background:#d9f7e3;color:#14532d}
 .badge.done{background:#dbe7f5;color:#0b3d78}
 .badge.cancelled{background:#fdecea;color:#b42318}
@@ -561,3 +561,5 @@ html body .cal-avatar{flex:none;width:40px;height:40px;border-radius:50%;border:
 
 .d-table .an-text{min-width:220px;white-space:pre-line;overflow-wrap:anywhere}
 .qa-answer{margin:8px 0;padding:10px 14px;border-radius:10px;background:#eef9ff;white-space:pre-line;overflow-wrap:anywhere}
+.bd-receipt{display:block;width:96px;margin-top:8px}
+.bd-receipt img{display:block;width:96px;height:128px;object-fit:cover;object-position:top;border-radius:10px;border:2px solid #b7d7ee}.bd-pay-note{display:block;color:var(--muted);font-size:.88rem;font-weight:400}

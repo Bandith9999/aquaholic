@@ -1,15 +1,16 @@
-import { Head, Link, usePoll } from '@inertiajs/react';
+import { Head, Link, router, usePoll } from '@inertiajs/react';
 import { useState } from 'react';
 import SiteLayout from '@/layouts/site-layout';
 import { AccountHead } from '@/components/account-head';
 import { LessonDialog } from '@/components/lesson-dialog';
+import { PayDialog } from '@/components/pay-dialog';
 import { TelegramCard } from '@/components/telegram-card';
 import { Place } from '@/components/dashboard/place';
 import { fmtDate, STATUS } from '@/lib/lessons';
 
 const REFRESH = 30000; // a lesson the club confirms shows up without reloading
 
-function Lessons({ title, items, onOpen }) {
+function Lessons({ title, items, onOpen, onPay }) {
   if (!items.length) return null;
   return (
     <>
@@ -19,7 +20,8 @@ function Lessons({ title, items, onOpen }) {
           <div><b>{fmtDate(b.date)}</b><span>{b.start}</span></div>
           <div>{b.isMe ? <b>Me</b> : <b data-no-i18n>{b.swimmer}</b>}<span>{b.lesson + ' · ' + b.length + ' min'}</span></div>
           <div><b>{b.coach || 'Choosing your coach'}</b>{b.location && <span><Place location={b.location} name={b.placeName} /></span>}</div>
-          <p className="acc-end"><span className={'badge ' + b.status}>{STATUS[b.status]}</span><button type="button" className="d-btn ghost small" onClick={() => onOpen(b.ref)}>Details</button></p>
+          <p className="acc-end"><span className={'badge ' + b.status}>{b.payment?.status === 'review' ? 'Checking payment' : STATUS[b.status]}</span>{b.payment && b.payment.status !== 'review' && <button type="button" className="d-btn small" onClick={() => onPay(b.ref)}>Pay now</button>}<button type="button" className="d-btn ghost small" onClick={() => onOpen(b.ref)}>Details</button></p>
+          {b.payment && b.payment.status !== 'review' && <p className="acc-pay">{b.payment.isTaken ? 'This time was taken. Please book another time.' : 'We keep this time for you only after you pay.'}</p>}
           {b.note && <div className="acc-note"><span>Coach's note</span><p data-no-i18n>{b.note}</p></div>}
         </li>
       ))}</ul>
@@ -31,7 +33,8 @@ export default function Account({ bookings, telegram }) {
   const [openRef, setOpenRef] = useState(null);
   usePoll(REFRESH, { only: ['bookings'] });
   const opened = bookings.find(b => b.ref === openRef);
-  const isNext = b => (b.status === 'pending' || b.status === 'confirmed') && new Date(b.endsAt) > new Date();
+  const [paying, setPaying] = useState(null);
+  const isNext = b => ['unpaid', 'pending', 'confirmed'].includes(b.status) && new Date(b.endsAt) > new Date();
   return (
     <section className="section acc-sec">
       <Head title="My lessons | Aquaholic Swim Club" />
@@ -39,10 +42,11 @@ export default function Account({ bookings, telegram }) {
         <AccountHead />
         {telegram && <TelegramCard telegram={telegram} />}
         {!bookings.length && <p className="acc-empty">No lessons yet. Lessons you book while signed in show here.</p>}
-        <Lessons title="Coming up" items={bookings.filter(isNext).reverse()} onOpen={setOpenRef} />
+        <Lessons title="Coming up" items={bookings.filter(isNext).reverse()} onOpen={setOpenRef} onPay={ref => setPaying(bookings.find(b => b.ref === ref).payment)} />
         <Lessons title="Past and cancelled" items={bookings.filter(b => !isNext(b))} onOpen={setOpenRef} />
         <Link className="d-btn acc-add" href="/book">Book a lesson</Link>
         {opened && <LessonDialog lesson={opened} onClose={() => setOpenRef(null)} />}
+        {paying && <PayDialog payment={paying} onChange={() => router.reload({ only: ['bookings'] })} onClose={() => setPaying(null)} />}
       </div>
     </section>
   );

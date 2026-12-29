@@ -20,6 +20,7 @@ use App\Http\Controllers\Site\AccountPhoneController;
 use App\Http\Controllers\Site\AccountSetupController;
 use App\Http\Controllers\Site\AccountSwimmerController;
 use App\Http\Controllers\Site\AccountTelegramController;
+use App\Http\Controllers\Site\BookingPaymentController;
 use App\Http\Controllers\Site\BookingRequestController;
 use App\Http\Controllers\Site\EnquiryController;
 use App\Http\Controllers\Site\PageController;
@@ -44,6 +45,7 @@ Route::controller(PageController::class)->middleware('customer.setup')->group(fu
 Route::middleware(['auth:customer', 'customer.setup', 'throttle:10,1'])->group(function () {
     Route::post('/enquiries', [EnquiryController::class, 'store'])->name('enquiries.store');
     Route::post('/bookings', [BookingRequestController::class, 'store'])->name('bookings.store');
+    Route::post('/bookings/{ref}/receipt', [BookingPaymentController::class, 'store'])->name('bookings.receipt');
 });
 
 // old addresses from the HTML template keep working
@@ -143,6 +145,11 @@ Route::middleware(['auth:web', 'auth.session'])->prefix('dashboard')->name('dash
         Route::put('/bookings/{booking}/swimmer', [Admin\BookingController::class, 'updateSwimmer'])->name('bookings.swimmer');
         Route::put('/customers/{customer}/status', [Admin\CustomerController::class, 'updateStatus'])->name('customers.status');
         Route::resource('bookings', Admin\BookingController::class)->only(['index', 'destroy']);
+        Route::controller(Admin\PaymentController::class)->name('payments.')->group(function () {
+            Route::put('/bookings/{booking}/payment/approve', 'approve')->name('approve');
+            Route::put('/bookings/{booking}/payment/reject', 'reject')->name('reject');
+            Route::get('/payments/{payment}/receipt', 'receipt')->name('receipt');
+        });
         Route::resource('enquiries', Admin\EnquiryController::class)->only(['index', 'update', 'destroy']);
         Route::put('/enquiries/{enquiry}/answer', [Admin\EnquiryController::class, 'answer'])->name('enquiries.answer');
         Route::resource('announcements', Admin\AnnouncementController::class)->only(['index', 'store']);

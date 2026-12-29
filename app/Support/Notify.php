@@ -6,6 +6,7 @@ use App\Models\Booking;
 use App\Models\CoachPayment;
 use App\Models\Customer;
 use App\Models\Enquiry;
+use App\Models\Payment;
 use App\Models\User;
 use App\Notifications\DashboardNotice;
 use Illuminate\Database\Eloquent\Collection;
@@ -20,13 +21,37 @@ use Illuminate\Support\Str;
  */
 class Notify
 {
-    /** A parent booked on the website: it is confirmed already. An older request at that time may now need another coach. */
+    /** A parent booked a lesson without a price on the website: it is confirmed already. An older request at that time may now need another coach. */
     public static function bookingMade(Booking $booking): void
     {
         $coaches = self::coachUsers($booking->coach_id);
         self::send($coaches->merge(self::admins()), 'confirmed', 'New lesson booked', $booking);
         self::coachNeeded($booking);
         TelegramBot::tell($booking, 'Lesson confirmed');
+    }
+
+    /** The payment is approved, by the AI or an admin. Only admins hear about the money; their notice opens the receipt. */
+    public static function bookingPaid(Booking $booking, Payment $payment, ?User $actor): void
+    {
+        $isConfirmed = $booking->status === 'confirmed';
+        $admins = self::admins();
+        $more = '. $'.number_format((float) $payment->amount, 2).($payment->transaction_number ? ', transaction '.$payment->transaction_number : '')
+            .($actor ? '. Approved by '.$actor->name : '. Receipt checked by the AI');
+        if ($isConfirmed) {
+            self::send(self::coachUsers($booking->coach_id)->diff($admins), 'confirmed', 'New lesson booked', $booking);
+            self::send($admins->except($actor?->id), 'confirmed', 'Paid lesson confirmed', $booking, '/dashboard/bookings?booking='.$booking->id, $more);
+            self::coachNeeded($booking);
+            TelegramBot::tell($booking, 'Payment received. Lesson confirmed');
+        } else {
+            self::send($admins, 'cancelled', 'Paid, but the coach is busy: choose a new coach', $booking, '/dashboard/bookings?assign='.$booking->id, $more);
+            TelegramBot::tell($booking, 'Payment received. We are choosing your coach');
+        }
+    }
+
+    /** The AI could not decide about a receipt. */
+    public static function paymentToCheck(Payment $payment): void
+    {
+        self::send(self::admins(), 'new', 'Payment to check: $'.number_format((float) $payment->amount, 2), $payment->booking, '/dashboard/bookings?booking='.$payment->booking_id, '. '.$payment->reason);
     }
 
     /** A lesson added by hand in the dashboard. */
@@ -42,6 +67,11 @@ class Notify
         $statusChanged = $booking->status !== $previousStatus;
         $coachChanged = $booking->coach_id !== $previousCoachId;
         $coaches = self::coachUsers($booking->coach_id);
+        if ($previousStatus === 'unpaid') { // the coach never heard about it
+            $booking->status === 'cancelled' ? TelegramBot::tell($booking, 'Lesson cancelled') : self::bookingMade($booking);
+
+            return;
+        }
 
         if ($coachChanged) {
             self::send(self::coachUsers($previousCoachId)->except($actor->id), 'cancelled', 'Lesson moved to another coach', $booking);

@@ -2,13 +2,16 @@
 
 namespace App\Models;
 
+use App\Support\Khqr;
+use App\Support\QrCode;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 
 /**
- * Where parents pay: the club's bank account, and an ABA link with its QR picture for each total price.
+ * Where parents pay: the club's bank account, and an ABA link for each total price. The QR is made from the link.
  *
- * @property array<int, array{link: string|null, qr: string|null}> $links by amount in US$
+ * @property array<int, array{link: string, id: string}> $links by amount in US$; "id" is the ABA ID in the link
  */
 #[Fillable(['name', 'account', 'links'])]
 class PaymentSetting extends Model
@@ -26,22 +29,38 @@ class PaymentSetting extends Model
 
         return self::first() ?? new self([
             'name' => $first['name'], 'account' => $first['account'],
-            'links' => collect($first['links'])->map(fn (string $link, int $amount) => ['link' => $link, 'qr' => '/assets/pay/'.$amount.'.svg'])->all(),
+            'links' => array_map(fn (string $link) => ['link' => $link, 'id' => $first['aba_id']], $first['links']),
         ]);
     }
 
     /** @return array{link: string|null, qr: string|null} */
     public function for(float $amount): array
     {
-        return (fmod($amount, 1.0) === 0.0 ? $this->links[(int) $amount] ?? null : null) ?? ['link' => null, 'qr' => null];
+        $saved = fmod($amount, 1.0) === 0.0 ? $this->links[(int) $amount] ?? null : null;
+
+        if (! $saved) {
+            return ['link' => null, 'qr' => null];
+        }
+        $text = Khqr::text($saved['id'], $this->account, $this->name, $amount); // another one each day, so it never gets too old
+
+        return ['link' => $saved['link'], 'qr' => Cache::remember('khqr:'.hash('sha256', $text), now()->addDay(), fn () => QrCode::dataUri($text))];
     }
 
     /**
-     * The table in the dashboard: a row for each total price, with the lessons that cost it.
+     * The table in the dashboard: a row for each total price, with the lessons that cost it. "links" also has the amounts
+     * that no saved price uses, for a price that is being typed.
      *
-     * @return array{name: string, account: string, rows: list<array{amount: int, lessons: list<string>, link: string, qr: string|null}>}
+     * @return array{name: string, account: string, rows: list<array{amount: int, lessons: list<string>}>, links: object}
      */
     public function toDashboardArray(): array
+    {
+        return ['name' => $this->name, 'account' => $this->account,
+            'rows' => collect(self::lessonsByTotal())->map(fn (array $lessons, int $amount) => ['amount' => $amount, 'lessons' => $lessons])->values()->all(),
+            'links' => (object) collect($this->links)->map(fn (array $saved, int $amount) => $this->for($amount))->all()];
+    }
+
+    /** @return array<int, list<string>> the lessons that cost each total price */
+    public static function lessonsByTotal(): array
     {
         $lessons = [];
         foreach (LessonType::orderBy('sort_order')->orderBy('id')->get() as $lesson) {
@@ -53,8 +72,6 @@ class PaymentSetting extends Model
         }
         ksort($lessons);
 
-        return ['name' => $this->name, 'account' => $this->account, 'rows' => collect($lessons)->map(fn (array $names, int $amount) => [
-            'amount' => $amount, 'lessons' => $names, 'link' => $this->for($amount)['link'] ?? '', 'qr' => $this->for($amount)['qr'],
-        ])->values()->all()];
+        return $lessons;
     }
 }

@@ -8,8 +8,9 @@ use App\Models\PaymentSetting;
 use App\Models\User;
 use Database\Seeders\SiteSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\File;
+use Illuminate\Http\Client\Factory;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
@@ -24,17 +25,14 @@ class PaymentSettingTest extends TestCase
         parent::setUp();
         $this->seed(SiteSeeder::class);
         config(['inertia.ssr.enabled' => false]);
+        Http::preventStrayRequests();
         $this->actingAs(User::factory()->create(['role' => 'admin']));
     }
 
-    protected function tearDown(): void
+    /** ABA sends visitors of this link on to an address with these details. */
+    private function abaSays(string $link, ?string $amount = '22.0', string $account = '003481801', string $id = 'NEWID1234567'): void
     {
-        foreach (PaymentSetting::first()?->links ?? [] as $row) {
-            if (str_starts_with((string) $row['qr'], '/uploads/pay/')) {
-                File::delete(public_path($row['qr']));
-            }
-        }
-        parent::tearDown();
+        Http::fake([$link => Http::response('', 301, ['Location' => 'https://link.payway.com.kh/aba?'.http_build_query(array_filter(['id' => $id, 'amount' => $amount, 'acc' => $account]))])]);
     }
 
     /** @return array<string, mixed> */
@@ -43,13 +41,10 @@ class PaymentSettingTest extends TestCase
         return $this->get('/dashboard/prices')->inertiaProps('payment');
     }
 
-    /** @param  array<int, array<string, mixed>>  $changes by amount */
-    private function save(array $changes = [], array $account = []): TestResponse
+    /** @param  array<string, string>  $account */
+    private function saveOne(int $amount, ?string $link, array $account = []): TestResponse
     {
-        $shown = $this->shown();
-
-        return $this->post('/dashboard/prices/payment', ['name' => $shown['name'], 'account' => $shown['account'], ...$account,
-            'rows' => array_map(fn (array $row) => ['amount' => $row['amount'], 'link' => $row['link'], ...$changes[$row['amount']] ?? []], $shown['rows'])]);
+        return $this->post('/dashboard/prices/payment', ['name' => 'OWN MANITH', 'account' => '003481801', ...$account, 'rows' => [['amount' => $amount, 'link' => $link]]]);
     }
 
     /** @return array<string, mixed> */
@@ -58,67 +53,103 @@ class PaymentSettingTest extends TestCase
         return (new Booking)->forceFill(['ref' => 'A', 'status' => 'unpaid', 'price' => $amount, 'date' => '2030-01-15', 'start_time' => '16:00', 'length' => 30])->toPay();
     }
 
-    public function test_the_table_has_a_row_for_each_total_price(): void
+    public function test_the_table_has_a_row_with_a_link_and_qr_for_each_total_price(): void
     {
         $shown = $this->shown();
 
         $this->assertSame([20, 25, 30, 36, 40, 45, 50, 60, 70], array_column($shown['rows'], 'amount'));
         $this->assertSame(['Private 60 min', 'Sibling 30 min'], $shown['rows'][2]['lessons']);
-        $this->assertSame([config('aquaholic.payment.links.30'), '/assets/pay/30.svg'], [$shown['rows'][2]['link'], $shown['rows'][2]['qr']]);
+        $this->assertSame(config('aquaholic.payment.links.30'), $shown['links'][30]['link']);
+        $this->assertCount(9, array_unique(array_column($shown['links'], 'qr')));
 
-        $this->save()->assertSessionHasNoErrors();
+        $rows = array_map(fn (array $row) => ['amount' => $row['amount'], 'link' => $shown['links'][$row['amount']]['link']], $shown['rows']);
+        $this->post('/dashboard/prices/payment', ['name' => $shown['name'], 'account' => '003 481 801', 'rows' => $rows])->assertSessionHasNoErrors();
         $this->assertEquals($shown, $this->shown());
+        Http::assertNothingSent(); // nothing new to look up
     }
 
-    public function test_parents_pay_with_the_new_link_and_never_with_the_old_qr(): void
+    public function test_only_a_link_is_needed_and_the_qr_follows_it(): void
     {
-        $this->save([30 => ['link' => self::NEW_LINK], 20 => ['link' => '']], ['name' => 'AQUAHOLIC CLUB', 'account' => '001 222 333'])->assertSessionHasNoErrors();
+        $this->abaSays(self::NEW_LINK);
 
-        $pay = $this->toPay(30);
-        $this->assertSame([self::NEW_LINK, null, 'AQUAHOLIC CLUB', '001222333'], [$pay['link'], $pay['qr'], $pay['name'], $pay['account']]);
-        $this->assertSame([null, null], [$this->toPay(20)['link'], $this->toPay(20)['qr']]);
-        $this->assertSame('/assets/pay/25.svg', $this->toPay(25)['qr']);
+        $this->saveOne(22, ' '.self::NEW_LINK.' ')->assertSessionHasNoErrors(); // before the new price is saved
+
+        $this->assertSame(['link' => self::NEW_LINK, 'id' => 'NEWID1234567'], PaymentSetting::sole()->links[22]);
+        $this->assertStringStartsWith('data:image/svg+xml;base64,', $this->shown()['links'][22]['qr']);
+        $this->assertSame([self::NEW_LINK, $this->shown()['links'][22]['qr']], [$this->toPay(22)['link'], $this->toPay(22)['qr']]);
+        $this->assertSame(config('aquaholic.payment.links.20'), $this->toPay(20)['link']); // the others stay
+        Http::assertSentCount(1);
+        Http::assertSent(fn (Request $request) => $request->url() === self::NEW_LINK);
+
+        $this->saveOne(22, '')->assertSessionHasNoErrors();
+        $this->assertSame([null, null], [$this->toPay(22)['link'], $this->toPay(22)['qr']]);
     }
 
-    public function test_a_qr_picture_is_saved_replaced_and_removed(): void
+    public function test_a_long_link_copied_from_the_browser_works_too(): void
     {
-        $qr = fn () => UploadedFile::fake()->image('qr.png', 300, 300);
-        $this->save([30 => ['link' => self::NEW_LINK, 'file' => $qr()]])->assertSessionHasNoErrors();
-        $first = $this->toPay(30)['qr'];
-        $this->assertFileExists(public_path($first));
+        $this->saveOne(22, 'https://link.payway.com.kh/aba?id=NEWID1234567&amount=22.0&acc=003481801&code=1')->assertSessionHasNoErrors();
 
-        $this->save([30 => ['file' => $qr()]])->assertSessionHasNoErrors();
-        $second = $this->toPay(30)['qr'];
-        $this->assertFileDoesNotExist(public_path($first));
-        $this->assertFileExists(public_path($second));
+        $this->assertSame('NEWID1234567', PaymentSetting::sole()->links[22]['id']);
+    }
 
-        $this->save([30 => ['remove_qr' => true]])->assertSessionHasNoErrors();
-        $this->assertSame([self::NEW_LINK, null], [$this->toPay(30)['link'], $this->toPay(30)['qr']]);
-        $this->assertFileDoesNotExist(public_path($second));
+    public function test_links_with_another_amount_or_account_are_refused(): void
+    {
+        $refuse = function (string $message): void {
+            $this->saveOne(22, self::NEW_LINK)->assertSessionHasErrors(['rows.0.link' => $message]);
+            $this->assertSame(0, PaymentSetting::count());
+            Http::swap(new Factory);
+        };
+
+        $this->abaSays(self::NEW_LINK, '20.5');
+        $refuse('This link charges $20.5, not $22.');
+        $this->abaSays(self::NEW_LINK, '20.0');
+        $refuse('This link charges $20, not $22.');
+        $this->abaSays(self::NEW_LINK, null);
+        $refuse('This link has no amount. Make one for $22 in the ABA app.');
+        $this->abaSays(self::NEW_LINK, account: '009999999');
+        $refuse('This link pays account 009999999, not 003481801.');
+        Http::fake([self::NEW_LINK => Http::response('', 301, ['Location' => 'https://www.ababank.com/km/aba-mobile/'])]);
+        $refuse('ABA does not know this link. Copy it again from the ABA app.');
+        Http::fake([self::NEW_LINK => Http::response('', 301, ['Location' => 'https://evil.example/aba?id=NEWID1234567&amount=22.0&acc=003481801'])]);
+        $refuse('ABA does not know this link. Copy it again from the ABA app.');
+        Http::fake([self::NEW_LINK => Http::failedConnection()]);
+        $refuse('ABA could not be reached. Please try again.');
+    }
+
+    public function test_only_addresses_of_aba_are_looked_up(): void
+    {
+        foreach (['https://evil.example/pay.ababank.com/x', 'https://pay.ababank.com.evil.example/x', 'http://pay.ababank.com/x', 'https://pay.ababank.com@evil.example/x', 'javascript:alert(1)'] as $link) {
+            $this->saveOne(20, $link)->assertSessionHasErrors('rows.0.link');
+        }
+        $this->saveOne(20, '', ['account' => 'abc'])->assertSessionHasErrors('account');
+        $this->saveOne(20, '', ['name' => 'អាគ្វា'])->assertSessionHasErrors('name');
+        Http::assertNothingSent();
+        $this->assertSame(0, PaymentSetting::count());
+    }
+
+    public function test_another_account_needs_links_to_that_account(): void
+    {
+        $old = config('aquaholic.payment.links.20');
+        $this->abaSays($old, '20.0');
+        $this->saveOne(20, $old, ['account' => '001222333'])->assertSessionHasErrors(['rows.0.link' => 'This link pays account 003481801, not 001222333.']);
+
+        $this->abaSays(self::NEW_LINK, '20.0', '001222333');
+        $this->saveOne(20, self::NEW_LINK, ['account' => '001222333', 'name' => 'AQUAHOLIC CLUB'])->assertSessionHasNoErrors();
+
+        $this->assertSame([20], array_keys(PaymentSetting::sole()->links)); // the others paid the old account
+        $this->assertSame(['001222333', 'AQUAHOLIC CLUB', null], [$this->toPay(25)['account'], $this->toPay(25)['name'], $this->toPay(25)['qr']]);
     }
 
     public function test_a_new_price_gets_a_row_and_the_old_link_still_works(): void
     {
-        $this->save()->assertSessionHasNoErrors();
         $private = LessonType::firstWhere('slug', 'private');
-        $private->update(['prices' => [...$private->prices, 30 => 22] + $private->prices]);
+        $private->update(['prices' => [30 => 22] + $private->prices]);
 
-        $rows = collect($this->shown()['rows'])->keyBy('amount');
-        $this->assertSame(['', null], [$rows[22]['link'], $rows[22]['qr']]);
-        $this->assertFalse($rows->has(20));
-        $this->save([22 => ['link' => self::NEW_LINK]])->assertSessionHasNoErrors();
-        $this->assertSame(self::NEW_LINK, $this->toPay(22)['link']);
-        $this->assertSame(config('aquaholic.payment.links.20'), $this->toPay(20)['link']); // booked before
-    }
+        $shown = $this->shown();
 
-    public function test_wrong_links_and_accounts_are_refused(): void
-    {
-        foreach (['https://evil.example/ababank.com/x', 'https://ababank.com.evil.example/x', 'http://pay.ababank.com/x', 'javascript:alert(1)'] as $link) {
-            $this->save([20 => ['link' => $link]])->assertSessionHasErrors('rows.0.link');
-        }
-        $this->save([20 => ['link' => self::NEW_LINK], 25 => ['link' => self::NEW_LINK]])->assertSessionHasErrors('rows.0.link');
-        $this->save([20 => ['file' => UploadedFile::fake()->create('qr.svg', 5, 'image/svg+xml')]])->assertSessionHasErrors('rows.0.file');
-        $this->save(account: ['account' => 'abc'])->assertSessionHasErrors('account');
-        $this->assertSame(0, PaymentSetting::count());
+        $this->assertContains(22, array_column($shown['rows'], 'amount'));
+        $this->assertNotContains(20, array_column($shown['rows'], 'amount'));
+        $this->assertArrayNotHasKey(22, $shown['links']);
+        $this->assertNotNull($this->toPay(20)['qr']); // booked before
     }
 }

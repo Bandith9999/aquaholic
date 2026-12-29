@@ -1,10 +1,12 @@
 import { useForm } from '@inertiajs/react';
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { CloseIcon } from '@/components/icons';
 import DashboardLayout from '@/layouts/dashboard-layout';
 
 /* One table: a row for each lesson, a column for each session length. Prices follow the order of the columns. */
 export default function Prices({ lessons, lengths, payment }) {
   const nextKey = useRef(0);
+  const [linkFor, setLinkFor] = useState(null); // the total price whose ABA link is open in the pop-up
   const fresh = p => ({ lengths: p.lengths, lessons: p.lessons.map(l => ({ ...l, key: 'l' + l.id })), removed: [] });
   const form = useForm(fresh({ lessons, lengths }));
   const { data, setData } = form;
@@ -68,7 +70,8 @@ export default function Prices({ lessons, lengths, payment }) {
               {data.lengths.map((len, c) => (
                 <td key={c}><span className="money">$<input type="number" min="0" max="1000" value={l.prices[c]} onChange={e => setPrice(i, c, e.target.value)} required aria-label={`${l.name || 'New lesson'}, ${len.minutes} minutes, for one swimmer`} />{Number(l.swimmers) > 1 && <small className="muted">each</small>}</span>
                   {Number(l.swimmers) > 1 && <small className="pe-pack">${total(l, c)} total</small>}
-                  <small className="muted pe-pack">10 for ${total(l, c, 10, len.discount)}</small></td>
+                  <small className="muted pe-pack">10 for ${total(l, c, 10, len.discount)}</small>
+                  <LinkButton amount={total(l, c)} links={payment.links} onOpen={setLinkFor} /></td>
               ))}
             </tr>
           ))}
@@ -91,59 +94,94 @@ export default function Prices({ lessons, lengths, payment }) {
         <button className="d-btn" type="submit" disabled={form.processing}>{form.processing ? 'Saving…' : 'Save lessons and prices'}</button>
       </div>
     </form>
-    <PaymentLinks key={JSON.stringify(payment)} payment={payment} />
+    <PaymentLinks key={JSON.stringify([payment.name, payment.account, payment.rows.map(r => [r.amount, payment.links[r.amount]?.link])])} payment={payment} />
+    {linkFor && <LinkDialog amount={linkFor} payment={payment} onClose={() => setLinkFor(null)} />}
   </>);
 }
 
-/* The ABA link of each total price. Its amounts follow the saved prices above; a new version of the props starts it again. */
+/* Under a price: links belong to an amount, so one can be added while the new price is still being typed. */
+function LinkButton({ amount, links, onOpen }) {
+  if (!Number.isInteger(amount) || amount < 1) return null;
+  const hasLink = !!links[amount]?.link;
+  return <button type="button" className={'pe-link' + (hasLink ? '' : ' is-missing')} onClick={() => onOpen(amount)} aria-label={`${hasLink ? 'Change' : 'Add'} the ABA link and QR for $${amount}`}>{hasLink ? '✓ ABA link' : '+ Add ABA link'}</button>;
+}
+
+function LinkField({ amount, link, onChange, error }) {
+  const typed = link.trim();
+  return (
+    <>
+      <div className="pl-field"><input type="url" value={link} onChange={e => onChange(e.target.value)} maxLength={1000} placeholder="https://pay.ababank.com/…" aria-label={`ABA link for $${amount}`} />
+        {typed.startsWith('https://') && <a className="d-btn ghost small" href={typed} target="_blank" rel="noopener">Open ↗</a>}</div>
+      {error && <small className="df-error" role="alert">{error}</small>}
+      {!typed && <small className="muted">No link: parents see the account name and number.</small>}
+    </>
+  );
+}
+
+/* The QR always follows the saved link. */
+function Qr({ amount, link, saved }) {
+  if (!link.trim()) return <span className="muted">—</span>;
+  if (link.trim() !== saved?.link) return <span className="muted">Made when you save</span>;
+  return <img className="pl-qr" src={saved.qr} alt={`QR for $${amount}`} width="72" height="72" />;
+}
+
+function LinkDialog({ amount, payment, onClose }) {
+  const ref = useRef(null);
+  useEffect(() => { ref.current.showModal(); }, []);
+  const saved = payment.links[amount];
+  const form = useForm({ name: payment.name, account: payment.account, rows: [{ amount, link: saved?.link || '' }] });
+  const { link } = form.data.rows[0];
+  const submit = e => { e.preventDefault(); form.post('/dashboard/prices/payment', { preserveScroll: true, preserveState: true, onSuccess: onClose }); };
+  return (
+    <dialog ref={ref} className="bd" aria-labelledby="pl-title" onClose={onClose}>
+      <form className="bd-body" onSubmit={submit}>
+        <header className="bd-head">
+          <h2 id="pl-title">ABA link for ${amount}</h2>
+          <button type="button" className="bd-close" aria-label="Close" onClick={onClose}><CloseIcon /></button>
+        </header>
+        <div className="df"><span className="df-label">ABA link</span><LinkField amount={amount} link={link} onChange={v => form.setData('rows', [{ amount, link: v }])} error={form.errors['rows.0.link'] || form.errors.name || form.errors.account} /></div>
+        <div className="df"><span className="df-label">QR code</span><Qr amount={amount} link={link} saved={saved} /></div>
+        <footer className="bd-foot">
+          <button type="button" className="d-btn ghost" onClick={onClose}>Close</button>
+          <button className="d-btn" type="submit" disabled={form.processing || !form.isDirty}>{form.processing ? 'Checking the link…' : 'Save link'}</button>
+        </footer>
+      </form>
+    </dialog>
+  );
+}
+
+/* The ABA links of all total prices. Its amounts follow the saved prices above; a new version of the props starts it again. */
 function PaymentLinks({ payment }) {
-  const form = useForm({ name: payment.name, account: payment.account, rows: payment.rows.map(r => ({ amount: r.amount, link: r.link, file: null, remove_qr: false })) });
+  const form = useForm({ name: payment.name, account: payment.account, rows: payment.rows.map(r => ({ amount: r.amount, link: payment.links[r.amount]?.link || '' })) });
   const { data, setData, errors } = form;
-  const setRow = (i, changes) => setData('rows', data.rows.map((r, j) => (j === i ? { ...r, ...changes } : r)));
-  const submit = e => { e.preventDefault(); form.post('/dashboard/prices/payment', { preserveScroll: true, forceFormData: true }); };
+  const setLink = (i, link) => setData('rows', data.rows.map((r, j) => (j === i ? { ...r, link } : r)));
+  const submit = e => { e.preventDefault(); form.post('/dashboard/prices/payment', { preserveScroll: true }); };
 
   return (
     <form className="panel" onSubmit={submit}>
       <h2>ABA payment links</h2>
       <div className="pl-account">
-        <label className="df"><span className="df-label">Account name</span><input value={data.name} onChange={e => setData('name', e.target.value)} maxLength={60} required />
+        <label className="df"><span className="df-label">Account name</span><input value={data.name} onChange={e => setData('name', e.target.value)} maxLength={25} required />
           {errors.name && <small className="df-error" role="alert">{errors.name}</small>}</label>
         <label className="df"><span className="df-label">Account number</span><input value={data.account} onChange={e => setData('account', e.target.value)} maxLength={30} inputMode="numeric" required />
           {errors.account && <small className="df-error" role="alert">{errors.account}</small>}</label>
       </div>
       <table className="d-table pl-table">
-        <thead><tr><th>Total</th><th>Lessons</th><th>ABA link</th><th>QR picture</th></tr></thead>
+        <thead><tr><th>Total</th><th>Lessons</th><th>ABA link</th><th>QR code</th></tr></thead>
         <tbody>
-          {payment.rows.map((row, i) => {
-            const r = data.rows[i];
-            const isChanged = r.link.trim() !== row.link;
-            const hasQr = r.file || (row.qr && !isChanged && !r.remove_qr);
-            return (
-              <tr key={row.amount}>
-                <td><b className="pl-amount">${row.amount}</b></td>
-                <td className="muted">{row.lessons.map(name => <span key={name} className="pl-lesson">{name}</span>)}</td>
-                <td className="pl-link">
-                  <div><input type="url" value={r.link} onChange={e => setRow(i, { link: e.target.value })} maxLength={300} placeholder="https://pay.ababank.com/…" aria-label={`ABA link for $${row.amount}`} />
-                    {r.link.trim().startsWith('https://') && <a className="d-btn ghost small" href={r.link.trim()} target="_blank" rel="noopener">Open ↗</a>}</div>
-                  {errors[`rows.${i}.link`] && <small className="df-error" role="alert">{errors[`rows.${i}.link`]}</small>}
-                  {!r.link.trim() && <small className="muted">No link: parents see the account name and number.</small>}
-                </td>
-                <td className="pl-qr">
-                  {hasQr && (r.file ? <span className="pl-file">{r.file.name}</span> : <a href={row.qr} target="_blank" rel="noopener"><img src={row.qr} alt={`QR for $${row.amount}`} /></a>)}
-                  <label className="d-btn ghost small">{hasQr ? 'Change' : 'Upload QR'}<input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={e => { if (e.target.files[0]) setRow(i, { file: e.target.files[0], remove_qr: false }); e.target.value = ''; }} /></label>
-                  {hasQr && <button type="button" className="d-btn ghost small danger" onClick={() => setRow(i, { file: null, remove_qr: true })}>Remove</button>}
-                  {isChanged && row.qr && !r.file && <small className="muted">The old QR goes away with the old link.</small>}
-                  {errors[`rows.${i}.file`] && <small className="df-error" role="alert">{errors[`rows.${i}.file`]}</small>}
-                </td>
-              </tr>
-            );
-          })}
+          {payment.rows.map(({ amount, lessons }, i) => (
+            <tr key={amount}>
+              <td><b className="pl-amount">${amount}</b></td>
+              <td className="muted">{lessons.map(name => <span key={name} className="pl-lesson">{name}</span>)}</td>
+              <td className="pl-link"><LinkField amount={amount} link={data.rows[i].link} onChange={v => setLink(i, v)} error={errors[`rows.${i}.link`]} /></td>
+              <td><Qr amount={amount} link={data.rows[i].link} saved={payment.links[amount]} /></td>
+            </tr>
+          ))}
         </tbody>
       </table>
-      <p className="muted">Open each link to check that it shows the right amount.</p>
       <div className="form-bar">
         {form.isDirty && <span className="muted">Unsaved changes</span>}
-        <button className="d-btn" type="submit" disabled={form.processing}>{form.processing ? 'Saving…' : 'Save payment links'}</button>
+        <button className="d-btn" type="submit" disabled={form.processing}>{form.processing ? 'Checking the links…' : 'Save payment links'}</button>
       </div>
     </form>
   );

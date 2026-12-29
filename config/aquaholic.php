@@ -13,10 +13,11 @@ return [
     ],
 
     // where parents pay, until an admin saves it on Lessons and prices (App\Models\PaymentSetting): one ABA link for each
-    // total price (US$). The same QR is in public/assets/pay/<amount>.svg. A price without a link shows the account instead.
+    // total price (US$). The QR is made from it. A price without a link shows the account instead.
     'payment' => [
         'name' => 'OWN MANITH',
         'account' => '003481801',
+        'aba_id' => '50A49C7A2952', // in the address these links lead to
         'links' => [
             20 => 'https://pay.ababank.com/oRF8/jqsd1ri1',
             25 => 'https://pay.ababank.com/oRF8/4da4j693',

@@ -218,7 +218,7 @@ class BookingPaymentTest extends TestCase
         $book = fn (string $ref) => $this->actingAs($this->parent, 'customer')->postJson('/bookings', ['ref' => $ref, 'lesson_type' => 'private', 'length' => 60, 'date' => '2030-01-15',
             'start' => '16:00', 'coach' => 'puch', 'name' => 'Dara', 'swimmer_name' => 'Nita', 'contact' => '012345678']);
         $book('AQ-300115-001')->assertCreated();
-        $book('AQ-300115-002')->assertCreated()->assertJsonPath('ref', 'AQ-300115-001')->assertJsonPath('payment.link', config('aquaholic.payment.links.30'))->assertJsonPath('payment.qr', '/assets/pay/30.svg');
+        $book('AQ-300115-002')->assertCreated()->assertJsonPath('ref', 'AQ-300115-001')->assertJsonPath('payment.link', config('aquaholic.payment.links.30'))->assertJsonPath('payment.qr', fn (string $qr) => str_starts_with($qr, 'data:image/svg+xml;base64,'));
 
         $this->assertSame(1, Booking::count());
         $this->get('/book')->assertInertia(fn (AssertableInertia $page) => $page->has('booking.bookings', 0));

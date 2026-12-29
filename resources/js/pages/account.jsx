@@ -44,7 +44,7 @@ export default function Account({ bookings, telegram }) {
       <Head title="My lessons | Aquaholic Swim Club" />
       <div className="container acc-page">
         <AccountHead />
-        {telegram && <TelegramCard telegram={telegram} />}
+        {telegram && !(telegram.isConnected && telegram.isOn) && <TelegramCard telegram={telegram} />}
         {!bookings.length && <p className="acc-empty">No lessons yet. Lessons you book while signed in show here.</p>}
         <Lessons title="Coming up" items={bookings.filter(isNext).reverse()} onOpen={setOpenRef} onPay={ref => setPaying(bookings.find(b => b.ref === ref).payment)} />
         <Lessons title="Past and cancelled" items={bookings.filter(b => !isNext(b))} onOpen={setOpenRef} />

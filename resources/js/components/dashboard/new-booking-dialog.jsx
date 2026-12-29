@@ -4,6 +4,7 @@ import { useForm, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import { CloseIcon } from '@/components/icons';
 import { Field, TextInput } from '@/components/dashboard/fields';
+import { SwimmerSuggest } from '@/components/dashboard/swimmer-suggest';
 import { PreviousPlaces } from '@/components/previous-places';
 
 const weekday = date => new Date(date + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'long' });
@@ -29,6 +30,10 @@ export function NewBookingDialog({ lessonTypes, lengths, coaches = [], coach = '
       .then(r => (r.ok ? r.json() : [])).then(setPlaces).catch(() => {}), 400); // only a suggestion
     return () => { clearTimeout(timer); stop.abort(); };
   }, [data.contact]);
+  // a swimmer we already have fills in the rest, like their last lesson
+  const pick = s => setData(d => ({ ...d, swimmer: s.id, name: s.name, contact: s.contact || d.contact, swimmer_age: String(s.age ?? ''),
+    lesson_type: lessonTypes.some(l => l.slug === s.lesson) ? s.lesson : d.lesson_type, length: lengths.includes(s.length) ? s.length : d.length,
+    location: s.location || d.location, coach: isAdmin && coaches.some(c => c.slug === s.coach) ? d.coach || s.coach : d.coach }));
   // another day of the same lesson: at the same time, until it is changed
   const addDay = () => setData('more', [...data.more, { date: '', start: data.start }]);
   const setDay = (i, change) => setData('more', data.more.map((d, j) => (j === i ? { ...d, ...change } : d)));
@@ -45,7 +50,10 @@ export function NewBookingDialog({ lessonTypes, lengths, coaches = [], coach = '
           <button type="button" className="bd-close" aria-label="Close" onClick={onClose}><CloseIcon /></button>
         </header>
         <div className="df-grid">
-          <Field label="Swimmer's name" error={errors.name}><TextInput form={form} name="name" required maxLength={120} autoFocus={!swimmer} readOnly={!!swimmer} /></Field>
+          <div className="nb-name">
+            <Field label="Swimmer's name" error={errors.name || errors.swimmer}><input value={data.name} onChange={e => setData(d => ({ ...d, name: e.target.value, swimmer: null }))} required maxLength={120} autoComplete="off" autoFocus={!swimmer} readOnly={!!swimmer} /></Field>
+            {!data.swimmer && <SwimmerSuggest text={data.name} onPick={pick} />}
+          </div>
           <Field label="Phone / Telegram" error={errors.contact}><TextInput form={form} name="contact" required maxLength={120} /></Field>
           <Field label="Lesson" error={errors.lesson_type}>
             <select value={data.lesson_type} onChange={e => setData('lesson_type', e.target.value)} required>

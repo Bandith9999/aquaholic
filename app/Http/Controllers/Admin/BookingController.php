@@ -13,10 +13,13 @@ use App\Models\WeeklyBooking;
 use App\Support\CambodianPhone;
 use App\Support\MapPlace;
 use App\Support\Notify;
+use Closure;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
@@ -34,22 +37,24 @@ class BookingController extends Controller
     public function index(Request $request): Response
     {
         $status = $request->query('status', 'upcoming');
+        $week = $status === 'upcoming' ? $this->week($request->query('date')) : null;
 
         $bookings = Booking::with(['lessonType', 'coach', 'handledBy', 'swimmer', 'customer.swimmers'])
             // earlier lessons stay in the list until they are finished
-            ->when($status === 'upcoming', fn ($q) => $q->where(fn ($q) => $q->where('status', 'confirmed')->orWhere(fn ($q) => $q->needsCoach())))
+            ->when($week, fn ($q) => $this->upcoming($q)->whereDate('date', '<=', $week['to'])->when(! $week['isNow'], fn ($q) => $q->whereDate('date', '>=', $week['from'])))
             ->when($status === 'notes', fn ($q) => $q->noteWaiting())
             ->when($status === 'pending', fn ($q) => $q->needsCoach())
             ->when($status === 'payments', fn ($q) => $q->paymentWaiting())
             ->when(in_array($status, ['unpaid', 'confirmed', 'done', 'cancelled'], true), fn ($q) => $q->where('status', $status))
             ->orderBy('date', in_array($status, ['upcoming', 'pending'], true) ? 'asc' : 'desc')->orderBy('start_time')
-            ->paginate(25)->withQueryString();
+            ->paginate($week ? 200 : 25)->withQueryString();
         Booking::prepareForDashboard($bookings->getCollection());
         $bookings->through(fn (Booking $b) => $b->toDashboardArray(forAdmin: true));
 
         return Inertia::render('dashboard/bookings', [
             'bookings' => $bookings,
             'status' => $status,
+            'week' => $week,
             // from a notification
             'assign' => $this->opened($request->integer('assign'), 'pending'),
             'openBooking' => $this->opened($request->integer('booking')),
@@ -61,6 +66,38 @@ class BookingController extends Controller
             'coaches' => Coach::orderBy('name')->get(['slug', 'name']),
             ...LessonType::bookingChoices(),
         ]);
+    }
+
+    /**
+     * @param  Builder<Booking>  $query
+     * @return Builder<Booking>
+     */
+    private function upcoming(Builder $query): Builder
+    {
+        return $query->where(fn ($q) => $q->where('status', 'confirmed')->orWhere(fn ($q) => $q->needsCoach()));
+    }
+
+    /**
+     * The week of upcoming lessons to show, Monday to Sunday. Without a date it is this week, or the first one with
+     * lessons. Earlier lessons that are not finished yet are in this week.
+     *
+     * @return array{from: string, to: string, isNow: bool, previous: string|null, next: string|null}
+     */
+    private function week(mixed $date): array
+    {
+        $now = now(Booking::TIMEZONE)->startOfWeek(Carbon::MONDAY)->toDateString();
+        if (! is_string($date) || ! Carbon::canBeCreatedFromFormat($date, 'Y-m-d')) {
+            $date = $this->upcoming(Booking::query())->min('date') ?? $now;
+        }
+        $from = Carbon::parse(max(substr($date, 0, 10), $now))->startOfWeek(Carbon::MONDAY);
+        $to = $from->copy()->addDays(6)->toDateString();
+        $isNow = $from->toDateString() === $now;
+
+        return [
+            'from' => $from->toDateString(), 'to' => $to, 'isNow' => $isNow,
+            'previous' => $isNow ? null : $from->copy()->subWeek()->toDateString(),
+            'next' => $this->upcoming(Booking::query())->whereDate('date', '>', $to)->exists() ? $from->copy()->addWeek()->toDateString() : null,
+        ];
     }
 
     /** @return array<string, mixed>|null one booking to open at once, when it still has this status */
@@ -112,7 +149,11 @@ class BookingController extends Controller
             'coach' => ['nullable', 'string', Rule::exists('coaches', 'slug'), Rule::requiredIf($isAdmin)],
             'location' => ['nullable', 'string', 'max:1000'],
             'notes' => ['nullable', 'string', 'max:3000'],
-            'swimmer' => [Rule::prohibitedIf(! $isAdmin), 'nullable', 'integer', Rule::exists('swimmers', 'id')],
+            'swimmer' => ['nullable', 'integer', function (string $attribute, mixed $value, Closure $fail) use ($request) {
+                if (Swimmer::knownBy($request->user())->whereKey($value)->doesntExist()) {
+                    $fail('Choose the swimmer again.');
+                }
+            }],
             'weekly' => ['nullable', 'boolean'],
             'more' => ['nullable', 'array', 'max:'.(self::MAX_DAYS - 1)], // other days of the same lesson
             'more.*.date' => ['required', 'date_format:Y-m-d', 'after_or_equal:today'],
@@ -121,7 +162,7 @@ class BookingController extends Controller
         $isWeekly = $request->boolean('weekly');
         $this->refuseSameDays($data, $isWeekly);
 
-        // from a parent account's page: the lesson goes on that swimmer's record
+        // a swimmer we already have: the lesson goes on their record
         $swimmer = isset($data['swimmer']) ? Swimmer::with('customer')->findOrFail($data['swimmer']) : null;
 
         $coach = $isAdmin ? Coach::where('slug', $data['coach'] ?? null)->first() : $request->user()->coach;
@@ -138,18 +179,20 @@ class BookingController extends Controller
             'status' => 'confirmed',
             'handled_by_id' => $request->user()->id,
             'handled_at' => now(),
-            'customer_name' => $swimmer->customer->name ?? $data['name'],
+            'customer_name' => $swimmer?->customer->name ?? $swimmer->name ?? $data['name'],
             'contact' => $data['contact'],
             'swimmer_age' => $data['swimmer_age'] ?? null,
             'notes' => $data['notes'] ?? null,
         ]);
         $phone = CambodianPhone::normalize($data['contact']);
-        if (! $swimmer && $phone && $customer = Customer::firstWhere('phone', $phone)) {
+        if (! $swimmer?->customer_id && $phone && $customer = Customer::firstWhere('phone', $phone)) {
             $booking->assignToAccount($customer);
         }
         $lessons = $this->saveDays($booking, $coach, $data['more'] ?? []);
-        if ($swimmer && ! $swimmer->customer->contact) {
+        if ($swimmer?->customer && ! $swimmer->customer->contact) {
             $swimmer->customer->update(['contact' => $data['contact']]);
+        } elseif ($booking->swimmer && ! $booking->customer_id) {
+            $booking->swimmer->update(['contact' => $data['contact']]); // the newest one
         }
         Notify::bookingAdded($lessons, $request->user(), $isWeekly);
         $all = $lessons;
@@ -206,7 +249,10 @@ class BookingController extends Controller
                 if ($clash = $lesson->clashFor($coach)) {
                     throw ValidationException::withMessages(['coach' => ($more ? $lesson->date->format('D j M').': ' : '').$clash]);
                 }
-                $lesson->save();
+                if (! $first->swimmer_id) { // kept for the next booking
+                    $first->swimmer()->associate(Swimmer::forLesson($first))->fill(['swimmer_name' => null]);
+                }
+                $lesson->fill(['swimmer_id' => $first->swimmer_id, 'swimmer_name' => null])->save();
             }
 
             return $lessons->sortBy(fn (Booking $lesson) => $lesson->startsAt())->values();

@@ -66,7 +66,7 @@ class Payment extends Model
     {
         return [
             'status' => $this->status, 'amount' => (float) $this->amount, 'number' => $this->transaction_number, 'reason' => $this->reason,
-            'paidAt' => $this->reading['paid_at'] ?? null, 'at' => $this->created_at->toIso8601String(),
+            'paidAt' => $this->paidAt(),
             'receipt' => $this->receipt ? route('dashboard.payments.receipt', $this, false) : null,
             'checkedBy' => $this->reviewedBy?->name ?? ($this->status === 'approved' ? 'AI' : null),
         ];

@@ -122,6 +122,18 @@ class DashboardNotificationTest extends TestCase
         $this->assertNotNull($notice->refresh()->read_at);
     }
 
+    public function test_everyone_deletes_only_their_own_notifications(): void
+    {
+        $other = User::factory()->create(['role' => 'admin']);
+        $this->sendAsUser('/enquiries', ['message' => 'Which day is best?']);
+        $this->actingAs($this->admin);
+
+        $this->delete('/dashboard/notifications/'.$other->notifications()->sole()->id)->assertNotFound();
+        $this->delete('/dashboard/notifications/'.$this->admin->notifications()->sole()->id)->assertRedirect();
+
+        $this->assertSame([0, 1], [$this->admin->notifications()->count(), $other->notifications()->count()]);
+    }
+
     public function test_mark_all_as_read_leaves_other_accounts_alone(): void
     {
         $other = User::factory()->create(['role' => 'admin']);

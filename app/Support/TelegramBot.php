@@ -24,6 +24,9 @@ class TelegramBot
 {
     private const CODE_MINUTES = 15;
 
+    /** In front of a title, for each kind of message. */
+    private const ICONS = ['confirmed' => '✅', 'done' => '✅', 'new' => '🔔', 'cancelled' => '❌', 'alert' => '⚠️', 'enquiry' => '💬'];
+
     public static function isReady(): bool
     {
         return filled(config('services.telegram.bot_token')) && filled(config('services.telegram.bot_username'));
@@ -91,34 +94,62 @@ class TelegramBot
         return hash_hmac('sha256', 'telegram-webhook', (string) config('services.telegram.bot_token'));
     }
 
-    /** After the page is answered, so nobody waits for Telegram. Past lessons are not worth a message. */
-    public static function tell(Booking $booking, string $title, ?string $more = null): void
+    /**
+     * After the page is answered, so nobody waits for Telegram. Past lessons are not worth a message.
+     *
+     * @param  list<string>  $when  see text()
+     */
+    public static function tell(Booking $booking, string $title, ?string $more = null, string $kind = 'confirmed', array $when = []): void
     {
         if (self::isReady() && ! $booking->startsAt()->isPast() && $booking->customer?->getsTelegram()) {
             $customer = $booking->customer;
-            $text = self::text($booking, $title, $more); // now: the lesson may be gone by then
+            $text = self::text($booking, $title, $more, $kind, $when); // now: the lesson may be gone by then
             defer(fn () => self::send($customer, $text))->always();
         }
     }
 
     public static function moved(Booking $booking, Carbon $previous): void
     {
-        self::tell($booking, 'Lesson moved to a new time', 'Was: '.$previous->format('D j M, g:i A'));
+        self::tell($booking, 'Lesson moved', kind: 'new', when: ['Was '.self::when($previous)]);
     }
 
-    public static function text(Booking $booking, string $title, ?string $more = null): string
+    /**
+     * A short card: small pictures in place of labels, and only what someone needs at a glance. The button opens the rest.
+     *
+     * @param  string  $kind  see ICONS
+     * @param  list<string>  $when  more lines under the date
+     */
+    public static function text(Booking $booking, string $title, ?string $more = null, string $kind = 'confirmed', array $when = [], bool $withCoach = true): string
     {
         $place = $booking->place_name ?? (Str::contains((string) $booking->location, '://') ? null : $booking->location);
 
         return implode("\n", array_filter([
-            '<b>'.e($title).'</b>', '',
-            'Swimmer: '.e($booking->swimmerName()),
-            'Date: '.$booking->date->format('l j F Y'),
-            'Time: '.$booking->startsAt()->format('g:i A').' ('.$booking->length.' min)',
-            $booking->coach ? 'Coach: '.e($booking->coach->name) : null,
-            $place ? 'Location: '.e($place) : null,
-            $more ? e($more) : null,
+            self::title($kind, $title), '',
+            '📅 '.self::when($booking->startsAt()),
+            ...array_map(e(...), $when),
+            '👤 '.e($booking->swimmerName()),
+            $withCoach && $booking->coach ? '🏊 Coach '.e($booking->coach->name) : null,
+            $place ? '📍 '.e($place) : null,
+            $more ? "\n".e($more) : null,
         ], fn (?string $line) => $line !== null));
+    }
+
+    public static function title(string $kind, string $title): string
+    {
+        return self::ICONS[$kind].' <b>'.e($title).'</b>';
+    }
+
+    public static function when(Carbon $time): string
+    {
+        return $time->format('D j M, g:i A');
+    }
+
+    /** Someone changed how this account logs in; the owner hears it, in case it was not them. */
+    public static function warn(Customer|User $account, string $title): void
+    {
+        if (self::isReady() && $account->getsTelegram()) {
+            defer(fn () => self::send($account, self::title('alert', $title)."\n\nNot you? Tell us now.", 'Contact', route('contact')))->always();
+        }
     }
 
     /** False when it did not arrive. Someone who blocked the bot is disconnected. */

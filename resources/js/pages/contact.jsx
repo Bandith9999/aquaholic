@@ -9,6 +9,7 @@ const TYPED = 'aqua-question'; // what a visitor wrote, kept while they sign in
 const FIRST = 6; // community questions shown before "Show all questions"
 const NOTICE = {
   sent: 'Thank you. We have your question.',
+  wait: 'Too many tries. Please try again later.',
   failed: 'Your question could not be sent. Please try again.',
 };
 
@@ -54,7 +55,7 @@ export default function Contact({ content, questions }) {
     setStatus('sending');
     postJson('/enquiries', { message }).then(r => {
       if (r.status === 401) return signIn(); // signed out meanwhile, e.g. in another tab
-      setStatus(r.ok ? 'sent' : 'failed');
+      setStatus(r.ok ? 'sent' : r.status === 429 ? 'wait' : 'failed');
       if (r.ok) setMessage('');
     }).catch(() => setStatus('failed'));
   };

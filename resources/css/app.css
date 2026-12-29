@@ -1769,8 +1769,8 @@ html body .bk-fields .field label{font-size:.86rem}
   html body .site-header.scrolled{box-shadow:0 3px 12px rgba(4,35,92,.12)}
 }
 
-/* Coach photo: round avatar zooms in and centres on the face (set with "face" in coaches-data.js) */
-html body .cm-avatar img{transform-origin:var(--fx,50%) var(--fy,50%);transform:translate(calc(50% - var(--fx,50%)),calc(50% - var(--fy,50%))) scale(var(--zoom,1))}
+/* Coach photo: round avatar zooms in and centres on the face, without empty edges. The preview in the profile editor is the same */
+html body .cm-avatar img,.face-preview img{transform-origin:0 0;transform:translate(clamp(100% - 100% * var(--zoom,1),50% - var(--fx,50%) * var(--zoom,1),0%),clamp(100% - 100% * var(--zoom,1),50% - var(--fy,50%) * var(--zoom,1),0%)) scale(var(--zoom,1))}
 
 /* Coach profile: optional cover photo in the top band */
 html body .cm-cover.has-photo{position:relative;overflow:hidden;height:230px;background:#1e88d6}
@@ -1802,7 +1802,7 @@ html body .cm-cover.has-photo::after{background:linear-gradient(180deg,rgba(22,7
 @media(max-width:640px){html body .cm-cover.has-photo{height:250px}}
 
 /* Booking: coach photos centre on the face (uses "face" from coaches-data.js) */
-html body .bk-avatar img{position:relative;z-index:1;transform-origin:var(--fx,50%) var(--fy,50%);transform:translate(calc(50% - var(--fx,50%)),calc(50% - var(--fy,50%))) scale(var(--zoom,1))}
+html body .bk-avatar img{position:relative;z-index:1;transform-origin:0 0;transform:translate(clamp(100% - 100% * var(--zoom,1),50% - var(--fx,50%) * var(--zoom,1),0%),clamp(100% - 100% * var(--zoom,1),50% - var(--fy,50%) * var(--zoom,1),0%)) scale(var(--zoom,1))}
 html body .bk-coach .bk-avatar{width:64px;height:64px}
 
 /* Footer v2: deeper navy, brighter text, clearer icons */

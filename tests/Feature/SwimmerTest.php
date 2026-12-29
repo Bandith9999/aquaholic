@@ -10,6 +10,7 @@ use App\Models\Swimmer;
 use App\Models\User;
 use Database\Seeders\SiteSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -230,6 +231,86 @@ class SwimmerTest extends TestCase
         $lesson = $swimmer->customer->bookings()->where('swimmer_id', $swimmer->id)->sole();
         $this->assertSame(['Nita', $this->customer->name], [$lesson->swimmerName(), $lesson->customer_name]);
         $this->assertSame('012 999 888', $this->customer->refresh()->contact);
+    }
+
+    /** @param  array<string, mixed>  $changes */
+    private function byHand(array $changes = []): TestResponse
+    {
+        return $this->post('/dashboard/bookings', ['name' => 'Kinsley Sok', 'contact' => '012 999 888', 'swimmer_age' => '6', 'lesson_type' => 'private', 'length' => 45,
+            'date' => '2030-01-16', 'start' => '10:00', 'coach' => 'puch', 'location' => 'J Tower', ...$changes]);
+    }
+
+    public function test_a_swimmer_booked_by_hand_is_kept_and_found_by_the_first_letters(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->byHand()->assertSessionHasNoErrors();
+        $swimmer = Swimmer::sole();
+        $this->assertSame([null, 'Kinsley Sok', '012 999 888', 6], [$swimmer->customer_id, $swimmer->name, $swimmer->contact, $swimmer->age]);
+        $this->assertNull(Booking::sole()->bookedBy());
+
+        foreach (['k', 'Ki', 'so'] as $letters) {
+            $this->getJson('/dashboard/swimmers/find?name='.$letters)->assertExactJson([['id' => $swimmer->id, 'name' => 'Kinsley Sok', 'age' => 6, 'parent' => null,
+                'contact' => '012 999 888', 'lesson' => 'private', 'length' => 45, 'location' => 'J Tower', 'coach' => 'puch']]);
+        }
+        foreach (['', 'insley', '%', '_'] as $letters) {
+            $this->getJson('/dashboard/swimmers/find?name='.urlencode($letters))->assertExactJson([]);
+        }
+
+        // chosen from the list, or typed again: one swimmer
+        $this->byHand(['swimmer' => $swimmer->id, 'start' => '12:00', 'contact' => '012 999 777'])->assertSessionHasNoErrors();
+        $this->byHand(['name' => 'sok kinsley', 'start' => '14:00', 'contact' => '+855 12 999 777', 'more' => [['date' => '2030-01-17', 'start' => '14:00']]])->assertSessionHasNoErrors();
+        $this->assertSame(4, $swimmer->bookings()->count());
+        // the same name with another number is someone else
+        $this->byHand(['start' => '16:00', 'contact' => '011 222 333'])->assertSessionHasNoErrors();
+        $this->assertSame(2, Swimmer::count());
+    }
+
+    public function test_coaches_only_find_and_choose_swimmers_of_their_own_lessons(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->byHand();
+        $swimmer = Swimmer::sole();
+        $coach = fn (string $slug) => $this->actingAs(User::factory()->create(['role' => 'coach', 'coach_id' => Coach::firstWhere('slug', $slug)->id]));
+
+        $coach('imra')->getJson('/dashboard/swimmers/find?name=k')->assertExactJson([]);
+        $this->byHand(['swimmer' => $swimmer->id])->assertSessionHasErrors('swimmer');
+        $coach('puch')->getJson('/dashboard/swimmers/find?name=k')->assertJsonCount(1);
+        $this->byHand(['swimmer' => $swimmer->id, 'start' => '12:00', 'coach' => null])->assertSessionHasNoErrors();
+        $this->assertSame(2, $swimmer->bookings()->count());
+        $this->put("/dashboard/swimmers/{$swimmer->id}/account", ['customer' => $this->customer->id])->assertForbidden();
+    }
+
+    public function test_an_admin_adds_a_swimmer_booked_by_hand_to_a_parent_account(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->byHand();
+        $swimmer = Swimmer::sole();
+        $this->get('/dashboard/customers/'.$this->customer->id)->assertInertia(fn (AssertableInertia $page) => $page->where('hasFreeSwimmers', true));
+
+        $this->put("/dashboard/swimmers/{$swimmer->id}/account", ['customer' => $this->customer->id])->assertSessionHasNoErrors();
+        $this->assertSame($this->customer->id, $swimmer->refresh()->customer_id);
+        $lesson = $this->customer->bookings()->sole();
+        $this->assertSame([$swimmer->id, 'Kinsley Sok', $this->customer->name], [$lesson->swimmer_id, $lesson->swimmerName(), $lesson->bookedBy()]);
+        $this->getJson('/dashboard/swimmers/find?free=1&name=k')->assertExactJson([]);
+        $this->getJson('/dashboard/swimmers/find?name=k')->assertJsonPath('0.parent', $this->customer->name);
+        $this->put("/dashboard/swimmers/{$swimmer->id}/account", ['customer' => Customer::factory()->create()->id])->assertSessionHasErrors('swimmer');
+    }
+
+    public function test_a_parent_who_signs_up_with_the_number_gets_the_swimmer_and_no_double(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->byHand();
+        $this->byHand(['name' => 'Nita', 'start' => '12:00']);
+        $this->customer->update(['phone' => '012999888']);
+        $known = $this->customer->swimmers()->create(['name' => 'Nita', 'notes' => 'Shy']);
+        $this->customer->connectBookings();
+
+        $this->assertSame(['Kinsley Sok', 'Nita'], $this->customer->swimmers()->orderBy('name')->pluck('name')->all());
+        $this->assertSame(6, $known->refresh()->age);
+        $this->assertSame(1, $known->bookings()->count());
+        // from now on a new name with this number is a new child of the account
+        $this->byHand(['name' => 'Lina', 'start' => '15:00'])->assertSessionHasNoErrors();
+        $this->assertSame($this->customer->id, Swimmer::firstWhere('name', 'Lina')->customer_id);
     }
 
     /** @param  list<string>  $found */

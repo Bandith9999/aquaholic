@@ -105,7 +105,7 @@ class UserController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:80'],
             'username' => ['required', 'string', 'min:3', 'max:60', 'alpha_dash', Rule::unique('users', 'username')->ignore($user?->id)],
-            'password' => [$user ? 'nullable' : 'required', 'string', Password::min(8)],
+            'password' => [$user ? 'nullable' : 'required', 'string', Password::defaults()],
             'role' => ['required', Rule::in(['admin', 'coach'])],
             'coach' => ['nullable', 'string'],
         ]);

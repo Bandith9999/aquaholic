@@ -154,9 +154,9 @@ class Booking extends Model
     /** Puts a lesson that has no account yet on this one, so the parent sees it. The swimmer is found by name, in either name order. */
     public function assignToAccount(Customer $customer): self
     {
-        $words = fn (string $name) => collect(preg_split('/\s+/u', mb_strtolower(trim($name))))->sort()->values()->all();
         $name = $this->swimmerName();
-        $swimmer = $customer->swimmers()->get()->first(fn (Swimmer $swimmer) => $words($swimmer->name) === $words($name));
+        $swimmer = $this->swimmer && $this->swimmer->customer_id === null ? $this->swimmer->joinAccount($customer)
+            : $customer->swimmers()->get()->first(fn (Swimmer $swimmer) => Swimmer::isSameName($swimmer->name, $name));
 
         return $this->fill(['customer_id' => $customer->id, 'customer_name' => $customer->name,
             'swimmer_id' => $swimmer?->id, 'swimmer_name' => $swimmer ? null : $name]);
@@ -165,7 +165,7 @@ class Booking extends Model
     /** The parent, when the lesson is for someone else. */
     public function bookedBy(): ?string
     {
-        $isForThemselves = $this->swimmer ? $this->swimmer->is_owner : $this->swimmerName() === $this->customer_name;
+        $isForThemselves = $this->swimmer ? $this->swimmer->is_owner || $this->swimmer->customer_id === null : $this->swimmerName() === $this->customer_name;
 
         return $isForThemselves ? null : $this->customer_name;
     }

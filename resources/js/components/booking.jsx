@@ -178,7 +178,7 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
         refreshTimes();
         root.current.querySelector('[data-step=time]').scrollIntoView({ behavior: 'smooth', block: 'start' }); // the message is there
       }
-      else setFailed(NOT_SENT);
+      else setFailed(r.status === 429 ? 'Too many tries. Please try again later.' : NOT_SENT);
     }).catch(() => setFailed(NOT_SENT)).finally(() => { sending.current = false; setIsSending(false); });
   };
   useEffect(() => { if (done) { setDone(null); refreshTimes(); } }, [lesson, len, date, time, coach, who]); // another choice is another booking

@@ -177,11 +177,11 @@ class BookingProcessTest extends TestCase
         $this->actingAs($puch)->put($url, ['date' => '2030-01-17', 'start' => '09:00'])->assertSessionHas('success', 'Booking A moved to Thu 17 Jan, 09:00.');
         $lesson->refresh();
         $this->assertSame(['2030-01-17', '09:00', 'confirmed'], [$lesson->date->format('Y-m-d'), substr($lesson->start_time, 0, 5), $lesson->status]);
-        $this->assertSame([['Lesson moved to a new time'], []], [$titles($this->admin), $titles($puch)]);
+        $this->assertSame([['Lesson moved'], []], [$titles($this->admin), $titles($puch)]);
         $this->assertSame('Swimmer A, Thu 17 Jan at 09:00. Was Tue 15 Jan at 16:00. Moved by Puch', $this->admin->notifications()->sole()->data['body']);
 
         $this->actingAs($this->admin)->put($url, ['date' => '2030-01-18', 'start' => '09:00'])->assertSessionHasNoErrors();
-        $this->assertSame([['Lesson moved to a new time'], ['Lesson moved to a new time']], [$titles($this->admin), $titles($puch)]);
+        $this->assertSame([['Lesson moved'], ['Lesson moved']], [$titles($this->admin), $titles($puch)]);
 
         // a coach cancelling is told to the admins as well
         $this->actingAs($puch)->put("/dashboard/bookings/{$lesson->id}", ['status' => 'cancelled', 'cancelled_by' => 'coach', 'cancel_reason' => 'Sick']);
@@ -251,12 +251,32 @@ class BookingProcessTest extends TestCase
     {
         $this->travelTo('2030-01-15');
         $this->booking('NEXT', ['status' => 'confirmed', 'date' => '2030-01-20']);
+        $this->booking('LATER', ['status' => 'confirmed', 'date' => '2030-02-04']);
         $this->booking('UNFINISHED', ['status' => 'confirmed', 'date' => '2030-01-10']);
         $this->booking('FINISHED', ['status' => 'done', 'date' => '2030-01-10']);
         $this->booking('OLD REQUEST', ['date' => '2030-01-10']);
 
         $this->actingAs($this->admin)->get('/dashboard/bookings')->assertInertia(fn (AssertableInertia $page) => $page
-            ->where('bookings.data', fn ($rows) => $rows->pluck('ref')->all() === ['UNFINISHED', 'NEXT']));
+            ->where('bookings.data', fn ($rows) => $rows->pluck('ref')->all() === ['UNFINISHED', 'NEXT'])
+            ->where('week', ['from' => '2030-01-14', 'to' => '2030-01-20', 'isNow' => true, 'previous' => null, 'next' => '2030-01-21']));
+    }
+
+    public function test_upcoming_is_shown_week_by_week(): void
+    {
+        $this->travelTo('2030-01-15');
+        $this->booking('SUNDAY', ['status' => 'confirmed', 'date' => '2030-01-27']);
+        $this->booking('LATER', ['status' => 'confirmed', 'date' => '2030-02-04']);
+        $shows = fn (string $query, array $refs, string $from, ?string $previous, ?string $next) => $this->actingAs($this->admin)->get('/dashboard/bookings'.$query)
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('bookings.data', fn ($rows) => $rows->pluck('ref')->all() === $refs)
+                ->where('week.from', $from)->where('week.previous', $previous)->where('week.next', $next));
+
+        $shows('', ['SUNDAY'], '2030-01-21', '2030-01-14', '2030-01-28'); // nothing this week, so the first week with lessons
+        $shows('?date=2030-01-14', [], '2030-01-14', null, '2030-01-21');
+        $shows('?date=2030-01-30', [], '2030-01-28', '2030-01-21', '2030-02-04');
+        $shows('?date=2030-02-04', ['LATER'], '2030-02-04', '2030-01-28', null);
+        $shows('?date=2020-01-01', [], '2030-01-14', null, '2030-01-21');
+        $shows('?date=nonsense', ['SUNDAY'], '2030-01-21', '2030-01-14', '2030-01-28');
+        $this->get('/dashboard/bookings?status=all')->assertInertia(fn (AssertableInertia $page) => $page->where('week', null)->has('bookings.data', 2));
     }
 
     public function test_coach_cannot_double_book_themselves(): void

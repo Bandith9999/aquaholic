@@ -93,7 +93,7 @@ class CustomerPhoneLoginTest extends TestCase
         $setup(['phone' => ['012345678']])->assertSessionHasErrors('phone');
         $setup(['phone' => '+855 12 345 678'])->assertSessionHasErrors(['phone' => 'This phone number is already used by another account.']);
         $setup(['password_confirmation' => 'something-else'])->assertSessionHasErrors(['password' => 'The two passwords do not match.']);
-        $setup(['password' => 'short', 'password_confirmation' => 'short'])->assertSessionHasErrors(['password' => 'Use at least 8 characters.']);
+        $setup(['password' => 'short', 'password_confirmation' => 'short'])->assertSessionHasErrors(['password' => 'Use at least 8 characters, with letters and numbers.']);
 
         $this->assertFalse($customer->refresh()->isSetUp());
     }
@@ -266,6 +266,7 @@ class CustomerPhoneLoginTest extends TestCase
         $this->post('/login', ['username' => '0961234567', 'password' => 'swim-fast-1'])->assertRedirect('/account');
 
         // after signing in with Google the password is not asked
+        $this->travel(2)->minutes(); // see SecurityLimitTest
         $this->withSession(['customer_provider' => 'google']);
         $change(['phone' => '012345678', 'current_password' => ''])->assertSessionHasNoErrors();
         $this->assertSame('012345678', $customer->refresh()->phone);

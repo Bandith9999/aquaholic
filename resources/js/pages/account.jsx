@@ -37,7 +37,7 @@ function Lessons({ title, items, onOpen, onPay, onReceipt }) {
   );
 }
 
-export default function Account({ bookings, telegram }) {
+export default function Account({ account, bookings, telegram }) {
   const [openRef, setOpenRef] = useState(null);
   usePoll(REFRESH, { only: ['bookings'] });
   const opened = bookings.find(b => b.ref === openRef);
@@ -55,14 +55,7 @@ export default function Account({ bookings, telegram }) {
         <Lessons title="Past and cancelled" items={bookings.filter(b => !isNext(b))} onOpen={setOpenRef} onReceipt={setPaid} />
         <Link className="d-btn acc-add" href="/book">Book a lesson</Link>
         {opened && <LessonDialog lesson={opened} onClose={() => setOpenRef(null)} />}
-        {paid && <ReceiptDialog amount={paid.receipt.amount} image={paid.receipt.image} onClose={() => setPaid(null)} rows={[
-          ['Paid on', <><span>{fmtDate(paid.receipt.paidAt.slice(0, 10))}</span> · {paid.receipt.paidAt.slice(11)}</>, true],
-          ...(paid.receipt.number ? [['Transaction', paid.receipt.number]] : []),
-          ['Swimmer', paid.isMe ? 'Me' : paid.swimmer, paid.isMe],
-          ['Lesson', paid.lesson + ' · ' + paid.length + ' min', true],
-          ['Date', <><span>{fmtDate(paid.date)}</span> · {paid.start}</>, true],
-          ['Ref', paid.ref],
-        ]} />}
+        {paid && <ReceiptDialog payment={paid.receipt} lesson={{ ...paid, paidBy: account.customer.name }} onClose={() => setPaid(null)} />}
         {paying && <PayDialog payment={paying} onChange={() => router.reload({ only: ['bookings'] })} onClose={() => setPaying(null)} />}
       </div>
     </section>

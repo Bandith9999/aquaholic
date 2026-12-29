@@ -24,6 +24,9 @@ class PaymentCheck
     /** Receipts the AI reads for one parent in a day; an admin looks at the others. */
     private const READS_A_DAY = 15;
 
+    /** And for all parents together, so many new accounts can't run up the bill. */
+    private const CLUB_READS_A_DAY = 200;
+
     /** Clocks of phones and banks differ a little. */
     private const CLOCK_MINUTES = 10;
 
@@ -52,12 +55,13 @@ class PaymentCheck
         });
 
         $isTooMany = $booking->payments()->where('status', 'rejected')->count() >= self::TRIES
-            || Payment::whereRelation('booking', 'customer_id', $booking->customer_id)->where('created_at', '>', now()->subDay())->count() > self::READS_A_DAY;
+            || Payment::whereRelation('booking', 'customer_id', $booking->customer_id)->where('created_at', '>', now()->subDay())->count() > self::READS_A_DAY
+            || Payment::where('created_at', '>', now()->subDay())->count() > self::CLUB_READS_A_DAY;
         $reading = $isTooMany ? null : ReceiptReader::read($image, $file->getMimeType());
         if ($reading) {
             self::decide($payment, $reading);
         } elseif ($isTooMany) {
-            $payment->update(['reason' => 'Many receipts were sent for this booking.']);
+            $payment->update(['reason' => 'Many receipts were sent.']);
         }
         if ($payment->refresh()->status === 'review') {
             Notify::paymentToCheck($payment);
@@ -166,7 +170,7 @@ class PaymentCheck
             $payment->update(['status' => 'rejected', 'reason' => $reason, 'reviewed_by_id' => $admin->id]);
             DB::table('payment_numbers')->where('payment_id', $payment->id)->delete();
         });
-        TelegramBot::tell($payment->booking, 'Payment not accepted', $reason);
+        TelegramBot::tell($payment->booking, 'Payment not accepted', $reason, 'cancelled');
     }
 
     /**

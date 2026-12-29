@@ -16,7 +16,8 @@ class BookingPaymentController extends Controller
     {
         $booking = Auth::guard('customer')->user()->bookings()->where('ref', $ref)->firstOrFail();
         $request->validate(['receipt' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:'.config('aquaholic.uploads.max_kb'), 'dimensions:min_width=200,min_height=200,max_width=8000,max_height=8000']], [
-            'receipt.max' => 'This picture is too large. Please send one under 8 MB.',
+            'receipt.max' => $tooLarge = 'This picture is too large. Please send one under 8 MB.',
+            'receipt.uploaded' => $tooLarge,
             'receipt.*' => 'Please send a clear picture of the receipt (JPG or PNG).',
         ]);
 

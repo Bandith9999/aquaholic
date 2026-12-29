@@ -33,7 +33,7 @@ export function PayDialog({ payment: p, onClose, onChange }) {
       if (r.status === 401) return router.visit('/sign-in');
       const data = await r.json().catch(() => ({}));
       if (r.status === 422) return setError(data.errors?.receipt?.[0] || FAILED);
-      if (r.status === 429) return setError('Please wait a minute and try again.');
+      if (r.status === 429) return setError(data.errors?.receipt?.[0] || 'Please wait a minute and try again.');
       if (!r.ok) return setError(FAILED);
       if (data.status === 'rejected') { setError(data.reason); setFile(null); return onChange?.('unpaid'); }
       const now = data.isConfirmed ? 'confirmed' : data.status === 'approved' ? 'pending' : 'review';

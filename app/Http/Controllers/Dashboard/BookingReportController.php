@@ -27,7 +27,7 @@ class BookingReportController extends Controller
         $data = $request->validate([
             'note' => ['nullable', 'string', 'max:3000'],
             'approve' => ['nullable', 'boolean'],
-            'swimmer' => ['nullable', 'integer', Rule::exists('swimmers', 'id')->where('customer_id', $booking->customer_id)],
+            'swimmer' => ['nullable', 'integer', ...($booking->swimmer_id ? [] : [Rule::exists('swimmers', 'id')->where('customer_id', $booking->customer_id ?? 0)])],
             'move_to' => ['nullable', 'string'],
             'photos' => ['nullable', 'array', 'max:6'],
             'photos.*.image' => ['nullable', 'string', 'max:500', 'required_without:photos.*.file'],

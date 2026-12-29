@@ -167,9 +167,9 @@ class ParentTelegramTest extends TestCase
     public function test_messages_are_turned_off_and_on_in_the_bot_and_disconnected_on_the_website(): void
     {
         $customer = $this->connected();
-        $this->write('/stop')->assertSee('are off');
+        $this->write('/stop')->assertSee('Messages off');
         $this->assertFalse($customer->refresh()->getsTelegram());
-        $this->write('/start')->assertSee('are on');
+        $this->write('/start')->assertSee('Messages on');
         $this->assertTrue($customer->refresh()->getsTelegram());
 
         $this->actingAs($customer, 'customer')->delete('/account/telegram')->assertRedirect();
@@ -195,7 +195,7 @@ class ParentTelegramTest extends TestCase
 
         Http::assertSentCount(1);
         Http::assertSent(fn (Request $request) => $request->url() === 'https://api.telegram.org/bot123:secret-token/sendMessage' && $request['chat_id'] === 555
-            && $request['text'] === "<b>Payment received. Lesson confirmed</b>\n\nSwimmer: Nita &lt;3\nDate: Tuesday 15 January 2030\nTime: 4:00 PM (60 min)\nCoach: ".Coach::firstWhere('slug', 'puch')->name."\nLocation: Sofitel");
+            && $request['text'] === "✅ <b>Paid and confirmed</b>\n\n📅 Tue 15 Jan, 4:00 PM\n👤 Nita &lt;3\n🏊 Coach ".Coach::firstWhere('slug', 'puch')->name."\n📍 Sofitel");
     }
 
     public function test_a_parent_hears_what_staff_change(): void
@@ -204,8 +204,7 @@ class ParentTelegramTest extends TestCase
         $this->actingAs(User::factory()->create(['role' => 'admin']));
 
         $this->put("/dashboard/bookings/{$lesson->id}/schedule", ['date' => '2030-01-16', 'start' => '17:00'])->assertSessionHasNoErrors();
-        $this->assertStringContainsString('Time: 5:00 PM (60 min)', Http::recorded()->last()[0]['text']);
-        $this->assertStringContainsString('Was: Tue 15 Jan, 4:00 PM', Http::recorded()->last()[0]['text']);
+        $this->assertStringContainsString("📅 Wed 16 Jan, 5:00 PM\nWas Tue 15 Jan, 4:00 PM", Http::recorded()->last()[0]['text']);
         $this->put("/dashboard/bookings/{$lesson->id}", ['status' => 'confirmed', 'coach' => 'somavattey'])->assertSessionHasNoErrors();
         $this->put("/dashboard/bookings/{$lesson->id}", ['status' => 'confirmed', 'coach' => 'somavattey'])->assertSessionHasNoErrors(); // nothing new
         $this->put("/dashboard/bookings/{$lesson->id}", ['status' => 'cancelled', 'cancelled_by' => 'club', 'cancel_reason' => 'For staff only'])->assertSessionHasNoErrors();
@@ -213,7 +212,7 @@ class ParentTelegramTest extends TestCase
         $this->put("/dashboard/bookings/{$lesson->id}", ['status' => 'confirmed', 'coach' => 'somavattey'])->assertSessionHasNoErrors();
         $this->delete("/dashboard/bookings/{$lesson->id}")->assertSessionHasNoErrors();
 
-        $this->assertSame(['Lesson moved to a new time', 'Your lesson has a new coach', 'Lesson cancelled', 'Lesson confirmed', 'Lesson cancelled'], $this->titles());
+        $this->assertSame(['🔔 Lesson moved', '🔔 New coach', '❌ Lesson cancelled', '✅ Lesson confirmed', '❌ Lesson cancelled'], $this->titles());
     }
 
     public function test_no_message_for_past_lessons_or_parents_who_do_not_want_them(): void
@@ -244,7 +243,7 @@ class ParentTelegramTest extends TestCase
         $this->artisan('lessons:remind')->expectsOutput('1 reminders sent.');
         $this->artisan('lessons:remind')->expectsOutput('0 reminders sent.');
 
-        $this->assertSame(['Reminder: swimming lesson tomorrow'], $this->titles());
+        $this->assertSame(['🔔 Lesson tomorrow'], $this->titles());
     }
 
     public function test_reminders_run_at_six_in_the_evening(): void

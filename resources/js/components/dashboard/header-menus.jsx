@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { CoachAvatar } from '@/components/dashboard/coach-avatar';
 import { PasswordDialog } from '@/components/dashboard/password-dialog';
 import { StaffTelegramDialog } from '@/components/dashboard/staff-telegram';
-import { BellIcon, ChevronDown } from '@/components/icons';
+import { BellIcon, ChevronDown, CloseIcon } from '@/components/icons';
 
 const REFRESH = 60000; // look for new notifications every minute
 
@@ -45,7 +45,7 @@ export function NotificationMenu() {
     <Menu className="is-bell" label={unread ? `Notifications, ${unread} unread` : 'Notifications'}
       button={<><BellIcon />{unread > 0 && <span className="dh-count">{unread > 9 ? '9+' : unread}</span>}</>}>
       <div className="dh-head"><b>Notifications</b>
-        {unread > 0 && <button type="button" onClick={() => router.post('/dashboard/notifications/read', {}, { preserveScroll: true, preserveState: true })}>Mark all as read</button>}
+        {items.length > 0 && <button type="button" disabled={!unread} onClick={() => router.post('/dashboard/notifications/read', {}, { preserveScroll: true, preserveState: true })}>Mark all as read</button>}
       </div>
       {items.length ? (
         <ul className="dh-list">{items.map(n => (
@@ -53,6 +53,7 @@ export function NotificationMenu() {
             <Link href={`/dashboard/notifications/${n.id}`} method="post" as="button" type="button" className={'dh-item is-' + n.kind + (n.read ? '' : ' is-unread')}>
               <i aria-hidden="true" /><span><b>{n.title}</b><span>{n.body}</span><small>{ago(n.at)}{!n.read && <span className="sr-only">, unread</span>}</small></span>
             </Link>
+            <button type="button" className="dh-delete" aria-label={'Delete notification: ' + n.title} title="Delete" onClick={() => router.delete(`/dashboard/notifications/${n.id}`, { preserveScroll: true, preserveState: true })}><CloseIcon /></button>
           </li>
         ))}</ul>
       ) : <p className="dh-empty">No notifications yet.</p>}

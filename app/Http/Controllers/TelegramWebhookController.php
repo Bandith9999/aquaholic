@@ -38,8 +38,8 @@ class TelegramWebhookController extends Controller
             $account = TelegramBot::connect($found[1], $chatId, $username);
 
             return match (true) {
-                $account instanceof User => TelegramBot::message($chatId, '<b>Connected</b>'."\n\n".'Your notifications, '.e($account->name).', will come here. Send /stop to turn them off.', 'Dashboard', route('dashboard.index')),
-                $account instanceof Customer => TelegramBot::message($chatId, '<b>Connected</b>'."\n\n".'Lesson messages for '.e($account->name).' will come here. Send /stop to turn them off.'),
+                $account instanceof User => TelegramBot::message($chatId, TelegramBot::title('confirmed', 'Connected')."\n\n".'👤 '.e($account->name)."\n".'/stop to turn off', 'Dashboard', route('dashboard.index')),
+                $account instanceof Customer => TelegramBot::message($chatId, TelegramBot::title('confirmed', 'Connected')."\n\n".'👤 '.e($account->name)."\n".'/stop to turn off'),
                 $account === false => TelegramBot::message($chatId, 'This Telegram belongs to a staff account. Please use another Telegram for a parent account.', 'Dashboard', route('dashboard.index')),
                 default => TelegramBot::message($chatId, 'This link is too old. Press Connect Telegram on our website again.'),
             };
@@ -53,8 +53,8 @@ class TelegramWebhookController extends Controller
             $accounts->each->update(['telegram_stopped' => $text === '/stop']);
         }
         $answer = $accounts->every->telegram_stopped
-            ? 'Messages are off. Send /start to turn them on.'
-            : 'Messages are on. Send /stop to turn them off.';
+            ? '🔕 Messages off. /start to turn on'
+            : '🔔 Messages on. /stop to turn off';
 
         return $accounts->contains(fn (Customer|User $account) => $account instanceof User)
             ? TelegramBot::message($chatId, $answer, 'Dashboard', route('dashboard.index'))

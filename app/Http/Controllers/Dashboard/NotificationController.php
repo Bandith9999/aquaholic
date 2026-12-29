@@ -24,4 +24,11 @@ class NotificationController extends Controller
 
         return back();
     }
+
+    public function destroy(Request $request, string $notification): RedirectResponse
+    {
+        $request->user()->notifications()->findOrFail($notification)->delete();
+
+        return back();
+    }
 }

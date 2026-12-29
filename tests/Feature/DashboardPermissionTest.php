@@ -13,9 +13,11 @@ use App\Models\Payment;
 use App\Models\Swimmer;
 use App\Models\User;
 use Database\Seeders\SiteSeeder;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Route as RouteDefinition;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
@@ -27,9 +29,9 @@ class DashboardPermissionTest extends TestCase
 
     /** What a coach may open; the controllers check that it is their own. Everything else is for admins. */
     private const array COACH_ROUTES = [
-        'index', 'calendar', 'password', 'telegram', 'telegram.update', 'telegram.destroy', 'notifications.read', 'notifications.open',
+        'index', 'calendar', 'password', 'telegram', 'telegram.update', 'telegram.destroy', 'notifications.read', 'notifications.open', 'notifications.destroy',
         'coaches.profile', 'coaches.profile.update', 'coaches.schedule', 'coaches.schedule.update', 'coaches.time-off.store', 'coaches.time-off.destroy',
-        'pay.show', 'pay.receipt', 'bookings.store', 'bookings.places', 'bookings.update', 'bookings.reschedule', 'bookings.location', 'bookings.weekly.stop', 'bookings.history', 'bookings.report', 'bookings.report.photo',
+        'pay.show', 'pay.receipt', 'bookings.store', 'bookings.places', 'swimmers.find', 'bookings.update', 'bookings.reschedule', 'bookings.location', 'bookings.weekly.stop', 'bookings.history', 'bookings.report', 'bookings.report.photo',
     ];
 
     /** Records of coach Imra, for the addresses. @var array<string, string|int> */
@@ -38,6 +40,7 @@ class DashboardPermissionTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        RateLimiter::for('site', fn () => Limit::none()); // these tests open every address at once
         $this->seed(SiteSeeder::class);
         $imra = Coach::firstWhere('slug', 'imra');
         $customer = Customer::factory()->create();
@@ -115,7 +118,7 @@ class DashboardPermissionTest extends TestCase
             ->diff(array_map(fn (string $name) => 'dashboard.'.$name, self::COACH_ROUTES))->values()->all(), 'New address that is not locked to admins');
         $this->actingAs(User::factory()->create(['role' => 'coach', 'coach_id' => Coach::where('slug', 'puch')->value('id')]));
 
-        $open = ['dashboard.index', 'dashboard.calendar', 'dashboard.password', 'dashboard.telegram', 'dashboard.telegram.update', 'dashboard.telegram.destroy', 'dashboard.notifications.read', 'dashboard.notifications.open', 'dashboard.bookings.store', 'dashboard.bookings.places'];
+        $open = ['dashboard.index', 'dashboard.calendar', 'dashboard.password', 'dashboard.telegram', 'dashboard.telegram.update', 'dashboard.telegram.destroy', 'dashboard.notifications.read', 'dashboard.notifications.open', 'dashboard.notifications.destroy', 'dashboard.bookings.store', 'dashboard.bookings.places', 'dashboard.swimmers.find'];
         foreach ($this->dashboardRoutes()->reject(fn (array $route) => in_array($route['name'], $open, true)) as ['method' => $method, 'url' => $url]) {
             $this->assertSame(403, $this->call($method, $url)->status(), "$method $url");
         }

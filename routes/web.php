@@ -42,10 +42,10 @@ Route::controller(PageController::class)->middleware('customer.setup')->group(fu
 });
 
 // anyone can look around; sending something needs a user account
-Route::middleware(['auth:customer', 'customer.setup', 'throttle:10,1'])->group(function () {
-    Route::post('/enquiries', [EnquiryController::class, 'store'])->name('enquiries.store');
-    Route::post('/bookings', [BookingRequestController::class, 'store'])->name('bookings.store');
-    Route::post('/bookings/{ref}/receipt', [BookingPaymentController::class, 'store'])->name('bookings.receipt');
+Route::middleware(['auth:customer', 'customer.setup'])->group(function () {
+    Route::post('/enquiries', [EnquiryController::class, 'store'])->middleware('throttle:question')->name('enquiries.store');
+    Route::post('/bookings', [BookingRequestController::class, 'store'])->middleware('throttle:booking')->name('bookings.store');
+    Route::post('/bookings/{ref}/receipt', [BookingPaymentController::class, 'store'])->middleware('throttle:receipt')->name('bookings.receipt');
 });
 
 Route::get('/bookings/{ref}/receipt', [BookingPaymentController::class, 'show'])->middleware('auth:customer')->name('bookings.receipt.show');
@@ -64,16 +64,16 @@ foreach ([
 Route::middleware('customer.setup')->group(function () {
     Route::get('/account', AccountController::class)->name('account');
     Route::get('/account/swimmers', AccountSwimmerController::class)->name('account.swimmers');
-    Route::put('/account/phone', [AccountPhoneController::class, 'update'])->middleware(['auth:customer', 'throttle:10,1'])->name('account.phone');
+    Route::put('/account/phone', [AccountPhoneController::class, 'update'])->middleware(['auth:customer', 'throttle:phone'])->name('account.phone');
     Route::controller(AccountTelegramController::class)->prefix('/account/telegram')->name('account.telegram')->middleware(['auth:customer', 'throttle:20,1'])->group(function () {
         Route::get('/', 'connect');
         Route::get('/offer', 'offer')->withoutMiddleware('throttle:20,1')->name('.offer');
         Route::delete('/', 'destroy')->name('.destroy');
     });
-    Route::put('/account/password', [AccountPasswordController::class, 'update'])->middleware(['auth:customer', 'throttle:10,1'])->name('account.password');
+    Route::put('/account/password', [AccountPasswordController::class, 'update'])->middleware(['auth:customer', 'throttle:password'])->name('account.password');
 });
 Route::get('/account/setup', [AccountSetupController::class, 'show'])->name('account.setup');
-Route::post('/account/setup', [AccountSetupController::class, 'store'])->middleware('throttle:10,1');
+Route::post('/account/setup', [AccountSetupController::class, 'store'])->middleware('throttle:sign-up');
 Route::controller(CustomerSignInController::class)->group(function () {
     Route::get('/sign-in', 'create')->name('sign-in');
     Route::get('/sign-in/{provider}', 'redirect')->middleware('throttle:20,1')->name('customer.redirect');
@@ -89,7 +89,7 @@ Route::post('/telegram/webhook', TelegramWebhookController::class)->withoutMiddl
 */
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'create'])->name('login');
-    Route::post('/login', [LoginController::class, 'store'])->middleware('throttle:5,1');
+    Route::post('/login', [LoginController::class, 'store'])->middleware('throttle:login');
 });
 Route::post('/logout', [LoginController::class, 'destroy'])->middleware('auth:web')->name('logout');
 
@@ -100,7 +100,7 @@ Route::post('/logout', [LoginController::class, 'destroy'])->middleware('auth:we
 Route::middleware(['auth:web', 'auth.session'])->prefix('dashboard')->name('dashboard.')->group(function () {
     Route::get('/', DashboardController::class)->name('index');
     Route::get('/calendar', CalendarController::class)->name('calendar');
-    Route::put('/password', [PasswordController::class, 'update'])->middleware('throttle:10,1')->name('password');
+    Route::put('/password', [PasswordController::class, 'update'])->middleware('throttle:password')->name('password');
     Route::controller(TelegramController::class)->prefix('/telegram')->name('telegram')->group(function () {
         Route::get('/', 'connect');
         Route::put('/', 'update')->name('.update');
@@ -108,6 +108,7 @@ Route::middleware(['auth:web', 'auth.session'])->prefix('dashboard')->name('dash
     });
     Route::post('/notifications/read', [NotificationController::class, 'readAll'])->name('notifications.read');
     Route::post('/notifications/{notification}', [NotificationController::class, 'open'])->name('notifications.open');
+    Route::delete('/notifications/{notification}', [NotificationController::class, 'destroy'])->name('notifications.destroy');
 
     Route::get('/coaches/{coach}/profile', [CoachProfileController::class, 'edit'])->name('coaches.profile');
     Route::post('/coaches/{coach}/profile', [CoachProfileController::class, 'update'])->name('coaches.profile.update');
@@ -123,6 +124,7 @@ Route::middleware(['auth:web', 'auth.session'])->prefix('dashboard')->name('dash
     // coaches add, confirm, cancel and finish their own lessons (BookingPolicy)
     Route::post('/bookings', [Admin\BookingController::class, 'store'])->name('bookings.store');
     Route::get('/bookings/places', [Admin\BookingController::class, 'previousPlaces'])->name('bookings.places');
+    Route::get('/swimmers/find', [SwimmerController::class, 'find'])->name('swimmers.find');
     Route::put('/bookings/{booking}', [Admin\BookingController::class, 'update'])->name('bookings.update');
     Route::put('/bookings/{booking}/schedule', [Admin\BookingController::class, 'reschedule'])->name('bookings.reschedule');
     Route::delete('/bookings/{booking}/weekly', [Admin\BookingController::class, 'stopWeekly'])->name('bookings.weekly.stop');
@@ -144,6 +146,7 @@ Route::middleware(['auth:web', 'auth.session'])->prefix('dashboard')->name('dash
         // user accounts and their swimmers; a coach moves a swimmer's step in the lesson report
         Route::resource('customers', Admin\CustomerController::class)->only(['index', 'store', 'show', 'update']);
         Route::resource('swimmers', SwimmerController::class)->only(['store', 'update', 'destroy']);
+        Route::put('/swimmers/{swimmer}/account', [SwimmerController::class, 'join'])->name('swimmers.join');
         Route::put('/swimmers/{swimmer}/step', [SwimmerController::class, 'step'])->name('swimmers.step');
         Route::get('/swimmers', fn () => redirect()->route('dashboard.customers.index')); // old address
         Route::put('/bookings/{booking}/swimmer', [Admin\BookingController::class, 'updateSwimmer'])->name('bookings.swimmer');

@@ -35,7 +35,7 @@ function UserDialog({ person, freeCoaches, onClose }) {
               <option value="admin">Admin: everything</option>
             </select></Field>
           <Field label="Username" hint="For logging in, no spaces" error={form.errors.username}><input value={form.data.username} onChange={e => form.setData('username', e.target.value)} autoCapitalize="none" spellCheck="false" autoComplete="off" minLength={3} maxLength={60} required autoFocus={isNew && !!ownCoach} /></Field>
-          <Field label={isNew ? 'Password' : 'New password (optional)'} hint="At least 8 characters" error={form.errors.password}>
+          <Field label={isNew ? 'Password' : 'New password (optional)'} hint="8 or more letters and numbers" error={form.errors.password}>
             <input type="password" autoComplete="new-password" value={form.data.password} onChange={e => form.setData('password', e.target.value)} required={isNew} /></Field>
           {hasChoice && <Field label="Does this admin also coach?" error={form.errors.coach}>
             <select value={form.data.coach} onChange={e => form.setData('coach', e.target.value)}>

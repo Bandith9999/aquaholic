@@ -64,7 +64,7 @@ class StaffTelegramTest extends TestCase
 
     public function test_a_coach_connects_their_own_telegram(): void
     {
-        $this->connect($this->coach)->assertOk()->assertSee('Your notifications, Puch, will come here');
+        $this->connect($this->coach)->assertOk()->assertSee('Connected')->assertSee('Puch');
 
         $this->assertSame([555, 'coach_puch'], [$this->coach->refresh()->telegram_chat_id, $this->coach->telegram_username]);
         $this->assertSame('https://t.me/coach_puch', $this->publicLink());
@@ -101,7 +101,7 @@ class StaffTelegramTest extends TestCase
 
         Http::assertSentCount(1);
         Http::assertSent(fn (Request $request) => $request['chat_id'] === 555
-            && str_starts_with($request['text'], "<b>Lesson moved to a new time</b>\n\nDara &lt;3, Wed 16 Jan at 17:00")
+            && $request['text'] === "🔔 <b>Lesson moved</b>\n\n📅 Wed 16 Jan, 5:00 PM\nWas Tue 15 Jan, 4:00 PM\n👤 Dara &lt;3"
             && $request['reply_markup']['inline_keyboard'][0][0]['url'] === url('/dashboard/calendar?date=2030-01-16'));
         $this->assertSame(1, $this->coach->notifications()->count()); // still under the bell too
         $this->assertSame(0, $other->notifications()->count());
@@ -114,9 +114,9 @@ class StaffTelegramTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin']);
         $move = fn (string $start) => $this->actingAs($admin, 'web')->put("/dashboard/bookings/{$lesson->id}/schedule", ['date' => '2030-01-15', 'start' => $start])->assertSessionHasNoErrors();
 
-        $this->write('/stop')->assertSee('are off');
+        $this->write('/stop')->assertSee('Messages off');
         $move('10:00');
-        $this->write('/start')->assertSee('are on');
+        $this->write('/start')->assertSee('Messages on');
         $this->coach->refresh()->update(['disabled_at' => now()]);
         $move('11:00');
         Http::assertNothingSent();

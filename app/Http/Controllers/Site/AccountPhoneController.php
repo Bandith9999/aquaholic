@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Site;
 
 use App\Http\Controllers\Controller;
 use App\Support\CambodianPhone;
+use App\Support\TelegramBot;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
@@ -19,6 +20,7 @@ class AccountPhoneController extends Controller
         ], ['current_password.current_password' => 'This is not your current password.']);
 
         $customer->changePhone(CambodianPhone::normalize($data['phone']));
+        TelegramBot::warn($customer, 'Phone number changed');
 
         return back();
     }

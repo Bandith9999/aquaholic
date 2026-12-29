@@ -194,6 +194,7 @@ class BookingPaymentTest extends TestCase
 
         $this->aiReads(['is_receipt' => false]);
         $booking = $this->unpaid();
+        $this->travel(2)->minutes(); // see SecurityLimitTest
         foreach (['rejected', 'rejected', 'rejected', 'review'] as $status) {
             $this->send($booking)->assertJson(['status' => $status]);
         }

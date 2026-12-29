@@ -193,9 +193,18 @@ class Customer extends Authenticatable
     /** Lessons booked by phone or added by staff, that have this account's number but no account yet. */
     public function connectBookings(): void
     {
+        Swimmer::whereNull('customer_id')->get()
+            ->filter(fn (Swimmer $swimmer) => CambodianPhone::normalize((string) $swimmer->contact) === $this->phone)
+            ->each(fn (Swimmer $swimmer) => $swimmer->joinAccount($this));
         Booking::whereNull('customer_id')->get()
             ->filter(fn (Booking $booking) => CambodianPhone::normalize($booking->contact) === $this->phone)
             ->each(fn (Booking $booking) => $booking->assignToAccount($this)->save());
+    }
+
+    /** Whether a new swimmer with this name is the account owner. */
+    public function isOwnName(string $name): bool
+    {
+        return Swimmer::isSameName($this->name, $name) && $this->swimmers()->where('is_owner', true)->doesntExist();
     }
 
     public function bookings(): HasMany

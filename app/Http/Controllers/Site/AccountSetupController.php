@@ -40,10 +40,12 @@ class AccountSetupController extends Controller
 
         $data = $request->validate([
             'phone' => $customer->phoneRules(canClaim: true),
-            'password' => ['required', 'string', 'confirmed', Password::min(8)],
+            'password' => ['required', 'string', 'confirmed', Password::defaults()],
         ], [
             'password.confirmed' => 'The two passwords do not match.',
-            'password.min' => 'Use at least 8 characters.',
+            'password.min' => $weak = 'Use at least 8 characters, with letters and numbers.',
+            'password.password.letters' => $weak,
+            'password.password.numbers' => $weak,
         ]);
 
         $account = $customer->signUpWithPhone(CambodianPhone::normalize($data['phone']));

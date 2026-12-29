@@ -25,7 +25,7 @@ class RemindParents extends Command
         foreach ($bookings as $booking) {
             // once for each lesson, also when this runs again
             if ($booking->customer?->getsTelegram() && Cache::add('lesson-reminder:'.$booking->id.':'.$booking->startsAt()->timestamp, true, now()->addDays(2))) {
-                $sent += (int) TelegramBot::send($booking->customer, TelegramBot::text($booking, 'Reminder: swimming lesson tomorrow'));
+                $sent += (int) TelegramBot::send($booking->customer, TelegramBot::text($booking, 'Lesson tomorrow', kind: 'new'));
             }
         }
         $this->info($sent.' reminders sent.');

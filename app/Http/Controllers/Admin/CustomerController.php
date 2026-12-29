@@ -60,6 +60,7 @@ class CustomerController extends Controller
                 'swimmers' => $customer->swimmers()->orderByDesc('is_owner')->orderBy('name')->get()->map->toFormArray(),
             ],
             'sessions' => $this->sessions($customer),
+            'hasFreeSwimmers' => Swimmer::whereNull('customer_id')->exists(), // booked by hand, without an account
             'levels' => Swimmer::LEVELS,
             'coaches' => Coach::orderBy('name')->get(['slug', 'name']),
             ...LessonType::bookingChoices(),

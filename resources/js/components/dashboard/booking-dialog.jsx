@@ -156,7 +156,7 @@ export function BookingDialog({ booking: b, coaches = [], step: firstStep = 'vie
 
         {step === 'report' && (
           <>
-            {b.customerId && <StepChoice swimmers={b.swimmers} isLinked={!!b.swimmerId} customerId={b.customerId} swimmerId={swimmerId} onSwimmer={id => { setSwimmerId(id); setMoveTo(''); }} moveTo={moveTo} onMove={setMoveTo} />}
+            {(b.customerId || b.swimmerId) && <StepChoice swimmers={b.swimmers} isLinked={!!b.swimmerId} customerId={b.customerId} swimmerId={swimmerId} onSwimmer={id => { setSwimmerId(id); setMoveTo(''); }} moveTo={moveTo} onMove={setMoveTo} />}
             {(errors.swimmer || errors.move_to) && <small className="df-error">{errors.swimmer || errors.move_to}</small>}
             <Field label="Coach's note (optional)" error={errors.note} hint={reportHint}>
               <textarea rows="3" value={note} onChange={e => setNote(e.target.value)} maxLength={3000} placeholder="Tap a sentence below or write your own" />

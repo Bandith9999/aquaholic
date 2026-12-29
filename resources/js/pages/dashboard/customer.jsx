@@ -1,10 +1,11 @@
 import { Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 import DashboardLayout from '@/layouts/dashboard-layout';
-import { fmtDate, fmtDay } from '@/components/dashboard/fields';
+import { Field, fmtDate, fmtDay } from '@/components/dashboard/fields';
 import { BookingDialog, NoteStatus, statusLabel } from '@/components/dashboard/booking-dialog';
 import { NewBookingDialog } from '@/components/dashboard/new-booking-dialog';
 import { ParentDialog } from '@/components/dashboard/parent-dialog';
+import { SwimmerSuggest } from '@/components/dashboard/swimmer-suggest';
 import { UserAvatar } from '@/components/dashboard/user-avatar';
 import { ChevronLeft, ChevronRight } from '@/components/icons';
 import { SwimmerForm } from '@/components/swimmer-form';
@@ -76,7 +77,20 @@ function Record({ sessions, onReport, onView, renderExtra }) {
 }
 
 /* One parent account: a tab for each swimmer with their progress and session record. */
-export default function Customer({ customer: c, sessions, levels, coaches, lessonTypes, lengths }) {
+/* A swimmer who was booked by hand joins this account, with their lessons. */
+function FindSwimmer({ customer, onDone }) {
+  const [text, setText] = useState('');
+  const [error, setError] = useState(null);
+  const add = s => router.put(`${SWIMMERS}/${s.id}/account`, { customer: customer.id }, { preserveScroll: true, onSuccess: onDone, onError: e => setError(Object.values(e)[0]) });
+  return (
+    <div className="nb-name ac-find">
+      <Field label="Already booked before?" error={error}><input type="search" value={text} onChange={e => setText(e.target.value)} placeholder="Type the swimmer's name" autoComplete="off" /></Field>
+      <SwimmerSuggest text={text} isFree onPick={add} />
+    </div>
+  );
+}
+
+export default function Customer({ customer: c, hasFreeSwimmers, sessions, levels, coaches, lessonTypes, lengths }) {
   const [tab, setTab] = useState(c.swimmers[0]?.id ?? 'other'); // a swimmer's id, or 'other': lessons without a swimmer
   // from a booking's "Add to parent account": ?add= is that booking
   const [adding, setAdding] = useState(() => sessions.find(b => b.newSwimmer && String(b.id) === new URLSearchParams(typeof window === 'undefined' ? '' : location.search).get('add')) || null);
@@ -129,7 +143,7 @@ export default function Customer({ customer: c, sessions, levels, coaches, lesso
         <button type="button" className={'ac-add' + (form === 'new' ? ' active' : '')} onClick={() => { setAdding(null); setForm('new'); }}>+ Add swimmer</button>
       </div>
 
-      {form === 'new' && <section className="panel"><h2>New swimmer</h2><SwimmerForm key={adding?.id ?? 'new'} {...formProps} bookedAs={adding?.newSwimmer} isForOwner={!!adding && !adding.bookedBy} age={adding?.age} /></section>}
+      {form === 'new' && <section className="panel"><h2>New swimmer</h2>{hasFreeSwimmers && !adding && <FindSwimmer customer={c} onDone={formProps.onDone} />}<SwimmerForm key={adding?.id ?? 'new'} {...formProps} bookedAs={adding?.newSwimmer} isForOwner={!!adding && !adding.bookedBy} age={adding?.age} /></section>}
 
       {form !== 'new' && swimmer && (
         <section className="panel">

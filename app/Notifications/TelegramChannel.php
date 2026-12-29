@@ -10,7 +10,7 @@ class TelegramChannel
 {
     public function send(User $user, DashboardNotice $notice): void
     {
-        $text = '<b>'.e($notice->title).'</b>'."\n\n".e($notice->body);
+        $text = $notice->telegram ?? TelegramBot::title($notice->kind, $notice->title)."\n\n".e($notice->body);
         defer(fn () => TelegramBot::send($user, $text, 'Open', url($notice->url)))->always();
     }
 }

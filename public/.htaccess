@@ -5,6 +5,9 @@
 
     RewriteEngine On
 
+    # Uploaded files are only pictures, never programs
+    RewriteRule ^uploads/.*\.(php\d?|phtml|phar)$ - [F,NC,L]
+
     # Handle Authorization Header
     RewriteCond %{HTTP:Authorization} .
     RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]

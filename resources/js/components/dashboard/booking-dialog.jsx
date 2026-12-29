@@ -3,6 +3,7 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import { CloseIcon } from '@/components/icons';
+import { SendDialog } from '@/components/dashboard/send-dialog';
 import { SwimmerHistory } from '@/components/dashboard/swimmer-history';
 import { Field, fmtDay, PhotoGrid } from '@/components/dashboard/fields';
 import { StepChoice } from '@/components/dashboard/step-choice';
@@ -46,6 +47,9 @@ export const canFinish = b => b.status === 'confirmed' && new Date(b.endsAt) <= 
 export { endTime };
 const fmtMoment = iso => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
+/* There is something to send to the parent: the lesson is sure, and paid if it had to be. */
+export const canSend = b => ['confirmed', 'done'].includes(b.status);
+
 export function BookingDialog({ booking: b, coaches = [], step: firstStep = 'view', onClose }) {
   const isAdmin = usePage().props.auth.user.role === 'admin';
   const ref = useRef(null);
@@ -62,6 +66,7 @@ export function BookingDialog({ booking: b, coaches = [], step: firstStep = 'vie
   const [moveTo, setMoveTo] = useState('');
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
+  const [isSending, setIsSending] = useState(false);
   useEffect(() => { ref.current.showModal(); }, []);
 
   const options = { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false), onError: setErrors, onSuccess: onClose };
@@ -93,7 +98,7 @@ export function BookingDialog({ booking: b, coaches = [], step: firstStep = 'vie
   const isUnpaid = b.status === 'unpaid';
   const hasReceipt = isUnpaid && b.payment?.status === 'review';
 
-  return (
+  return (<>
     <dialog ref={ref} className={'bd' + (step === 'report' || step === 'history' ? ' is-report' : '')} aria-labelledby="bd-title" onClose={onClose} onClick={e => { if (e.target === ref.current) onClose(); }}>
       <form className="bd-body" onSubmit={submit}>
         <header className="bd-head">
@@ -121,7 +126,7 @@ export function BookingDialog({ booking: b, coaches = [], step: firstStep = 'vie
           {b.reportPhotos.length > 0 && <div><dt>Photos</dt><dd className="bd-photos">{b.reportPhotos.map((src, i) => (
             <a key={src} href={src} target="_blank" rel="noopener"><img src={src} alt={'Report photo ' + (i + 1)} /></a>))}</dd></div>}
           {b.handledBy && <div><dt>Updated by</dt><dd>{b.handledBy}, {fmtMoment(b.handledAt)}</dd></div>}
-          <div><dt>Ref</dt><dd>{b.ref}</dd></div>
+          <div><dt>Ref</dt><dd>{b.ref}{isAdmin && step === 'view' && canSend(b) && <> <button type="button" className="bd-edit" onClick={() => setIsSending(true)}>Confirmation / receipt</button></>}</dd></div>
         </dl>}
 
         {step === 'view' && b.isWeekly && isOpen && <div className="nb-weekly">
@@ -231,5 +236,6 @@ export function BookingDialog({ booking: b, coaches = [], step: firstStep = 'vie
         )}
       </form>
     </dialog>
-  );
+    {isSending && <SendDialog booking={b} onClose={() => setIsSending(false)} />}
+  </>);
 }

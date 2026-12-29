@@ -368,6 +368,7 @@ class Booking extends Model
             'reportPhotos' => $this->reportPhotoUrls(), 'lessonsBefore' => $this->lessonsBefore,
             ...($forAdmin ? [
                 'price' => $this->price === null ? null : (float) $this->price, 'payment' => $this->payment?->toDashboardArray(),
+                'total' => $this->price === null ? $this->lessonType?->totalFor((int) $this->length) : (float) $this->price, // for a receipt by hand
                 'cancelledBy' => $this->cancelled_by, 'cancelReason' => $this->cancel_reason,
                 'handledBy' => $this->handledBy?->name, 'handledAt' => $this->handled_at?->toIso8601String(),
             ] : []),

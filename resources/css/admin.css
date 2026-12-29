@@ -626,3 +626,9 @@ html body .cal-avatar{flex:none;width:40px;height:40px;border-radius:50%;border:
 .ac-find{max-width:420px;margin-bottom:8px}
 .bk-weekbar .d-btn svg{width:18px;height:18px}
 .ac-find .sw-found{top:100%}
+
+/* Confirmation or receipt as a picture */
+.sd-switch{padding:10px 14px;border-radius:12px;background:#eaf8ff}
+.sd .bd-two{margin-top:12px}
+.sd-image{display:block;width:100%;height:auto;margin-top:14px;border:2px solid #d5e8f5;border-radius:14px}
+.sd-message{min-height:1.4em;margin:8px 0 0;color:var(--navy);font-size:.9rem;font-weight:700}

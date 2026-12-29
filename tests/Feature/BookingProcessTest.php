@@ -356,6 +356,18 @@ class BookingProcessTest extends TestCase
             'start' => '16:00', 'status' => 'confirmed', ...$changes];
     }
 
+    public function test_only_admins_get_the_price_for_a_receipt_by_hand(): void
+    {
+        $this->actingAs($this->admin)->post('/dashboard/bookings', $this->newBooking(['coach' => 'puch']))->assertSessionHasNoErrors();
+        $price = LessonType::firstWhere('slug', 'private')->totalFor(60);
+        $this->assertGreaterThan(0, $price);
+
+        $this->get('/dashboard/bookings?status=all')->assertInertia(fn (AssertableInertia $page) => $page->where('bookings.data.0.total', fn ($total) => (float) $total === $price)
+            ->where('bookings.data.0.price', null));
+        $this->actingAs(User::factory()->create(['role' => 'coach', 'coach_id' => Coach::firstWhere('slug', 'puch')->id]))
+            ->get('/dashboard/coaches/puch/schedule?date=2030-01-15')->assertInertia(fn (AssertableInertia $page) => $page->has('calendar.bookings', 1)->missing('calendar.bookings.0.total'));
+    }
+
     public function test_admin_can_add_a_booking_by_hand(): void
     {
         $this->actingAs($this->admin)->post('/dashboard/bookings', $this->newBooking())->assertSessionHasErrors('coach');

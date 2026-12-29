@@ -2113,4 +2113,4 @@ html body .ms-note p:not(.ms-none){color:var(--navy)}
 .pay-file img{width:64px;height:84px;object-fit:cover;object-position:top;border-radius:8px}
 .pay-result{display:grid;justify-items:center;gap:14px;padding:8px 0;text-align:center}
 .pay-result .d-btn{min-width:140px}
-.acc-pay{grid-column:1/-1;padding-top:12px;border-top:1px solid #d5e9f6;color:var(--muted,#4b5d78);font-size:.92rem}
+.acc-list .acc-pay{margin:0;grid-column:1/-1;padding-top:12px;border-top:1px solid #d5e9f6;color:var(--muted,#4b5d78);font-size:.92rem}

@@ -290,7 +290,7 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
             {done?.status === 'confirmed' && <span className="bk-done-icon"><CheckIcon /></span>}
             <h2>{{ unpaid: 'Not paid yet', review: 'We are checking your payment', pending: 'Payment received' }[done?.status] || 'Lesson confirmed'}</h2>
             <p>{done?.status === 'unpaid' ? 'We keep this time for you only after you pay. You can also pay later in My lessons.' : 'You can see it in My lessons.'}</p>
-            {done?.status === 'unpaid' && <button type="button" className="btn bk-send bk-pay" onClick={payAgain}>Pay now</button>}
+            {done?.status === 'unpaid' && <button type="button" className="btn bk-send bk-pay" onClick={payAgain}>Pay to book</button>}
             <dl className="bk-summary"><div><dt>Ref</dt><dd data-done="ref">{done?.ref}</dd></div><div><dt>When</dt><dd data-done="when">{done?.when}</dd></div></dl>
             <Link className="btn bk-send" href="/account">My lessons</Link>
           </div>

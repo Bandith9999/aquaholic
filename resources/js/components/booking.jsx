@@ -47,16 +47,10 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
   const root = useRef(null);
 
   /* start times free for a coach on a date, for a lesson of `length` minutes; the same rules as OpenTimes.php */
-  const freeStarts = (coachId, d, length, type) => {
+  const freeStarts = (coachId, d, length) => {
     const windows = (availability[coachId] || {})[DAYS[d.getDay()]] || [];
     const key = ymd(d);
-    const booked = bookings.filter(b => b.coach === coachId && b.date === key).map(b => ({ ...b, from: toMin(b.start), to: toMin(b.start) + Number(b.length || 60) }));
-    const places = lessons.find(l => l.id === type)?.sharedBy || 0;
-    const isTaken = t => { // a group lesson can be joined until it is full
-      const then = booked.filter(b => overlaps(t, t + length, b.from, b.to));
-      return then.length > 0 && (then.length >= places || then.some(b => b.lesson !== type || b.from !== t || Number(b.length) !== length));
-    };
-    const busy = [];
+    const busy = bookings.filter(b => b.coach === coachId && b.date === key).map(b => [toMin(b.start), toMin(b.start) + Number(b.length || 60)]);
     const off = timeOff.filter(o => o.coach === coachId && o.date === key);
     if (off.some(o => !o.from)) return [];
     off.forEach(o => busy.push([toMin(o.from), toMin(o.to || '23:59')]));
@@ -64,32 +58,32 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
     const out = [];
     windows.forEach(([a, b]) => {
       for (let t = toMin(a); t + length <= toMin(b); t += S.step) {
-        if (isTaken(t) || busy.some(([x, y]) => overlaps(t, t + length, x, y))) continue;
+        if (busy.some(([x, y]) => overlaps(t, t + length, x, y))) continue;
         if (new Date(d.getFullYear(), d.getMonth(), d.getDate(), Math.floor(t / 60), t % 60) < earliest) continue;
         out.push(t);
       }
     });
     return out;
   };
-  const slotsFor = (d, length, type = lesson) => {
+  const slotsFor = (d, length) => {
     const map = new Map();
-    coaches.forEach(c => freeStarts(c.id, d, length, type).forEach(t => { if (!map.has(t)) map.set(t, []); map.get(t).push(c.id); }));
+    coaches.forEach(c => freeStarts(c.id, d, length).forEach(t => { if (!map.has(t)) map.set(t, []); map.get(t).push(c.id); }));
     return new Map([...map.entries()].sort((a, b) => a[0] - b[0]));
   };
-  /* another lesson or length, or newer times, keep the time and coach only while they are still free */
-  const dropTaken = (type, length) => {
-    if (time == null || !type || !length) return;
-    const free = slotsFor(date, length, type).get(time);
+  /* another length, or newer times, keep the time and coach only while they are still free */
+  const dropTaken = length => {
+    if (time == null || !length) return;
+    const free = slotsFor(date, length).get(time);
     if (!free) { setTime(null); setCoach(null); }
     else if (!free.includes(coach)) setCoach(null);
   };
-  const chooseLesson = (type, length) => { setLesson(type); setLen(length); dropTaken(type, length); };
-  useEffect(() => dropTaken(lesson, len), [bookings]);
+  const chooseLesson = (type, length) => { setLesson(type); setLen(length); dropTaken(length); };
+  useEffect(() => dropTaken(len), [bookings]);
   const bookable = d => d >= today && d <= lastDay;
 
   const lessonObj = lessons.find(l => l.id === lesson);
-  const price = lessonObj && len ? lessonObj.prices[len] : null;
-  const perSwimmer = lessonObj && lessonObj.ratio !== '1:1';
+  // for the whole lesson: the saved prices are for one swimmer
+  const total = minutes => { const n = Number(lessonObj.ratio.split(':')[1]); return '$' + lessonObj.prices[minutes] * n + (n > 1 ? ' total' : ''); };
   const coachName = id => (coaches.find(c => c.id === id) || {}).name || id;
   const slots = date && len ? slotsFor(date, len) : new Map();
   const ready = !!(lesson && len);
@@ -112,7 +106,7 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
     const d = kept.date && midnight(new Date(kept.date + 'T00:00:00'));
     if (!d || !bookable(d)) return;
     setDate(d); setMonth(new Date(d.getFullYear(), d.getMonth(), 1));
-    const free = slotsFor(d, kept.len, kept.lesson).get(kept.time); // someone may have taken it meanwhile
+    const free = slotsFor(d, kept.len).get(kept.time); // someone may have taken it meanwhile
     if (!free) return;
     setTime(kept.time);
     if (free.includes(kept.coach)) setCoach(kept.coach);
@@ -201,7 +195,7 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
               {lengths.map(n => (
                 <button key={n} className="bk-pill" type="button" aria-pressed={len === n} onClick={() => chooseLesson(lesson, n)}>
                   <span>{n + ' min'}</span>
-                  {lessonObj && <small>{'$' + lessonObj.prices[n] + (lessonObj.ratio === '1:1' ? '' : ' each')}</small>}
+                  {lessonObj && <small>{total(n)}</small>}
                 </button>
               ))}
             </div>
@@ -260,7 +254,7 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
               <div><dt>Date</dt><dd>{date ? fmtDate(date) : '—'}</dd></div>
               <div><dt>Time</dt><dd>{time != null ? fromMin(time) + ' – ' + fromMin(time + len) : '—'}</dd></div>
               <div><dt>Coach</dt><dd>{coach ? coachName(coach) : '—'}</dd></div>
-              <div className="bk-total"><dt>Price</dt><dd>{price != null ? '$' + price + (perSwimmer ? ' per swimmer' : '') : '—'}</dd></div>
+              <div className="bk-total"><dt>Price</dt><dd>{lessonObj && len ? total(len) : '—'}</dd></div>
             </dl>
             {customer ? <>
             <div className="bk-fields">

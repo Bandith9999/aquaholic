@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Booking;
 use App\Models\Coach;
+use App\Models\Customer;
 use App\Models\LessonType;
 use App\Models\User;
 use Database\Seeders\SiteSeeder;
@@ -93,13 +94,18 @@ class BookingProcessTest extends TestCase
             ->assertSessionHasErrors('coach');
     }
 
-    public function test_swimmers_can_share_a_group_lesson(): void
+    public function test_only_swimmers_of_one_parent_can_share_a_group_lesson(): void
     {
-        $this->booking('A', ['status' => 'confirmed'], lesson: 'group');
-        $booking = $this->booking('B', lesson: 'group');
+        [$parent, $other] = Customer::factory()->count(2)->create();
+        $this->booking('A', ['status' => 'confirmed', 'customer_id' => $parent->id], lesson: 'group');
+        $sibling = $this->booking('B', ['customer_id' => $parent->id], lesson: 'group');
+        $stranger = $this->booking('C', ['customer_id' => $other->id], lesson: 'group');
+        $noAccount = $this->booking('D', lesson: 'group');
 
-        $this->actingAs($this->admin)->put("/dashboard/bookings/{$booking->id}", ['status' => 'confirmed', 'coach' => 'puch'])
-            ->assertSessionHasNoErrors();
+        $confirm = fn (Booking $booking) => $this->actingAs($this->admin)->put("/dashboard/bookings/{$booking->id}", ['status' => 'confirmed', 'coach' => 'puch']);
+        $confirm($stranger)->assertSessionHasErrors('coach');
+        $confirm($noAccount)->assertSessionHasErrors('coach');
+        $confirm($sibling)->assertSessionHasNoErrors();
     }
 
     public function test_choosing_a_coach_confirms_a_lesson_that_had_none(): void
@@ -229,10 +235,11 @@ class BookingProcessTest extends TestCase
         $this->actingAs($this->admin)->get('/dashboard')->assertInertia(fn (AssertableInertia $page) => $page->has('stats')->missing('coachStats'));
     }
 
-    public function test_requests_sharing_a_group_lesson_are_not_a_conflict(): void
+    public function test_requests_of_one_parent_for_a_group_lesson_are_not_a_conflict(): void
     {
-        $first = $this->booking('A', lesson: 'group');
-        $this->booking('B', lesson: 'group');
+        $parent = Customer::factory()->create();
+        $first = $this->booking('A', ['customer_id' => $parent->id], lesson: 'group');
+        $this->booking('B', ['customer_id' => $parent->id], lesson: 'group');
 
         $this->actingAs($this->admin)->get('/dashboard/bookings?status=pending')->assertInertia(fn (AssertableInertia $page) => $page
             ->where('bookings.data.0.conflict', null)->where('bookings.data.1.conflict', null));

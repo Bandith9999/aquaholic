@@ -45,7 +45,7 @@ class Booking extends Model
         // the price is fixed when the lesson is done, so new prices never change past earnings
         static::saving(function (self $booking) {
             if ($booking->status === 'done' && $booking->isDirty('status') && $booking->price === null) {
-                $booking->price = $booking->lessonType?->prices[$booking->length] ?? null;
+                $booking->price = $booking->lessonType?->totalFor((int) $booking->length);
             }
         });
         static::saving(function (self $booking) {
@@ -183,11 +183,12 @@ class Booking extends Model
         return array_map(fn (string $name) => route('dashboard.bookings.report.photo', [$this->id, $name], false), $this->report_photos ?? []);
     }
 
-    /** Whether one coach can't give both lessons. Swimmers sharing a group lesson do not overlap. */
+    /** Whether one coach can't give both lessons. Only swimmers of the same parent can share a group lesson. */
     public function overlaps(Booking $other): bool
     {
         $start = $this->startMinute();
-        $sameGroup = $other->lesson_type_id === $this->lesson_type_id && $this->lessonType->ratio !== '1:1'
+        $sameGroup = $this->customer_id !== null && $other->customer_id === $this->customer_id
+            && $other->lesson_type_id === $this->lesson_type_id && $this->lessonType->ratio !== '1:1'
             && $other->startMinute() === $start && $other->length === $this->length;
 
         return ! $sameGroup && $this->date->isSameDay($other->date)
@@ -254,8 +255,8 @@ class Booking extends Model
     }
 
     /**
-     * Why this coach can't take the lesson, or null when the time is free. Swimmers may share
-     * a group lesson: same lesson type, start and length.
+     * Why this coach can't take the lesson, or null when the time is free. Swimmers of
+     * one parent may share a group lesson: same lesson type, start and length.
      */
     public function clashFor(Coach $coach): ?string
     {

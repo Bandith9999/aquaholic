@@ -11,6 +11,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 /** Seeded hours on Tuesday 2030-01-15: Puch 16:00 to 19:00, Somavattey 15:00 to 18:00, nobody else. */
@@ -111,28 +112,19 @@ class InstantBookingTest extends TestCase
         $this->book(['coach' => 'somavattey'])->assertCreated(); // the same time with another coach
     }
 
-    public function test_a_group_lesson_can_be_joined_until_it_is_full(): void
+    /** One parent books and pays the whole lesson. */
+    #[TestWith(['sibling'])]
+    #[TestWith(['small-group'])]
+    #[TestWith(['group'])]
+    public function test_nobody_can_join_a_lesson_that_is_booked(string $type): void
     {
-        $group = ['lesson_type' => 'small-group'];
-        $this->book($group)->assertCreated();
+        $this->book(['lesson_type' => $type])->assertCreated();
 
-        $this->book()->assertConflict(); // a private lesson can't go on top of it
-        $this->book([...$group, 'length' => 30])->assertConflict();
-        $this->book($group)->assertCreated();
-        $this->book($group)->assertCreated();
-        $this->book($group)->assertConflict(); // 1:3 is full
-
-        $this->assertSame([Coach::firstWhere('slug', 'puch')->id], Booking::distinct()->pluck('coach_id')->all());
-        $this->get('/book')->assertInertia(fn (AssertableInertia $page) => $page->has('booking.bookings', 3)
-            ->where('booking.bookings.0', ['date' => '2030-01-15', 'start' => '16:00', 'length' => 60, 'coach' => 'puch', 'lesson' => 'small-group'])
-            ->where('booking.lessons', fn ($lessons) => collect($lessons)->pluck('sharedBy', 'id')->all() === ['private' => 0, 'sibling' => 0, 'small-group' => 3, 'group' => 5]));
-    }
-
-    public function test_a_sibling_lesson_is_not_shared_with_another_family(): void
-    {
-        $this->book(['lesson_type' => 'sibling'])->assertCreated();
-
-        $this->book(['lesson_type' => 'sibling'])->assertConflict();
+        $this->book(['lesson_type' => $type])->assertConflict();
+        $this->book(['lesson_type' => $type, 'length' => 30])->assertConflict();
+        $this->book()->assertConflict();
+        $this->get('/book')->assertInertia(fn (AssertableInertia $page) => $page->has('booking.bookings', 1)
+            ->where('booking.bookings.0', ['date' => '2030-01-15', 'start' => '16:00', 'length' => 60, 'coach' => 'puch']));
     }
 
     public function test_requests_from_before_are_confirmed_first_come_first_served(): void

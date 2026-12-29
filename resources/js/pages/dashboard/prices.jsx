@@ -23,6 +23,9 @@ export default function Prices({ lessons, lengths }) {
     setData({ ...data, lessons: data.lessons.filter((_, j) => j !== i), removed: l.id ? [...data.removed, l.id] : data.removed });
   };
 
+  // prices are typed for one swimmer; parents see and pay the total for all of them
+  const total = (l, c, sessions = 1, discount = 0) => ((Number(l.prices[c]) || 0) * sessions - (Number(discount) || 0)) * (Number(l.swimmers) || 1);
+
   const setLength = (c, changes) => setData('lengths', replace(data.lengths, c, changes));
   const addLength = () => setData({ ...data, lengths: [...data.lengths, { minutes: '', discount: 0 }], lessons: data.lessons.map(l => ({ ...l, prices: [...l.prices, ''] })) });
   const removeLength = c => setData({ ...data, lengths: data.lengths.filter((_, j) => j !== c), lessons: data.lessons.map(l => ({ ...l, prices: l.prices.filter((_, j) => j !== c) })) });
@@ -63,13 +66,14 @@ export default function Prices({ lessons, lengths }) {
               </td>
               <td><span className="money">1 : <input type="number" min="1" max="30" value={l.swimmers} onChange={e => setLesson(i, { swimmers: e.target.value })} required aria-label={`Swimmers per coach, ${l.name}`} /></span></td>
               {data.lengths.map((len, c) => (
-                <td key={c}><span className="money">$<input type="number" min="0" max="1000" value={l.prices[c]} onChange={e => setPrice(i, c, e.target.value)} required aria-label={`${l.name || 'New lesson'}, ${len.minutes} minutes`} /></span>
-                  <small className="muted pe-pack">10 for ${(Number(l.prices[c]) || 0) * 10 - (Number(len.discount) || 0)}</small></td>
+                <td key={c}><span className="money">$<input type="number" min="0" max="1000" value={l.prices[c]} onChange={e => setPrice(i, c, e.target.value)} required aria-label={`${l.name || 'New lesson'}, ${len.minutes} minutes, for one swimmer`} />{Number(l.swimmers) > 1 && <small className="muted">each</small>}</span>
+                  {Number(l.swimmers) > 1 && <small className="pe-pack">${total(l, c)} total</small>}
+                  <small className="muted pe-pack">10 for ${total(l, c, 10, len.discount)}</small></td>
               ))}
             </tr>
           ))}
           <tr className="pe-discount">
-            <td colSpan={3}><b>10-session package discount</b><br /><span className="muted">Taken off the price of 10 sessions</span></td>
+            <td colSpan={3}><b>10-session package discount</b><br /><span className="muted">Taken off the price of 10 sessions, for each swimmer</span></td>
             {data.lengths.map((len, c) => (
               <td key={c}><span className="money">$<input type="number" min="0" value={len.discount} onChange={e => setLength(c, { discount: e.target.value })} required aria-label={`Package discount, ${len.minutes} minutes`} /></span></td>
             ))}

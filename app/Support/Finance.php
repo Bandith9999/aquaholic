@@ -8,8 +8,8 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
 /**
- * The club's money from done lessons. Earned: the price of each swimmer's lesson. Coach pay: what the coaches
- * earned for the same lessons, paid out or not. Kept: what is left for the club.
+ * The club's money from done lessons. Earned: the full price of each booked lesson, for all its swimmers.
+ * Coach pay: what the coaches earned for the same lessons, paid out or not. Kept: what is left for the club.
  */
 class Finance
 {
@@ -23,17 +23,18 @@ class Finance
     }
 
     /**
-     * Swimmers in the same group lesson are one session.
+     * Swimmers in the same group lesson are one session, and its full price is counted once.
      *
      * @param  Collection<int, object>  $lessons
      * @return array{sessions: int, earned: float, coachPay: float, kept: float, withoutPrice: int, withoutRate: int}
      */
     public static function totals(Collection $lessons): array
     {
-        [$earned, $coachPay] = [round((float) $lessons->sum('price'), 2), round((float) $lessons->sum('coach_pay'), 2)];
+        $sessions = $lessons->groupBy(fn (object $l) => implode('|', [$l->coach_id, $l->date, $l->start_time, $l->length, $l->lesson_type_id]));
+        [$earned, $coachPay] = [round((float) $sessions->sum(fn (Collection $swimmers) => (float) $swimmers->max('price')), 2), round((float) $lessons->sum('coach_pay'), 2)];
 
         return [
-            'sessions' => $lessons->unique(fn (object $l) => implode('|', [$l->coach_id, $l->date, $l->start_time, $l->length, $l->lesson_type_id]))->count(),
+            'sessions' => $sessions->count(),
             'earned' => $earned,
             'coachPay' => $coachPay,
             'kept' => round($earned - $coachPay, 2),

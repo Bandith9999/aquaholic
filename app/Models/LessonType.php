@@ -37,6 +37,14 @@ class LessonType extends Model
         return (int) explode(':', $this->ratio)[1];
     }
 
+    /** What the parent pays for the whole lesson: the price of one swimmer times the swimmers. Null when the length has no price. */
+    public function totalFor(int $minutes): ?float
+    {
+        $price = $this->prices[$minutes] ?? null;
+
+        return $price === null ? null : (float) $price * $this->places();
+    }
+
     public function toPublicArray(): array
     {
         return [

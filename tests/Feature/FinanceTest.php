@@ -52,14 +52,14 @@ class FinanceTest extends TestCase
         CoachPayment::factory()->for($this->puch)->create(['amount' => 6, 'paid_on' => '2030-02-01']);
         CoachPayment::factory()->for($this->puch)->create(['amount' => 9, 'paid_on' => '2030-03-01', 'cancelled_at' => now()]);
 
-        // $20 private + 2 swimmers at $14; the coach gets $6 + $10 once for the group
+        // $20 private + the group lesson once, at $14 x 5 swimmers; the coach gets $6 + $10 once for the group
         $this->actingAs($this->admin)->get('/dashboard/finance')->assertInertia(fn (AssertableInertia $page) => $page->component('dashboard/finance')
-            ->where('totals', ['sessions' => 2, 'earned' => 48, 'coachPay' => 16, 'kept' => 32, 'withoutPrice' => 0, 'withoutRate' => 0, 'paidOut' => 5, 'toPay' => 17])
+            ->where('totals', ['sessions' => 2, 'earned' => 90, 'coachPay' => 16, 'kept' => 74, 'withoutPrice' => 0, 'withoutRate' => 0, 'paidOut' => 5, 'toPay' => 17])
             ->has('coaches', 1)->where('coaches.0.coach.slug', 'puch')->has('lessonTypes', 2)
-            ->where('periods', fn ($rows) => $rows->pluck('earned', 'period')->all() === ['2030-03' => 48, '2030-02' => 20]));
+            ->where('periods', fn ($rows) => $rows->pluck('earned', 'period')->all() === ['2030-03' => 90, '2030-02' => 20]));
         $this->get('/dashboard/finance?month=2030-02')->assertInertia(fn (AssertableInertia $page) => $page->where('totals.earned', 20)->where('totals.paidOut', 6));
-        $this->get('/dashboard/finance?view=year')->assertInertia(fn (AssertableInertia $page) => $page->where('totals.earned', 68)->where('totals.kept', 46));
-        $this->get('/dashboard/finance?view=all')->assertInertia(fn (AssertableInertia $page) => $page->where('totals.earned', 88)->where('totals.paidOut', 11)
+        $this->get('/dashboard/finance?view=year')->assertInertia(fn (AssertableInertia $page) => $page->where('totals.earned', 110)->where('totals.kept', 88));
+        $this->get('/dashboard/finance?view=all')->assertInertia(fn (AssertableInertia $page) => $page->where('totals.earned', 130)->where('totals.paidOut', 11)
             ->where('periods', fn ($rows) => $rows->pluck('period')->all() === ['2030', '2029']));
         $this->get('/dashboard/finance?month=2030-13')->assertOk();
     }
@@ -76,6 +76,15 @@ class FinanceTest extends TestCase
 
         Booking::find($old->id)->update(['status' => 'confirmed']);
         $this->get('/dashboard/finance')->assertInertia(fn (AssertableInertia $page) => $page->where('totals.earned', 50));
+    }
+
+    public function test_a_lesson_earns_the_full_total_of_its_swimmers(): void
+    {
+        LessonType::where('slug', 'sibling')->sole()->update(['prices' => [30 => 15]]);
+
+        $this->assertEquals(20, $this->lesson('ONE SWIMMER')->fresh()->price);
+        $this->assertEquals(30, $this->lesson('TWO SWIMMERS', ['start_time' => '09:00'], 'sibling')->fresh()->price);
+        $this->assertNull($this->lesson('NO PRICE', ['start_time' => '10:00', 'length' => 60], 'sibling')->fresh()->price);
     }
 
     public function test_only_admins_see_the_finances(): void

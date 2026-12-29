@@ -5,7 +5,9 @@ import { Banner, PageHero } from '@/components/page-parts';
 
 export default function Pricing({ lessons, lengths, packageDiscounts, content }) {
   const [mode, setMode] = useState('single');
-  const maxSave = Math.max(0, ...Object.values(packageDiscounts));
+  // the saved prices and discounts are for one swimmer; the page shows them for the whole lesson
+  const swimmers = l => Number(l.ratio.split(':')[1]);
+  const maxSave = Math.max(0, ...Object.values(packageDiscounts)) * Math.max(0, ...lessons.map(swimmers));
   const prices = content.prices;
   const columns = lessons.length <= 4 || lessons.length % 4 === 0 ? Math.min(lessons.length, 4) : 3;
 
@@ -21,21 +23,21 @@ export default function Pricing({ lessons, lengths, packageDiscounts, content })
       </div>
       <div className="price-cards" style={{ '--cols': columns, '--cols-tablet': Math.min(columns, 2) }}>
         {lessons.map(l => {
-          const n = Number(l.ratio.split(':')[1]);
+          const n = swimmers(l);
           return (
             <article className="pcard" key={l.id}>
               <div className="pc-head"><h3>{l.name}</h3><span className="pc-ratio">{'1 coach : ' + n + (n === 1 ? ' swimmer' : ' swimmers')}</span></div>
               <ul className="pc-rows">
                 {lengths.map(len => {
-                  const single = l.prices[len];
-                  const save = packageDiscounts[len] || 0;
+                  const single = l.prices[len] * n;
+                  const save = (packageDiscounts[len] || 0) * n;
                   return (
                     <li key={len}><span className="pc-len">{len + ' min'}</span>
                       <b><span className="p-single">{'$' + single}</span><span className="p-pack">{'$' + (single * 10 - save)}{save > 0 && <small>{'save $' + save}</small>}</span></b></li>
                   );
                 })}
               </ul>
-              <p className="pc-per">{n === 1 ? 'one swimmer' : 'per swimmer'}</p>
+              <p className="pc-per">{n === 1 ? 'one swimmer' : 'total for ' + n + ' swimmers'}</p>
             </article>
           );
         })}

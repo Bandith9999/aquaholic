@@ -10,7 +10,6 @@ use App\Models\Enquiry;
 use App\Models\LessonType;
 use App\Models\NewsPost;
 use App\Models\SessionLength;
-use App\Support\OpenTimes;
 use App\Support\SiteContent;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
@@ -88,18 +87,17 @@ class PageController extends Controller
                     'daysAhead' => $settings['days_ahead'],
                     'minNoticeHours' => $settings['min_notice_hours'],
                 ],
-                // sharedBy: how many families can join the same group lesson; 0 when the lesson is private
-                'lessons' => LessonType::orderBy('sort_order')->get()->map(fn (LessonType $type) => [...$type->toPublicArray(), 'sharedBy' => $type->places() >= OpenTimes::SHARED_FROM ? $type->places() : 0]),
+                'lessons' => LessonType::orderBy('sort_order')->get()->map->toPublicArray(),
                 'lengths' => SessionLength::minutes(),
                 'coaches' => $coaches->map->toPublicArray(),
                 'availability' => (object) $availability->all(),
                 // confirmed lessons block the coach (times only: no names or contacts are sent to the browser)
-                'bookings' => Booking::with('lessonType')->whereIn('status', ['confirmed', 'done'])->whereNotNull('coach_id')
+                'bookings' => Booking::whereIn('status', ['confirmed', 'done'])->whereNotNull('coach_id')
                     ->whereBetween('date', [today()->toDateString(), $until])->get()
                     ->filter(fn ($b) => isset($slugs[$b->coach_id]))
                     ->map(fn (Booking $b) => [
                         'date' => $b->date->format('Y-m-d'), 'start' => substr($b->start_time, 0, 5),
-                        'length' => $b->length, 'coach' => $slugs[$b->coach_id], 'lesson' => $b->lessonType?->slug,
+                        'length' => $b->length, 'coach' => $slugs[$b->coach_id],
                     ])->values(),
                 'timeOff' => CoachTimeOff::whereBetween('date', [today()->toDateString(), $until])->get()
                     ->filter(fn ($o) => isset($slugs[$o->coach_id]))

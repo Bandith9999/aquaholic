@@ -80,7 +80,7 @@ export function PayDialog({ payment: p, onClose, onChange }) {
               </label>
               {error && <p className="df-error" role="alert">{error}</p>}
               <button className="d-btn" type="submit" disabled={!file || isSending}>{isSending ? 'Checking your receipt…' : 'Send receipt'}</button>
-              <p className="pay-hint">{isSending ? 'This can take up to a minute. Please keep this page open.' : 'Your lesson is confirmed when the payment is checked. An AI service reads the receipt.'}</p>
+              {isSending && <p className="pay-hint">This can take up to a minute. Please keep this page open.</p>}
             </div>
           </>
         )}

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Booking;
 use App\Models\LessonType;
+use App\Models\PaymentSetting;
 use App\Models\User;
 use Database\Seeders\SiteSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -38,6 +39,14 @@ class LessonPriceTest extends TestCase
         ]);
     }
 
+    /** New total prices are only saved when they have an ABA link. */
+    private function addLinks(int ...$totals): void
+    {
+        $payment = PaymentSetting::current();
+        $payment->links += array_fill_keys($totals, ['link' => 'https://pay.ababank.com/new', 'id' => 'TESTID123456']);
+        $payment->save();
+    }
+
     public function test_saving_unchanged_keeps_the_prices(): void
     {
         $before = LessonType::orderBy('id')->get()->map->only(['name', 'ratio', 'prices', 'sort_order'])->all();
@@ -52,6 +61,7 @@ class LessonPriceTest extends TestCase
         $table = $this->table();
         $new = ['id' => null, 'name' => 'Baby swim', 'name_km' => 'ហែលទឹកទារក', 'swimmers' => 4, 'prices' => [11, 16, 21]];
         $table['lessons'] = [$new, ...array_reverse($table['lessons'])];
+        $this->addLinks(44, 64, 84);
 
         $this->save($table)->assertSessionHasNoErrors();
 
@@ -67,6 +77,7 @@ class LessonPriceTest extends TestCase
         $table = $this->table();
         $table['lengths'] = [['minutes' => 90, 'discount' => 25], $table['lengths'][1]];
         $table['lessons'] = array_map(fn (array $l) => [...$l, 'prices' => [40, $l['prices'][1]]], $table['lessons']);
+        $this->addLinks(80, 120, 200);
 
         $this->save($table)->assertSessionHasNoErrors();
 

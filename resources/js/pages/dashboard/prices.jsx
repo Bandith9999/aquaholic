@@ -7,6 +7,7 @@ import DashboardLayout from '@/layouts/dashboard-layout';
 export default function Prices({ lessons, lengths, payment }) {
   const nextKey = useRef(0);
   const [linkFor, setLinkFor] = useState(null); // the total price whose ABA link is open in the pop-up
+  const [missing, setMissing] = useState(null); // new total prices that need a link before the prices can be saved
   const fresh = p => ({ lengths: p.lengths, lessons: p.lessons.map(l => ({ ...l, key: 'l' + l.id })), removed: [] });
   const form = useForm(fresh({ lessons, lengths }));
   const { data, setData } = form;
@@ -32,12 +33,17 @@ export default function Prices({ lessons, lengths, payment }) {
   const addLength = () => setData({ ...data, lengths: [...data.lengths, { minutes: '', discount: 0 }], lessons: data.lessons.map(l => ({ ...l, prices: [...l.prices, ''] })) });
   const removeLength = c => setData({ ...data, lengths: data.lengths.filter((_, j) => j !== c), lessons: data.lessons.map(l => ({ ...l, prices: l.prices.filter((_, j) => j !== c) })) });
 
+  const save = () => form.put('/dashboard/prices', {
+    preserveScroll: true,
+    onSuccess: page => { const saved = fresh(page.props); form.setDefaults(saved); form.setData(saved); },
+  });
   const submit = e => {
     e.preventDefault();
-    form.put('/dashboard/prices', {
-      preserveScroll: true,
-      onSuccess: page => { const saved = fresh(page.props); form.setDefaults(saved); form.setData(saved); },
-    });
+    const known = new Set(payment.rows.map(r => r.amount));
+    const totals = data.lessons.flatMap(l => data.lengths.map((_, c) => total(l, c)));
+    const added = [...new Set(totals)].filter(t => t > 0 && !known.has(t) && !payment.links[t]).sort((a, b) => a - b);
+    if (added.length) setMissing(added);
+    else save();
   };
 
   return (<>
@@ -96,6 +102,7 @@ export default function Prices({ lessons, lengths, payment }) {
     </form>
     <PaymentLinks key={JSON.stringify([payment.name, payment.account, payment.rows.map(r => [r.amount, payment.links[r.amount]?.link])])} payment={payment} />
     {linkFor && <LinkDialog amount={linkFor} payment={payment} onClose={() => setLinkFor(null)} />}
+    {missing && <NewLinksDialog amounts={missing} payment={payment} onClose={() => setMissing(null)} onSaved={() => { setMissing(null); save(); }} />}
   </>);
 }
 
@@ -106,14 +113,14 @@ function LinkButton({ amount, links, onOpen }) {
   return <button type="button" className={'pe-link' + (hasLink ? '' : ' is-missing')} onClick={() => onOpen(amount)} aria-label={`${hasLink ? 'Change' : 'Add'} the ABA link and QR for $${amount}`}>{hasLink ? '✓ ABA link' : '+ Add ABA link'}</button>;
 }
 
-function LinkField({ amount, link, onChange, error }) {
+function LinkField({ amount, link, onChange, error, isRequired = false }) {
   const typed = link.trim();
   return (
     <>
-      <div className="pl-field"><input type="url" value={link} onChange={e => onChange(e.target.value)} maxLength={1000} placeholder="https://pay.ababank.com/…" aria-label={`ABA link for $${amount}`} />
+      <div className="pl-field"><input type="url" required={isRequired} value={link} onChange={e => onChange(e.target.value)} maxLength={1000} placeholder="https://pay.ababank.com/…" aria-label={`ABA link for $${amount}`} />
         {typed.startsWith('https://') && <a className="d-btn ghost small" href={typed} target="_blank" rel="noopener">Open ↗</a>}</div>
       {error && <small className="df-error" role="alert">{error}</small>}
-      {!typed && <small className="muted">No link: parents see the account name and number.</small>}
+      {!typed && !isRequired && <small className="muted">No link: parents see the account name and number.</small>}
     </>
   );
 }
@@ -144,6 +151,35 @@ function LinkDialog({ amount, payment, onClose }) {
         <footer className="bd-foot">
           <button type="button" className="d-btn ghost" onClick={onClose}>Close</button>
           <button className="d-btn" type="submit" disabled={form.processing || !form.isDirty}>{form.processing ? 'Checking the link…' : 'Save link'}</button>
+        </footer>
+      </form>
+    </dialog>
+  );
+}
+
+/* Asked when prices are saved: every new total needs its own link. Then the prices are saved too. */
+function NewLinksDialog({ amounts, payment, onClose, onSaved }) {
+  const ref = useRef(null);
+  useEffect(() => { ref.current.showModal(); }, []);
+  const form = useForm({ name: payment.name, account: payment.account, rows: amounts.map(amount => ({ amount, link: '' })) });
+  const { rows } = form.data;
+  const submit = e => { e.preventDefault(); form.post('/dashboard/prices/payment', { preserveScroll: true, preserveState: true, onSuccess: onSaved }); };
+  return (
+    <dialog ref={ref} className="bd" aria-labelledby="nl-title" onClose={onClose}>
+      <form className="bd-body" onSubmit={submit}>
+        <header className="bd-head">
+          <h2 id="nl-title">{amounts.length === 1 ? 'Add the new ABA link' : 'Add the new ABA links'}</h2>
+          <button type="button" className="bd-close" aria-label="Close" onClick={onClose}><CloseIcon /></button>
+        </header>
+        <p className="muted">The price changed, so parents need a new link to pay. The QR code is made from it.</p>
+        {rows.map((row, i) => (
+          <div key={row.amount} className="df"><span className="df-label">Link for ${row.amount}</span>
+            <LinkField amount={row.amount} link={row.link} isRequired onChange={link => form.setData('rows', rows.map((r, j) => (j === i ? { ...r, link } : r)))} error={form.errors[`rows.${i}.link`]} /></div>
+        ))}
+        {(form.errors.name || form.errors.account) && <p className="df-error" role="alert">{form.errors.name || form.errors.account}</p>}
+        <footer className="bd-foot">
+          <button type="button" className="d-btn ghost" onClick={onClose}>Back</button>
+          <button className="d-btn" type="submit" disabled={form.processing}>{form.processing ? 'Checking the link…' : 'Save link and prices'}</button>
         </footer>
       </form>
     </dialog>

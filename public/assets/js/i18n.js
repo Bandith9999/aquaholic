@@ -523,7 +523,6 @@
     'Send receipt': 'ផ្ញើបង្កាន់ដៃ',
     'Checking your receipt…': 'កំពុងពិនិត្យបង្កាន់ដៃ…',
     'This can take up to a minute. Please keep this page open.': 'អាចចំណាយពេលរហូតដល់មួយនាទី សូមកុំបិទទំព័រនេះ',
-    'Your lesson is confirmed when the payment is checked. An AI service reads the receipt.': 'មេរៀនរបស់អ្នកនឹងត្រូវបានបញ្ជាក់ ពេលពិនិត្យការបង់ប្រាក់រួច។ សេវា AI អានបង្កាន់ដៃនេះ',
     'Your receipt could not be sent. Please try again.': 'មិនអាចផ្ញើបង្កាន់ដៃបានទេ សូមព្យាយាមម្ដងទៀត',
     'Please wait a minute and try again.': 'សូមរង់ចាំមួយនាទី ហើយព្យាយាមម្ដងទៀត',
     'Please send a clear picture of the receipt (JPG or PNG).': 'សូមផ្ញើរូបបង្កាន់ដៃឱ្យច្បាស់ (JPG ឬ PNG)',

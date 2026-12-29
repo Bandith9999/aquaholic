@@ -67,6 +67,8 @@ class LessonTypeController extends Controller
             }
         }
 
+        $this->requireLinks($data['lessons']);
+
         DB::transaction(function () use ($data, $minutes) {
             SessionLength::whereNotIn('minutes', $minutes)->delete();
             foreach ($data['lengths'] as $i => $length) {
@@ -87,6 +89,20 @@ class LessonTypeController extends Controller
         });
 
         return back()->with('success', 'Lessons and prices saved.');
+    }
+
+    /**
+     * Parents pay with an ABA link made for the amount, so a new total price needs one first (PaymentSettingController).
+     *
+     * @param  list<array{swimmers: int|string, prices: list<int|string>}>  $lessons
+     */
+    private function requireLinks(array $lessons): void
+    {
+        $totals = collect($lessons)->flatMap(fn (array $row) => array_map(fn ($price) => (int) $price * (int) $row['swimmers'], $row['prices']))->filter()->unique()->sort();
+        $missing = $totals->diff(array_keys(PaymentSetting::lessonsByTotal()))->diff(array_keys(PaymentSetting::current()->links));
+        if ($missing->isNotEmpty()) {
+            throw ValidationException::withMessages(['links' => 'Add the ABA link for '.$missing->map(fn (int $total) => '$'.$total)->join(', ', ' and ').' first.']);
+        }
     }
 
     private function newSlug(string $name): string

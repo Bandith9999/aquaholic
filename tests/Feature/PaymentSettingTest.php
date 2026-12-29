@@ -92,6 +92,22 @@ class PaymentSettingTest extends TestCase
         $this->assertSame('NEWID1234567', PaymentSetting::sole()->links[22]['id']);
     }
 
+    public function test_a_new_total_price_is_only_saved_with_its_link(): void
+    {
+        $table = $this->get('/dashboard/prices')->inertiaProps();
+        $save = fn (int $price) => $this->put('/dashboard/prices', ['lengths' => $table['lengths'], 'removed' => [],
+            'lessons' => array_replace_recursive($table['lessons'], [0 => ['prices' => [0 => $price]]])]);
+
+        $save(22)->assertSessionHasErrors(['links' => 'Add the ABA link for $22 first.']);
+        $this->assertSame(20, LessonType::firstWhere('slug', 'private')->prices[30]);
+        $save(25)->assertSessionHasNoErrors(); // has a link for this amount already
+
+        $this->abaSays(self::NEW_LINK);
+        $this->saveOne(22, self::NEW_LINK)->assertSessionHasNoErrors();
+        $save(22)->assertSessionHasNoErrors();
+        $this->assertSame(22, LessonType::firstWhere('slug', 'private')->prices[30]);
+    }
+
     public function test_links_with_another_amount_or_account_are_refused(): void
     {
         $refuse = function (string $message): void {

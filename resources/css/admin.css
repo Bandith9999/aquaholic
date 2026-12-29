@@ -69,6 +69,8 @@
 .df-error{color:#b42318;font-size:.84rem;font-weight:700}
 .df-check{display:flex;align-items:center;gap:8px;font-weight:700;color:var(--navy);cursor:pointer}
 .df-check input{width:18px;height:18px;accent-color:var(--sky-ink)}
+.nb-weekly{display:grid;gap:12px;margin:2px 0 16px}
+.nb-weekly .df{margin:0;max-width:260px}
 .df-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 22px;align-items:start}
 .df-grid.three{grid-template-columns:repeat(3,minmax(0,1fr))}
 .df-grid.four{grid-template-columns:repeat(4,minmax(0,1fr)) auto;align-items:end}

@@ -36,11 +36,13 @@ class MapPlace
     /** Where a short link leads, without going there. Empty when Google does not answer quickly. */
     private static function target(string $link): string
     {
-        try {
-            return Http::timeout(4)->connectTimeout(3)->withoutRedirecting()->withOptions(SocialSignIn::connectionOptions())->get($link)->header('Location');
-        } catch (Throwable) {
-            return ''; // the lesson is saved without a place name
-        }
+        return once(function () use ($link) { // weekly lessons ask for the same link
+            try {
+                return Http::timeout(4)->connectTimeout(3)->withoutRedirecting()->withOptions(SocialSignIn::connectionOptions())->get($link)->header('Location');
+            } catch (Throwable) {
+                return ''; // the lesson is saved without a place name
+            }
+        });
     }
 
     private static function fullName(string $link): string

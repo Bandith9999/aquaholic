@@ -54,12 +54,18 @@ class Notify
         self::send(self::admins(), 'new', 'Payment to check: $'.number_format((float) $payment->amount, 2), $payment->booking, '/dashboard/bookings?booking='.$payment->booking_id, '. '.$payment->reason);
     }
 
-    /** A lesson added by hand in the dashboard. */
-    public static function bookingAdded(Booking $booking, User $actor): void
+    /** A lesson added by hand in the dashboard. Weekly lessons are one message, with the day of the last one. */
+    public static function bookingAdded(Booking $booking, User $actor, Booking $last): void
     {
-        $people = self::coachUsers($booking->coach_id)->merge(self::admins());
-        self::send($people->except($actor->id), 'confirmed', 'New lesson booked', $booking);
-        TelegramBot::tell($booking, 'Lesson confirmed');
+        $people = self::coachUsers($booking->coach_id)->merge(self::admins())->except($actor->id);
+        if ($last->is($booking)) {
+            self::send($people, 'confirmed', 'New lesson booked', $booking);
+            TelegramBot::tell($booking, 'Lesson confirmed');
+
+            return;
+        }
+        self::send($people, 'confirmed', 'New weekly lesson booked', $booking, more: '. Every week until '.$last->date->format('D j M Y'));
+        TelegramBot::tell($booking, 'Weekly lessons confirmed', 'Every week until '.$last->date->format('l j F Y'));
     }
 
     public static function bookingChanged(Booking $booking, User $actor, string $previousStatus, ?int $previousCoachId): void

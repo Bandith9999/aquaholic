@@ -31,6 +31,9 @@ class Booking extends Model
     /** Lesson dates and times are saved in the club's local time. */
     public const TIMEZONE = 'Asia/Phnom_Penh';
 
+    /** How many weeks one weekly booking can take. */
+    public const MAX_WEEKS = 26;
+
     public const CANCELLED_BY = ['swimmer', 'coach', 'club'];
 
     /**

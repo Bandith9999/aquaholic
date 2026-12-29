@@ -25,8 +25,6 @@ function Payment({ b }) {
   const p = b.payment;
   return (
     <div><dt>Payment</dt><dd>${p?.amount ?? b.price} · {PAYMENT[p?.status] || 'Not paid'}
-      {p?.reason && <span className="bd-pay-note">{p.reason}</span>}
-      {p?.number && <span className="bd-pay-note">Transaction {p.number}{p.paidAt && ', ' + p.paidAt}</span>}
       {p?.checkedBy && <span className="bd-pay-note">Checked by {p.checkedBy}</span>}
       {p?.receipt && <a className="bd-receipt" href={p.receipt} target="_blank" rel="noopener"><img src={p.receipt} alt="Receipt" /></a>}
     </dd></div>

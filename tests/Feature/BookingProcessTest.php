@@ -351,6 +351,26 @@ class BookingProcessTest extends TestCase
         $this->assertSame(2, Booking::count());
     }
 
+    public function test_a_booking_by_hand_can_take_the_same_time_every_week(): void
+    {
+        $coach = $this->coachUser('puch');
+        $add = fn (array $changes) => $this->actingAs($this->admin)->post('/dashboard/bookings', $this->newBooking(['coach' => 'puch', ...$changes]));
+
+        $add(['weeks' => 4, 'location' => 'Olympic pool'])->assertSessionHas('success', '4 weekly lessons added, until Tue 5 Feb 2030.');
+
+        $lessons = Booking::orderBy('date')->get();
+        $this->assertSame(['2030-01-15', '2030-01-22', '2030-01-29', '2030-02-05'], $lessons->map(fn (Booking $b) => $b->date->format('Y-m-d'))->all());
+        $this->assertSame([['confirmed', $coach->coach_id, '16:00', 'Olympic pool']], $lessons->map(fn (Booking $b) => [$b->status, $b->coach_id, substr($b->start_time, 0, 5), $b->location])->unique()->values()->all());
+        $this->assertCount(4, $lessons->pluck('ref')->unique());
+        $this->assertSame('New weekly lesson booked', $coach->notifications()->sole()->data['title']); // one message, not four
+        $this->assertStringContainsString('until Tue 5 Feb 2030', $coach->notifications()->sole()->data['body']);
+
+        // one busy week and nothing is booked
+        $add(['date' => '2030-01-29', 'start' => '16:30', 'weeks' => 3])->assertSessionHasErrors(['coach' => 'Puch is busy on 29 Jan and 5 Feb. Choose another time or fewer weeks.']);
+        $add(['start' => '10:00', 'weeks' => 27])->assertSessionHasErrors('weeks');
+        $this->assertSame(4, Booking::count());
+    }
+
     public function test_coach_can_add_a_booking_only_for_themselves(): void
     {
         $coach = $this->coachUser('puch');

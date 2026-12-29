@@ -77,13 +77,15 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
     if (!free) { setTime(null); setCoach(null); }
     else if (!free.includes(coach)) setCoach(null);
   };
-  const chooseLesson = (type, length) => { setLesson(type); setLen(length); dropTaken(length); };
+  // another lesson has other prices, so the length is chosen again; the date, time and coach stay for when it is
+  const chooseLesson = type => { if (type !== lesson) { setLesson(type); setLen(null); } };
+  const chooseLength = length => { setLen(length); dropTaken(length); };
   useEffect(() => dropTaken(len), [bookings]);
   const bookable = d => d >= today && d <= lastDay;
 
   const lessonObj = lessons.find(l => l.id === lesson);
-  // for the whole lesson: the saved prices are for one swimmer
-  const total = minutes => { const n = Number(lessonObj.ratio.split(':')[1]); return '$' + lessonObj.prices[minutes] * n + (n > 1 ? ' total' : ''); };
+  // the saved prices are for one swimmer; the parent pays for the whole lesson
+  const places = lessonObj ? Number(lessonObj.ratio.split(':')[1]) : 1;
   const coachName = id => (coaches.find(c => c.id === id) || {}).name || id;
   const slots = date && len ? slotsFor(date, len) : new Map();
   const ready = !!(lesson && len);
@@ -92,9 +94,9 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
   /* steps: tick + chosen value; on small screens, glide to the next open step */
   const steps = [
     ['lesson', ready, ready ? lessonObj.name + ' ' + lessonObj.ratio + ' \u00b7 ' + len + ' min' : ''],
-    ['date', !!date, date ? fmtShort(date) : ''],
-    ['time', time != null, time != null ? fromMin(time) + '\u2013' + fromMin(time + len) : date ? fmtShort(date) : ''],
-    ['coach', !!coach, coach ? coachName(coach) : ''],
+    ['date', !!(ready && date), date ? fmtShort(date) : ''],
+    ['time', ready && time != null, ready && time != null ? fromMin(time) + '\u2013' + fromMin(time + len) : date ? fmtShort(date) : ''],
+    ['coach', !!(ready && coach), coach ? coachName(coach) : ''],
   ];
   const keepChoices = () => sessionStorage.setItem(CHOICES, JSON.stringify({ lesson, len, date: date && ymd(date), time, coach }));
   useEffect(() => {
@@ -185,7 +187,7 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
             <header className="bk-step-head"><span className="bk-num">1</span><h2>Choose your lesson</h2><span className="bk-val">{val('lesson')}</span></header>
             <div className="bk-options" role="group" aria-label="Lesson type">
               {lessons.map(l => (
-                <button key={l.id} className="bk-opt" type="button" aria-pressed={lesson === l.id} onClick={() => chooseLesson(l.id, len)}>
+                <button key={l.id} className="bk-opt" type="button" aria-pressed={lesson === l.id} onClick={() => chooseLesson(l.id)}>
                   <b>{l.name}</b><small>{swimmers(l.ratio)}</small>
                 </button>
               ))}
@@ -193,9 +195,9 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
             <h3 className="bk-sub">Session length</h3>
             <div className="bk-lengths" role="group" aria-label="Session length">
               {lengths.map(n => (
-                <button key={n} className="bk-pill" type="button" aria-pressed={len === n} onClick={() => chooseLesson(lesson, n)}>
+                <button key={n} className="bk-pill" type="button" aria-pressed={len === n} onClick={() => chooseLength(n)}>
                   <span>{n + ' min'}</span>
-                  {lessonObj && <small>{total(n)}</small>}
+                  {lessonObj && <small>{'$' + lessonObj.prices[n] + (places > 1 ? ' per swimmer' : '')}</small>}
                 </button>
               ))}
             </div>
@@ -217,11 +219,11 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
             </div>
           </section>
 
-          <section className={stepClass('time', !date)} data-step="time">
+          <section className={stepClass('time', !ready || !date)} data-step="time">
             <header className="bk-step-head"><span className="bk-num">3</span><h2>Pick a time</h2><span className="bk-val bk-date-label">{date ? fmtLong(date) : 'Choose a date first'}</span></header>
             {failed && time == null && <p className="bk-note bk-failed" role="alert">{failed}</p>}
             <div className="bk-times" aria-live="polite">
-              {date && !slots.size && <p className="bk-empty">No free times on this day.</p>}
+              {ready && date && !slots.size && <p className="bk-empty">No free times on this day.</p>}
               {date && [...slots.entries()].map(([t, cs]) => (
                 <button key={t} className="bk-time" type="button" aria-pressed={time === t} onClick={() => { setTime(t); setCoach(null); }}>
                   <b>{fromMin(t)}</b><small>{cs.length + (cs.length === 1 ? ' coach' : ' coaches')}</small>
@@ -230,7 +232,7 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
             </div>
           </section>
 
-          <section className={stepClass('coach', time == null)} data-step="coach">
+          <section className={stepClass('coach', !ready || time == null)} data-step="coach">
             <header className="bk-step-head"><span className="bk-num">4</span><h2>Choose a coach</h2><span className="bk-val">{val('coach')}</span></header>
             <div className="bk-coaches">
               {ids.map(id => {
@@ -252,9 +254,9 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
               <div><dt>Lesson</dt><dd>{lessonObj ? lessonObj.name + ' ' + lessonObj.ratio : '—'}</dd></div>
               <div><dt>Length</dt><dd>{len ? len + ' minutes' : '—'}</dd></div>
               <div><dt>Date</dt><dd>{date ? fmtDate(date) : '—'}</dd></div>
-              <div><dt>Time</dt><dd>{time != null ? fromMin(time) + ' – ' + fromMin(time + len) : '—'}</dd></div>
+              <div><dt>Time</dt><dd>{ready && time != null ? fromMin(time) + ' – ' + fromMin(time + len) : '—'}</dd></div>
               <div><dt>Coach</dt><dd>{coach ? coachName(coach) : '—'}</dd></div>
-              <div className="bk-total"><dt>Price</dt><dd>{lessonObj && len ? total(len) : '—'}</dd></div>
+              <div className="bk-total"><dt>Total price</dt><dd>{ready ? '$' + lessonObj.prices[len] * places : '—'}</dd></div>
             </dl>
             {customer ? <>
             <div className="bk-fields">

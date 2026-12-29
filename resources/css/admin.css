@@ -69,6 +69,11 @@
 .df-error{color:#b42318;font-size:.84rem;font-weight:700}
 .df-check{display:flex;align-items:center;gap:8px;font-weight:700;color:var(--navy);cursor:pointer}
 .df-check input{width:18px;height:18px;accent-color:var(--sky-ink)}
+.prev-places{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:8px}
+.df+.prev-places{margin:-6px 0 14px}
+.prev-places small{width:100%;color:var(--muted,#4b5d78);font-size:.8rem}
+.prev-places button{max-width:100%;padding:6px 13px;overflow:hidden;border:2px solid #b7d7ee;border-radius:999px;background:#eaf8ff;color:var(--navy);font:inherit;font-size:.88rem;font-weight:700;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.prev-places button:hover{border-color:var(--outline)}
 .nb-day{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) 42px;gap:0 14px;align-items:start}
 .nb-day .d-btn{width:42px;height:42px;margin-top:30px;padding:9px}
 .nb-day .d-btn svg{width:20px;height:20px}

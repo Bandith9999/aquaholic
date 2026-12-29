@@ -494,6 +494,8 @@
     "Swimmer's age": 'អាយុអ្នកហែលទឹក',
     'Notes': 'កំណត់សម្គាល់',
     'Location (optional)': 'ទីតាំង (មិនចាំបាច់)',
+    'Previous location': 'ទីតាំងមុន',
+    'Google Maps link': 'តំណ Google Maps',
     'Pool name or Google Maps link': 'ឈ្មោះអាង ឬតំណ Google Maps',
     'Book this lesson': 'កក់មេរៀននេះ',
     'Sending…': 'កំពុងផ្ញើ…',

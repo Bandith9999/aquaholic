@@ -415,6 +415,26 @@ class BookingProcessTest extends TestCase
         $this->assertSame([1, 12], [Booking::where('start_time', 'like', '16:00%')->count(), Booking::where('start_time', 'like', '10:00%')->count()]);
     }
 
+    public function test_earlier_locations_are_suggested_for_the_next_booking(): void
+    {
+        $parent = Customer::factory()->create(['phone' => '012345678']);
+        $this->booking('A', ['customer_id' => $parent->id, 'contact' => '@dara', 'location' => 'Olympic pool']);
+        $this->booking('B', ['contact' => '012345678', 'location' => 'Home, Toul Kork'], 'imra');
+        $this->booking('C', ['customer_id' => $parent->id, 'location' => 'Olympic pool']);
+        $this->booking('D', ['contact' => '099888777', 'location' => 'Another family']);
+        $suggested = fn (string $contact) => $this->getJson('/dashboard/bookings/places?'.http_build_query(['contact' => $contact]))->assertOk()->collect()->pluck('location')->all();
+
+        $this->actingAs($this->admin);
+        $this->assertSame(['Olympic pool', 'Home, Toul Kork'], $suggested('+855 12 345 678')); // the newest first, each once
+        $this->assertSame(['Olympic pool'], $suggested('@dara'));
+        $this->assertSame([], $suggested('011222333'));
+        $this->actingAs($this->coachUser('imra'));
+        $this->assertSame(['Home, Toul Kork'], $suggested('012345678')); // only from their own lessons
+
+        $this->get('/book')->assertInertia(fn (AssertableInertia $page) => $page->where('places', []));
+        $this->actingAs($parent, 'customer')->get('/book')->assertInertia(fn (AssertableInertia $page) => $page->where('places', [['location' => 'Olympic pool', 'name' => null]]));
+    }
+
     public function test_a_parent_cannot_book_every_week(): void
     {
         $this->travelTo('2030-01-10');

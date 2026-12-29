@@ -14,6 +14,7 @@ use App\Support\CambodianPhone;
 use App\Support\MapPlace;
 use App\Support\Notify;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -80,6 +81,19 @@ class BookingController extends Controller
         }
 
         return ' '.($count === 1 ? '1 other lesson' : $count.' other lessons').' at this time '.($count === 1 ? 'needs' : 'need').' a new coach'.($isAdmin ? '.' : ': the admin has been told.');
+    }
+
+    /** Where the earlier lessons of the person with this phone number or Telegram were. Coaches only see their own lessons. */
+    public function previousPlaces(Request $request): JsonResponse
+    {
+        Gate::authorize('create', Booking::class);
+        $contact = trim((string) $request->validate(['contact' => ['required', 'string', 'max:120']])['contact']);
+        $phone = CambodianPhone::normalize($contact);
+        $lessons = Booking::when(! $request->user()->isAdmin(), fn ($q) => $q->where('coach_id', $request->user()->coach_id))
+            ->where(fn ($q) => $q->where('contact', $contact)
+                ->when($phone, fn ($q) => $q->orWhere('contact', $phone)->orWhereRelation('customer', 'phone', $phone)));
+
+        return response()->json(Booking::previousPlaces($lessons));
     }
 
     /** Add a lesson by hand, on one or more days, once or every week until it is stopped. Admins choose the coach; a coach books only for themselves. */

@@ -133,6 +133,18 @@ class Booking extends Model
         return ! $coach?->is_active || $this->clashFor($coach) !== null;
     }
 
+    /**
+     * The last different locations of these lessons, to choose again.
+     *
+     * @param  Builder<self>|HasMany<self, Customer>  $lessons
+     * @return list<array{location: string, name: string|null}>
+     */
+    public static function previousPlaces(Builder|HasMany $lessons): array
+    {
+        return $lessons->whereNotNull('location')->latest('id')->limit(100)->get(['location', 'place_name'])
+            ->unique('location')->take(3)->map(fn (self $lesson) => ['location' => $lesson->location, 'name' => $lesson->place_name])->values()->all();
+    }
+
     /** Who swims: the chosen swimmer, or the name typed on the form. */
     public function swimmerName(): string
     {

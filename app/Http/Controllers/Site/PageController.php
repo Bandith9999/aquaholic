@@ -79,8 +79,11 @@ class PageController extends Controller
 
         $slugs = $coaches->pluck('slug', 'id');
 
+        $customer = Auth::guard('customer')->user();
+
         return $this->page('book', [
-            'swimmers' => Auth::guard('customer')->user()?->swimmers()->orderByDesc('is_owner')->orderBy('name')->get(['id', 'name', 'is_owner']) ?? [],
+            'places' => $customer ? Booking::previousPlaces($customer->bookings()) : [],
+            'swimmers' => $customer?->swimmers()->orderByDesc('is_owner')->orderBy('name')->get(['id', 'name', 'is_owner']) ?? [],
             'booking' => [
                 'settings' => [
                     'step' => $settings['step'],

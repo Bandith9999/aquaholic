@@ -4,6 +4,7 @@ import { useForm, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import { CloseIcon } from '@/components/icons';
 import { Field, TextInput } from '@/components/dashboard/fields';
+import { PreviousPlaces } from '@/components/previous-places';
 
 const weekday = date => new Date(date + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'long' });
 
@@ -18,7 +19,16 @@ export function NewBookingDialog({ lessonTypes, lengths, coaches = [], coach = '
   });
   const { data, setData, errors } = form;
   const [isWeekly, setIsWeekly] = useState(false);
+  const [places, setPlaces] = useState([]); // where this family's earlier lessons were
   useEffect(() => { ref.current.showModal(); }, []);
+  useEffect(() => {
+    setPlaces([]);
+    if (data.contact.trim().length < 5) return;
+    const stop = new AbortController();
+    const timer = setTimeout(() => fetch('/dashboard/bookings/places?' + new URLSearchParams({ contact: data.contact }), { headers: { Accept: 'application/json' }, signal: stop.signal })
+      .then(r => (r.ok ? r.json() : [])).then(setPlaces).catch(() => {}), 400); // only a suggestion
+    return () => { clearTimeout(timer); stop.abort(); };
+  }, [data.contact]);
   // another day of the same lesson: at the same time, until it is changed
   const addDay = () => setData('more', [...data.more, { date: '', start: data.start }]);
   const setDay = (i, change) => setData('more', data.more.map((d, j) => (j === i ? { ...d, ...change } : d)));
@@ -65,7 +75,10 @@ export function NewBookingDialog({ lessonTypes, lengths, coaches = [], coach = '
               </select>
             </Field>
           )}
-          <Field label="Location (optional)" error={errors.location}><TextInput form={form} name="location" maxLength={1000} placeholder="Pool name or Google Maps link" /></Field>
+          <div>
+            <Field label="Location (optional)" error={errors.location}><TextInput form={form} name="location" maxLength={1000} placeholder="Pool name or Google Maps link" /></Field>
+            <PreviousPlaces places={places} onPick={location => setData('location', location)} />
+          </div>
           <Field label="Swimmer's age (optional)" error={errors.swimmer_age}><TextInput form={form} name="swimmer_age" maxLength={60} /></Field>
         </div>
         <div className="nb-weekly">

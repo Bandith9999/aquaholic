@@ -3,6 +3,7 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { PayDialog } from '@/components/pay-dialog';
+import { PreviousPlaces } from '@/components/previous-places';
 import { postJson } from '@/lib/site';
 import { CheckIcon, ChevronLeft, ChevronRight } from '@/components/icons';
 import { CoachPhoto } from '@/components/coaches';
@@ -23,7 +24,7 @@ const overlaps = (a1, a2, b1, b2) => a1 < b2 && b1 < a2;
 const swimmers = ratio => { const n = ratio.split(':')[1]; return '1 coach : ' + n + (ratio.endsWith(':1') ? ' swimmer' : ' swimmers'); };
 
 export default function Booking({ settings, lessons, lengths, coaches: allCoaches, availability, bookings, timeOff }) {
-  const { account, swimmers: mySwimmers = [] } = usePage().props;
+  const { account, swimmers: mySwimmers = [], places: previousPlaces } = usePage().props;
   const customer = account?.customer; // only signed-in users can send a request
   const S = { step: 30, daysAhead: 42, minNoticeHours: 12, ...settings };
   const coaches = allCoaches.filter(c => availability[c.id]);
@@ -150,7 +151,7 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
   const lastPayment = useRef(null);
   if (paying) lastPayment.current = paying;
   const payAgain = () => setPaying({ ...lastPayment.current, reason: null });
-  const refreshTimes = () => router.reload({ only: ['booking'] });
+  const refreshTimes = () => router.reload({ only: ['booking', 'places'] });
   const send = e => {
     e.preventDefault();
     const form = formRef.current;
@@ -278,7 +279,8 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
               {who === 'child' && <div className="field"><label htmlFor="bkSwimmerName">Swimmer's name <span className="req" aria-hidden="true">*</span></label><input id="bkSwimmerName" name="Swimmer" maxLength="120" required autoComplete="off" /></div>}
               {who === 'child' && <div className="field"><label htmlFor="bkAge">Swimmer's age</label><input id="bkAge" name="Swimmer age" placeholder="e.g. 7 years old" /></div>}
               {who === 'me' && <div className="field"><label htmlFor="bkMyAge">Your age (optional)</label><input id="bkMyAge" name="Swimmer age" inputMode="numeric" maxLength="60" /></div>}
-              <div className="field"><label htmlFor="bkLocation">Location (optional)</label><input id="bkLocation" name="Location" maxLength="1000" placeholder="Pool name or Google Maps link" /></div>
+              <div className="field"><label htmlFor="bkLocation">Location (optional)</label><input id="bkLocation" name="Location" maxLength="1000" placeholder="Pool name or Google Maps link" />
+                <PreviousPlaces places={previousPlaces} onPick={location => { const input = formRef.current.elements.Location; input.value = location; input.focus(); }} /></div>
               <div className="field"><label htmlFor="bkNotes">Notes</label><textarea id="bkNotes" name="Notes" rows="3" placeholder="Level, goals or questions" /></div>
             </div>
             <button className="btn bk-send" type="submit" disabled={!complete || isSending || !!done}>{isSending ? 'Sending…' : 'Book this lesson'}</button>

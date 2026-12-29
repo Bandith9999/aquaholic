@@ -122,6 +122,7 @@ Route::middleware(['auth:web', 'auth.session'])->prefix('dashboard')->name('dash
 
     // coaches add, confirm, cancel and finish their own lessons (BookingPolicy)
     Route::post('/bookings', [Admin\BookingController::class, 'store'])->name('bookings.store');
+    Route::get('/bookings/places', [Admin\BookingController::class, 'previousPlaces'])->name('bookings.places');
     Route::put('/bookings/{booking}', [Admin\BookingController::class, 'update'])->name('bookings.update');
     Route::put('/bookings/{booking}/schedule', [Admin\BookingController::class, 'reschedule'])->name('bookings.reschedule');
     Route::delete('/bookings/{booking}/weekly', [Admin\BookingController::class, 'stopWeekly'])->name('bookings.weekly.stop');

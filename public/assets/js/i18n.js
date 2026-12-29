@@ -53,7 +53,6 @@
     'Information': 'ព័ត៌មានបន្ថែម',
     'Club news': 'ព័ត៌មានក្លឹប',
     'Water safety': 'សុវត្ថិភាពក្នុងការហែលទឹក',
-    'Contact & booking': 'ទំនាក់ទំនង និងការកក់',
     'Get in touch': 'ទាក់ទងមកយើង',
     'Phnom Penh, Cambodia': 'ភ្នំពេញ កម្ពុជា',
     'Ask a question': 'សួរសំណួរ',

@@ -170,7 +170,7 @@ export default function SiteLayout({ children }) {
               <li><Link href="/pricing">Pricing</Link></li>
               <li><Link href="/news">Club news</Link></li>
               <li><Link href="/programmes#safety">Water safety</Link></li>
-              <li><Link href="/contact">Contact & booking</Link></li>
+              <li><Link href="/contact">Contact</Link></li>
             </ul>
           </div>
           <div className="foot-col">

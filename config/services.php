@@ -37,7 +37,7 @@ return [
     'telegram' => [
         'client_id' => env('TELEGRAM_CLIENT_ID'),
         'client_secret' => env('TELEGRAM_CLIENT_SECRET'),
-        // lesson messages to parents (app/Support/ParentTelegram.php)
+        // lesson messages to parents (app/Support/TelegramBot.php)
         'bot_token' => env('TELEGRAM_BOT_TOKEN'),
         'bot_username' => env('TELEGRAM_BOT_USERNAME'),
     ],

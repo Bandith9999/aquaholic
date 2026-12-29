@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasTelegram;
 use App\Support\CambodianPhone;
 use App\Support\Notify;
 use Closure;
@@ -24,7 +25,7 @@ use Illuminate\Support\Facades\DB;
 class Customer extends Authenticatable
 {
     /** @use HasFactory<CustomerFactory> */
-    use HasFactory;
+    use HasFactory, HasTelegram;
 
     /** @return array<string, string> */
     protected function casts(): array
@@ -52,17 +53,6 @@ class Customer extends Authenticatable
     public function asksOldPassword(): bool
     {
         return $this->password !== null && ! session()->has('customer_provider');
-    }
-
-    /** Whether the club's bot writes to them: connected, and not stopped with /stop in the bot. */
-    public function getsTelegram(): bool
-    {
-        return $this->telegram_chat_id !== null && ! $this->telegram_stopped && $this->disabled_at === null;
-    }
-
-    public function disconnectTelegram(): void
-    {
-        $this->update(['telegram_chat_id' => null, 'telegram_connected_at' => null]);
     }
 
     /** Added by an admin; the parent has not signed up with the phone number yet. */

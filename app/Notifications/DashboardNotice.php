@@ -2,9 +2,11 @@
 
 namespace App\Notifications;
 
+use App\Models\User;
+use App\Support\TelegramBot;
 use Illuminate\Notifications\Notification;
 
-/** One line under the bell in the dashboard header. */
+/** One line under the bell in the dashboard header, and a Telegram message for staff who connected the bot. */
 class DashboardNotice extends Notification
 {
     /** @param  string  $kind  new, confirmed, done, cancelled or enquiry (sets the colour) */
@@ -13,7 +15,7 @@ class DashboardNotice extends Notification
     /** @return list<string> */
     public function via(object $notifiable): array
     {
-        return ['database'];
+        return $notifiable instanceof User && $notifiable->getsTelegram() && TelegramBot::isReady() ? ['database', TelegramChannel::class] : ['database'];
     }
 
     /** @return array<string, string> */

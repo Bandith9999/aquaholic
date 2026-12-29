@@ -41,8 +41,9 @@ class UserController extends Controller
     {
         return [
             'id' => $user?->id, 'name' => $user->name ?? $coach->name, 'username' => $user?->username, 'role' => $user->role ?? 'coach', 'isDisabled' => $user?->disabled_at !== null,
+            'hasTelegramBot' => $user?->telegram_chat_id !== null, 'telegramName' => $user?->telegram_username,
             'coach' => $coach ? [
-                'slug' => $coach->slug, 'name' => $coach->name, 'title' => $coach->role, 'photo' => $coach->photo, 'telegram' => $coach->telegram,
+                'slug' => $coach->slug, 'name' => $coach->name, 'title' => $coach->role, 'photo' => $coach->photo,
                 'hours' => $coach->availabilities_count, 'isActive' => $coach->is_active,
             ] : null,
         ];

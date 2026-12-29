@@ -3,7 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\Customer;
-use App\Support\ParentTelegram;
+use App\Models\User;
+use App\Support\TelegramBot;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -12,11 +13,11 @@ class TelegramWebhookController extends Controller
 {
     public function __invoke(Request $request): JsonResponse
     {
-        abort_unless(ParentTelegram::isReady()
-            && hash_equals(ParentTelegram::webhookSecret(), (string) $request->header('X-Telegram-Bot-Api-Secret-Token')), 403);
+        abort_unless(TelegramBot::isReady()
+            && hash_equals(TelegramBot::webhookSecret(), (string) $request->header('X-Telegram-Bot-Api-Secret-Token')), 403);
 
         if ($request->input('my_chat_member.new_chat_member.status') === 'kicked') { // blocked
-            Customer::firstWhere('telegram_chat_id', $request->integer('my_chat_member.chat.id'))?->disconnectTelegram();
+            TelegramBot::accountsIn($request->integer('my_chat_member.chat.id'))->each->disconnectTelegram();
         }
 
         $text = $request->input('message.text');
@@ -25,29 +26,37 @@ class TelegramWebhookController extends Controller
         }
         $chatId = $request->integer('message.chat.id');
 
-        return response()->json(['method' => 'sendMessage', ...ParentTelegram::message($chatId, $this->reply($chatId, trim($text)))]);
+        $username = $request->input('message.from.username');
+
+        return response()->json(['method' => 'sendMessage', ...$this->reply($chatId, trim($text), is_string($username) && preg_match('/^\w{4,64}$/', $username) ? $username : null)]);
     }
 
-    private function reply(int $chatId, string $text): string
+    /** @return array<string, mixed> */
+    private function reply(int $chatId, string $text, ?string $username): array
     {
         if (preg_match('/^\/start\s+([\w-]{1,64})$/', $text, $found)) {
-            $customer = ParentTelegram::connect($found[1], $chatId);
+            $account = TelegramBot::connect($found[1], $chatId, $username);
 
-            return $customer
-                ? '<b>Connected</b>'."\n\n".'Lesson messages for '.e($customer->name).' will come here. Send /stop to turn them off.'
-                : 'This link is too old. Open My lessons on our website and press Connect Telegram again.';
+            return match (true) {
+                $account instanceof User => TelegramBot::message($chatId, '<b>Connected</b>'."\n\n".'Your notifications, '.e($account->name).', will come here. Send /stop to turn them off.', 'Dashboard', route('dashboard.index')),
+                $account instanceof Customer => TelegramBot::message($chatId, '<b>Connected</b>'."\n\n".'Lesson messages for '.e($account->name).' will come here. Send /stop to turn them off.'),
+                default => TelegramBot::message($chatId, 'This link is too old. Press Connect Telegram on our website again.'),
+            };
         }
 
-        $customer = Customer::firstWhere('telegram_chat_id', $chatId);
-        if (! $customer) {
-            return 'To get lesson messages here, open My lessons on our website and press Connect Telegram.';
+        $accounts = TelegramBot::accountsIn($chatId);
+        if ($accounts->isEmpty()) {
+            return TelegramBot::message($chatId, 'To get messages here, log in on our website and press Connect Telegram.');
         }
         if (in_array($text, ['/start', '/stop'], true)) {
-            $customer->update(['telegram_stopped' => $text === '/stop']);
+            $accounts->each->update(['telegram_stopped' => $text === '/stop']);
         }
-
-        return $customer->telegram_stopped
+        $answer = $accounts->every->telegram_stopped
             ? 'Messages are off. Send /start to turn them on.'
             : 'Messages are on. Send /stop to turn them off.';
+
+        return $accounts->contains(fn (Customer|User $account) => $account instanceof User)
+            ? TelegramBot::message($chatId, $answer, 'Dashboard', route('dashboard.index'))
+            : TelegramBot::message($chatId, $answer);
     }
 }

@@ -7,7 +7,7 @@ use App\Models\Coach;
 use App\Models\Customer;
 use App\Models\LessonType;
 use App\Models\User;
-use App\Support\ParentTelegram;
+use App\Support\TelegramBot;
 use Database\Seeders\SiteSeeder;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
@@ -43,7 +43,7 @@ class ParentTelegramTest extends TestCase
     /** @param  array<string, mixed>  $update */
     private function fromTelegram(array $update, ?string $secret = null): TestResponse
     {
-        return $this->postJson('/telegram/webhook', $update, ['X-Telegram-Bot-Api-Secret-Token' => $secret ?? ParentTelegram::webhookSecret()]);
+        return $this->postJson('/telegram/webhook', $update, ['X-Telegram-Bot-Api-Secret-Token' => $secret ?? TelegramBot::webhookSecret()]);
     }
 
     private function write(string $text, int $chat = 555, string $type = 'private'): TestResponse
@@ -149,9 +149,9 @@ class ParentTelegramTest extends TestCase
         $this->get('/account/telegram/offer?next=https://evil.example')->assertInertia(fn (AssertableInertia $page) => $page->where('next', '/account'));
 
         // not asked when connected already, or without a bot
-        $this->assertSame('/book', ParentTelegram::afterSignUp($this->connected(), '/book'));
+        $this->assertSame('/book', TelegramBot::afterSignUp($this->connected(), '/book'));
         config(['services.telegram.bot_token' => null]);
-        $this->assertSame('/book', ParentTelegram::afterSignUp(Customer::factory()->create(), '/book'));
+        $this->assertSame('/book', TelegramBot::afterSignUp(Customer::factory()->create(), '/book'));
         $this->get('/account/telegram/offer')->assertRedirect('/account');
     }
 
@@ -260,14 +260,14 @@ class ParentTelegramTest extends TestCase
         $log = Log::spy();
 
         $this->answer = null;
-        $this->assertFalse(ParentTelegram::send($customer, 'Hi'));
+        $this->assertFalse(TelegramBot::send($customer, 'Hi'));
         $this->answer = 400;
         $this->actingAs(User::factory()->create(['role' => 'admin']))->put("/dashboard/bookings/{$lesson->id}/schedule", ['date' => '2030-01-16', 'start' => '17:00'])->assertSessionHasNoErrors();
         $log->shouldHaveReceived('warning')->twice()->withArgs(fn (string $message) => ! str_contains($message, 'secret-token'));
         $this->assertNotNull($customer->refresh()->telegram_chat_id);
 
         $this->answer = 403; // they blocked the bot
-        ParentTelegram::send($customer, 'Hi');
+        TelegramBot::send($customer, 'Hi');
         $this->assertNull($customer->refresh()->telegram_chat_id);
     }
 
@@ -276,7 +276,7 @@ class ParentTelegramTest extends TestCase
         $this->artisan('telegram:webhook')->assertSuccessful();
 
         Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/setWebhook') && $request['url'] === route('telegram.webhook')
-            && $request['secret_token'] === ParentTelegram::webhookSecret());
+            && $request['secret_token'] === TelegramBot::webhookSecret());
         config(['services.telegram.bot_username' => 'AnotherBot']);
         $this->artisan('telegram:webhook')->assertFailed();
     }

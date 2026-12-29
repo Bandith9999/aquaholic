@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from 'react';
 import DashboardLayout from '@/layouts/dashboard-layout';
 import { CloseIcon } from '@/components/icons';
 import { Field } from '@/components/dashboard/fields';
-import { telegramHandle } from '@/lib/site';
 
 const NEW_PROFILE = '+new'; // UserController::NEW_PROFILE
 
@@ -83,7 +82,7 @@ export default function Users({ users }) {
                 <td><span className="row-person"><span className="own-avatar small">{c?.photo ? <img src={c.photo} alt="" /> : u.name[0]}</span>{u.name}</span></td>
                 <td>{u.username || <span className="muted">No login yet</span>}{u.isDisabled && <span className="badge cancelled ac-off">Disabled</span>}</td>
                 <td><span className={'badge' + (u.role === 'admin' ? ' admin' : '')}>{u.role}</span></td>
-                <td>{c?.telegram ? <a href={c.telegram} target="_blank" rel="noopener">{telegramHandle(c.telegram)}</a> : none}</td>
+                <td>{u.hasTelegramBot ? <><span className="badge confirmed ua-bot">Connected</span>{u.telegramName && <><br /><a href={'https://t.me/' + u.telegramName} target="_blank" rel="noopener">@{u.telegramName}</a></>}</> : u.id ? <span className="muted">Not connected</span> : none}</td>
                 <td>{c?.hours ? c.hours + (c.hours === 1 ? ' block' : ' blocks') : none}</td>
                 <td>{!c ? none : c.isActive ? 'Yes' : 'Hidden'}</td>
                 <td className="right nowrap bk-actions">

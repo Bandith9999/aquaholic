@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Models\Swimmer;
 use App\Support\SiteContent;
 use App\Support\SocialSignIn;
+use App\Support\TelegramBot;
 use Illuminate\Http\Request;
 use Illuminate\Notifications\DatabaseNotification;
 use Inertia\Middleware;
@@ -47,6 +48,10 @@ class HandleInertiaRequests extends Middleware
                     'name' => $request->user('web')->name,
                     'username' => $request->user('web')->username,
                     'role' => $request->user('web')->role,
+                    'telegram' => TelegramBot::isReady() ? [
+                        'isConnected' => $request->user('web')->telegram_chat_id !== null, 'isOn' => ! $request->user('web')->telegram_stopped,
+                        'username' => $request->user('web')->telegram_username, 'isShown' => $request->user('web')->coach?->telegram !== null,
+                    ] : null,
                     'coach' => $request->user('web')->coach?->only(['slug', 'name', 'role', 'photo', 'face']),
                 ] : null,
             ],

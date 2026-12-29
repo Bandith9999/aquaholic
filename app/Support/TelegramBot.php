@@ -4,9 +4,11 @@ namespace App\Support;
 
 use App\Models\Booking;
 use App\Models\Customer;
+use App\Models\User;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -14,11 +16,11 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 /**
- * Lesson messages and announcements to parents from the club's Telegram bot. A bot can only write to people who pressed START, so
- * parents connect first: the website opens the bot with a one-time code, and the bot sends it back to
- * TelegramWebhookController together with their chat.
+ * The club's Telegram bot: lesson messages and announcements to parents, and dashboard notifications to staff. A bot can
+ * only write to people who pressed START, so they connect first: the website opens the bot with a one-time code, and the
+ * bot sends it back to TelegramWebhookController together with their chat. Someone can be a parent and staff in one chat.
  */
-class ParentTelegram
+class TelegramBot
 {
     private const CODE_MINUTES = 15;
 
@@ -46,27 +48,38 @@ class ParentTelegram
     }
 
     /** Opens the bot. The code in it is random, works once and only for a short time. */
-    public static function connectUrl(Customer $customer): string
+    public static function connectUrl(Customer|User $account): string
     {
         $code = Str::random(48);
-        Cache::put(self::codeKey($code), $customer->id, now()->addMinutes(self::CODE_MINUTES));
+        Cache::put(self::codeKey($code), [$account::class, $account->id], now()->addMinutes(self::CODE_MINUTES));
 
         return 'https://t.me/'.config('services.telegram.bot_username').'?start='.$code;
     }
 
     /** The account that asked for this code, now connected to the chat, or null for a code that is wrong or too old. */
-    public static function connect(string $code, int $chatId): ?Customer
+    public static function connect(string $code, int $chatId, ?string $username): Customer|User|null
     {
-        $customer = Customer::whereNull('disabled_at')->find(Cache::pull(self::codeKey($code)));
-        if (! $customer) {
+        $found = Cache::pull(self::codeKey($code));
+        $account = is_array($found) ? $found[0]::whereNull('disabled_at')->find($found[1]) : null;
+        if (! $account) {
             return null;
         }
-        DB::transaction(function () use ($customer, $chatId) {
-            Customer::where('telegram_chat_id', $chatId)->whereKeyNot($customer->id)->get()->each->disconnectTelegram(); // one account for each chat
-            $customer->update(['telegram_chat_id' => $chatId, 'telegram_connected_at' => now(), 'telegram_stopped' => false]);
+        DB::transaction(function () use ($account, $chatId, $username) {
+            $account::where('telegram_chat_id', $chatId)->whereKeyNot($account->id)->get()->each->disconnectTelegram(); // one of each kind for a chat
+            $account->connectTelegram($chatId, $username);
         });
 
-        return $customer;
+        return $account;
+    }
+
+    /**
+     * Everyone who connected this chat: a parent, someone of the staff, or both.
+     *
+     * @return Collection<int, Customer|User>
+     */
+    public static function accountsIn(int $chatId): Collection
+    {
+        return collect([Customer::firstWhere('telegram_chat_id', $chatId), User::firstWhere('telegram_chat_id', $chatId)])->filter()->values();
     }
 
     /** Telegram sends this along with every update, so nobody else can post to the webhook. */
@@ -106,12 +119,12 @@ class ParentTelegram
     }
 
     /** False when it did not arrive. Someone who blocked the bot is disconnected. */
-    public static function send(Customer $customer, string $text): bool
+    public static function send(Customer|User $account, string $text, string $button = 'My lessons', ?string $url = null): bool
     {
         try {
-            $response = self::call('sendMessage', self::message($customer->telegram_chat_id, $text));
+            $response = self::call('sendMessage', self::message($account->telegram_chat_id, $text, $button, $url));
         } catch (ConnectionException) { // its message has the address with the bot's token, so it is not logged
-            Log::warning('Telegram could not be reached for a message to parent '.$customer->id);
+            Log::warning('Telegram could not be reached for a message to '.class_basename($account).' '.$account->id);
 
             return false;
         }
@@ -119,19 +132,19 @@ class ParentTelegram
             return true;
         }
         if ($response->status() === 403) {
-            $customer->disconnectTelegram();
+            $account->disconnectTelegram();
         } else {
-            Log::warning('Telegram refused a message to parent '.$customer->id.': '.$response->json('description'));
+            Log::warning('Telegram refused a message to '.class_basename($account).' '.$account->id.': '.$response->json('description'));
         }
 
         return false;
     }
 
     /** @return array<string, mixed> */
-    public static function message(int $chatId, string $text): array
+    public static function message(int $chatId, string $text, string $button = 'My lessons', ?string $url = null): array
     {
         return ['chat_id' => $chatId, 'text' => $text, 'parse_mode' => 'HTML',
-            'reply_markup' => ['inline_keyboard' => [[['text' => 'My lessons', 'url' => route('account')]]]]];
+            'reply_markup' => ['inline_keyboard' => [[['text' => $button, 'url' => $url ?? route('account')]]]]];
     }
 
     /** @param  array<string, mixed>  $data */

@@ -3,7 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\Announcement;
-use App\Support\ParentTelegram;
+use App\Support\TelegramBot;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -14,7 +14,7 @@ class SendAnnouncements extends Command
 {
     public function handle(): int
     {
-        if (ParentTelegram::isReady()) {
+        if (TelegramBot::isReady()) {
             Announcement::whereNull('finished_at')->oldest('id')->get()->each->deliver(600);
         }
 

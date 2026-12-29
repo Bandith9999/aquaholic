@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Site;
 
 use App\Http\Controllers\Controller;
 use App\Support\CambodianPhone;
-use App\Support\ParentTelegram;
+use App\Support\TelegramBot;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -53,6 +53,6 @@ class AccountSetupController extends Controller
         }
         $request->session()->forget('sign_up_phone');
 
-        return redirect(ParentTelegram::afterSignUp($account, $request->session()->pull('setup_next')));
+        return redirect(TelegramBot::afterSignUp($account, $request->session()->pull('setup_next')));
     }
 }

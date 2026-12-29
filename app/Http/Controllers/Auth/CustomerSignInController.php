@@ -5,8 +5,8 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\Customer;
 use App\Support\CambodianPhone;
-use App\Support\ParentTelegram;
 use App\Support\SocialSignIn;
+use App\Support\TelegramBot;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\RedirectResponse;
@@ -97,7 +97,7 @@ class CustomerSignInController extends Controller
         $phone = $customer->isSetUp() ? null : $this->phone($claims);
         if ($phone && $provider === 'telegram' && $customer->canUsePhone($phone, canClaim: true)) {
             $customer = $customer->signUpWithPhone($phone); // nothing left to ask
-            $next = ParentTelegram::afterSignUp($customer, $next);
+            $next = TelegramBot::afterSignUp($customer, $next);
         }
 
         Auth::guard('customer')->login($customer, remember: true);

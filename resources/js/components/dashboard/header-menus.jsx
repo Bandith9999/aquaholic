@@ -3,6 +3,7 @@ import { Link, router, usePage, usePoll } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import { CoachAvatar } from '@/components/dashboard/coach-avatar';
 import { PasswordDialog } from '@/components/dashboard/password-dialog';
+import { StaffTelegramDialog } from '@/components/dashboard/staff-telegram';
 import { BellIcon, ChevronDown } from '@/components/icons';
 
 const REFRESH = 60000; // look for new notifications every minute
@@ -62,6 +63,7 @@ export function NotificationMenu() {
 export function ProfileMenu() {
   const { user } = usePage().props.auth;
   const [isChanging, setIsChanging] = useState(false); // the password pop-up
+  const [isTelegram, setIsTelegram] = useState(false); // the Telegram pop-up
   const role = user.role === 'admin' ? 'Admin' : 'Coach';
   return (
     <>
@@ -69,12 +71,14 @@ export function ProfileMenu() {
       button={<><CoachAvatar person={{ ...user.coach, name: user.name }} /><span className="dh-name"><b>{user.name}</b><small>{role}</small></span><ChevronDown /></>}>
       {close => <>
       {user.coach && <Link href={`/dashboard/coaches/${user.coach.slug}/profile`}>My profile</Link>}
+      {user.telegram && <button type="button" onClick={() => { close(); setIsTelegram(true); }}>{user.telegram.isConnected ? 'Telegram' : 'Connect Telegram'}</button>}
       <button type="button" onClick={() => { close(); setIsChanging(true); }}>Change password</button>
       <Link href="/">View website</Link>
       <Link href="/logout" method="post" as="button" type="button">Sign out</Link>
       </>}
     </Menu>
     {isChanging && <PasswordDialog onClose={() => setIsChanging(false)} />}
+    {isTelegram && <StaffTelegramDialog onClose={() => setIsTelegram(false)} />}
     </>
   );
 }

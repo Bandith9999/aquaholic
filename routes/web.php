@@ -13,6 +13,7 @@ use App\Http\Controllers\Dashboard\PasswordController;
 use App\Http\Controllers\Dashboard\ScheduleController;
 use App\Http\Controllers\Dashboard\SwimmerController;
 use App\Http\Controllers\Dashboard\SwimmerHistoryController;
+use App\Http\Controllers\Dashboard\TelegramController;
 use App\Http\Controllers\Site\AccountController;
 use App\Http\Controllers\Site\AccountPasswordController;
 use App\Http\Controllers\Site\AccountPhoneController;
@@ -96,6 +97,11 @@ Route::middleware(['auth:web', 'auth.session'])->prefix('dashboard')->name('dash
     Route::get('/', DashboardController::class)->name('index');
     Route::get('/calendar', CalendarController::class)->name('calendar');
     Route::put('/password', [PasswordController::class, 'update'])->middleware('throttle:10,1')->name('password');
+    Route::controller(TelegramController::class)->prefix('/telegram')->name('telegram')->group(function () {
+        Route::get('/', 'connect');
+        Route::put('/', 'update')->name('.update');
+        Route::delete('/', 'destroy')->name('.destroy');
+    });
     Route::post('/notifications/read', [NotificationController::class, 'readAll'])->name('notifications.read');
     Route::post('/notifications/{notification}', [NotificationController::class, 'open'])->name('notifications.open');
 

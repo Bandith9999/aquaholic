@@ -16,7 +16,7 @@ use Illuminate\Support\Str;
 /**
  * Who hears about what in the dashboard: admins about every booking and enquiry, coaches
  * only about their own lessons. The person who made a change is not told about it, nor are disabled accounts.
- * Parents hear about their lessons on Telegram, when they connected it (ParentTelegram).
+ * Parents hear about their lessons on Telegram, when they connected it (TelegramBot).
  */
 class Notify
 {
@@ -26,7 +26,7 @@ class Notify
         $coaches = self::coachUsers($booking->coach_id);
         self::send($coaches->merge(self::admins()), 'confirmed', 'New lesson booked', $booking);
         self::coachNeeded($booking);
-        ParentTelegram::tell($booking, 'Lesson confirmed');
+        TelegramBot::tell($booking, 'Lesson confirmed');
     }
 
     /** A lesson added by hand in the dashboard. */
@@ -34,7 +34,7 @@ class Notify
     {
         $people = self::coachUsers($booking->coach_id)->merge(self::admins());
         self::send($people->except($actor->id), 'confirmed', 'New lesson booked', $booking);
-        ParentTelegram::tell($booking, 'Lesson confirmed');
+        TelegramBot::tell($booking, 'Lesson confirmed');
     }
 
     public static function bookingChanged(Booking $booking, User $actor, string $previousStatus, ?int $previousCoachId): void
@@ -51,10 +51,10 @@ class Notify
         }
 
         match (true) {
-            $booking->status === 'cancelled' => ParentTelegram::tell($booking, 'Lesson cancelled'),
+            $booking->status === 'cancelled' => TelegramBot::tell($booking, 'Lesson cancelled'),
             $booking->status === 'done' || $previousStatus === 'done' => null, // nothing for the parent to do
-            $statusChanged => ParentTelegram::tell($booking, 'Lesson confirmed'),
-            default => ParentTelegram::tell($booking, 'Your lesson has a new coach'),
+            $statusChanged => TelegramBot::tell($booking, 'Lesson confirmed'),
+            default => TelegramBot::tell($booking, 'Your lesson has a new coach'),
         };
 
         [$kind, $title] = match (true) {
@@ -74,14 +74,14 @@ class Notify
     {
         $people = self::coachUsers($booking->coach_id)->merge(self::admins())->except($actor->id);
         self::send($people, 'new', 'Lesson moved to a new time', $booking, more: '. Was '.$previous->format('D j M \\a\\t H:i').'. Moved by '.$actor->name);
-        ParentTelegram::moved($booking, $previous);
+        TelegramBot::moved($booking, $previous);
     }
 
     /** An admin deletes a lesson: for the parent a coming one is cancelled. */
     public static function bookingDeleted(Booking $booking): void
     {
         if (in_array($booking->status, ['pending', 'confirmed'], true)) {
-            ParentTelegram::tell($booking, 'Lesson cancelled');
+            TelegramBot::tell($booking, 'Lesson cancelled');
         }
     }
 

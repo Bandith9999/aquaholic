@@ -92,22 +92,6 @@ class DashboardAccessTest extends TestCase
         $this->put('/dashboard/password', [])->assertRedirect('/login');
     }
 
-    public function test_coach_can_set_their_telegram_link(): void
-    {
-        $coach = $this->coachUser('puch');
-        $save = fn (?string $telegram) => $this->actingAs($coach)
-            ->post('/dashboard/coaches/puch/profile', ['name' => 'Puch', 'role' => 'Swimming coach', 'telegram' => $telegram]);
-        $saved = fn () => Coach::where('slug', 'puch')->value('telegram');
-
-        $save('https://t.me/coach_puch')->assertSessionHasNoErrors();
-        $this->assertSame('https://t.me/coach_puch', $saved());
-        $save('@puch_swim')->assertSessionHasNoErrors();
-        $this->assertSame('https://t.me/puch_swim', $saved());
-        $save('https://example.com/puch')->assertSessionHasErrors('telegram');
-        $save(null)->assertSessionHasNoErrors();
-        $this->assertNull($saved());
-    }
-
     public function test_coach_cannot_open_admin_pages(): void
     {
         $coach = $this->coachUser('puch');

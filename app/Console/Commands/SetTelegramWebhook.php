@@ -2,7 +2,7 @@
 
 namespace App\Console\Commands;
 
-use App\Support\ParentTelegram;
+use App\Support\TelegramBot;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -14,7 +14,7 @@ class SetTelegramWebhook extends Command
 {
     public function handle(): int
     {
-        if (! ParentTelegram::isReady()) {
+        if (! TelegramBot::isReady()) {
             $this->error('Set TELEGRAM_BOT_TOKEN and TELEGRAM_BOT_USERNAME in .env first.');
 
             return self::FAILURE;
@@ -22,19 +22,19 @@ class SetTelegramWebhook extends Command
         $url = route('telegram.webhook');
 
         try {
-            $bot = ParentTelegram::call('getMe');
+            $bot = TelegramBot::call('getMe');
             if ($bot->failed() || strcasecmp((string) $bot->json('result.username'), config('services.telegram.bot_username')) !== 0) {
                 $this->error('The token does not belong to @'.config('services.telegram.bot_username').'. '.$bot->json('description'));
 
                 return self::FAILURE;
             }
-            $current = (string) ParentTelegram::call('getWebhookInfo')->json('result.url');
+            $current = (string) TelegramBot::call('getWebhookInfo')->json('result.url');
             if ($current !== '' && $current !== $url && ! $this->option('force')) {
                 $this->error('The bot already works with another address: '.$current.'. Add --force to replace it.');
 
                 return self::FAILURE;
             }
-            $answer = ParentTelegram::call('setWebhook', ['url' => $url, 'secret_token' => ParentTelegram::webhookSecret(), 'allowed_updates' => ['message', 'my_chat_member']]);
+            $answer = TelegramBot::call('setWebhook', ['url' => $url, 'secret_token' => TelegramBot::webhookSecret(), 'allowed_updates' => ['message', 'my_chat_member']]);
         } catch (ConnectionException) {
             $this->error('Telegram could not be reached.');
 

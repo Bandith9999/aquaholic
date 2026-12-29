@@ -2,7 +2,7 @@
 
 namespace App\Models;
 
-use App\Support\ParentTelegram;
+use App\Support\TelegramBot;
 use Database\Factories\AnnouncementFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -56,7 +56,7 @@ class Announcement extends Model
                         return;
                     }
                     $this->update(['last_customer_id' => $customer->id]);
-                    if ($customer->getsTelegram() && ParentTelegram::send($customer, '<b>Aquaholic Swim Club</b>'."\n\n".e($this->message))) {
+                    if ($customer->getsTelegram() && TelegramBot::send($customer, '<b>Aquaholic Swim Club</b>'."\n\n".e($this->message))) {
                         $this->increment('sent_count');
                     }
                 }

@@ -6,7 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Announcement;
 use App\Models\Booking;
 use App\Models\Customer;
-use App\Support\ParentTelegram;
+use App\Support\TelegramBot;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -26,7 +26,7 @@ class AnnouncementController extends Controller
                     'id' => $a->id, 'message' => $a->message, 'by' => $a->user?->name, 'sentCount' => $a->sent_count, 'isFinished' => $a->finished_at !== null,
                     'created' => $a->created_at->timezone(Booking::TIMEZONE)->format('Y-m-d H:i'),
                 ]),
-            'audience' => ParentTelegram::isReady() ? Announcement::audience() : 0,
+            'audience' => TelegramBot::isReady() ? Announcement::audience() : 0,
             'parents' => Customer::whereNull('disabled_at')->count(),
         ]);
     }
@@ -34,7 +34,7 @@ class AnnouncementController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $data = $request->validate(['message' => ['required', 'string', 'max:3000']], ['message.required' => 'Write a message.']);
-        if (! ParentTelegram::isReady() || Announcement::audience() === 0) {
+        if (! TelegramBot::isReady() || Announcement::audience() === 0) {
             throw ValidationException::withMessages(['message' => 'No parent has connected Telegram yet.']);
         }
 

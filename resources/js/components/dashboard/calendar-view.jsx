@@ -45,8 +45,8 @@ export function CalendarView({ path, ownCoach = false, view, date, today, from, 
       {!month && <small>{b.lesson}{showCoach && ' · ' + (b.coachName || 'No coach yet')}</small>}
       {!month && b.location && <small>{splitPlace(b.location).text || b.placeName || 'Map in details'}</small>}
       {!month && b.status === 'pending' && <small className="cal-clash">⚠ {statusLabel(b.status)}</small>}
-      {!month && canFinish(b) && <small className="cal-todo">Mark as done</small>}
-      {!month && b.status === 'done' && <small className="cal-done">✓ Done</small>}
+      {!month && canFinish(b) && <small className="cal-todo">Finish</small>}
+      {!month && b.status === 'done' && <small className="cal-done">✓ Finished</small>}
     </button>
   );
 
@@ -101,7 +101,7 @@ export function CalendarView({ path, ownCoach = false, view, date, today, from, 
           );
         })}
       </div>
-      <p className="cal-key"><span><i className="is-confirmed" />Confirmed</span>{bookings.some(b => b.status === 'pending') && <span><i className="is-conflict" />Needs a coach</span>}<span><i className="is-done" />Done</span><span><i className="is-off" />Time off</span></p>
+      <p className="cal-key"><span><i className="is-confirmed" />Confirmed</span>{bookings.some(b => b.status === 'pending') && <span><i className="is-conflict" />Needs a coach</span>}<span><i className="is-done" />Finished</span><span><i className="is-off" />Time off</span></p>
 
       {adding && <NewBookingDialog {...{ lessonTypes, lengths, coaches }} coach={selected || ''} date={date < today ? today : date} onClose={() => setAdding(false)} />}
       {open && <BookingDialog booking={open} coaches={coaches} onClose={() => setOpen(null)} />}

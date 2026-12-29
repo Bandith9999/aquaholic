@@ -21,7 +21,7 @@ const TITLES = { view: 'Booking', confirm: 'Choose a coach', cancel: 'Cancel boo
 
 export const whoLabel = who => WHO.find(([k]) => k === who)?.[1];
 /* lessons are confirmed when they are booked; pending is left only for one that no coach could take */
-export const statusLabel = status => (status === 'pending' ? 'Needs a coach' : status);
+export const statusLabel = status => ({ pending: 'Needs a coach', done: 'Finished' }[status] || status);
 /* where a coach's note is on its way to the parent; nothing when there is no note or no parent account */
 export const NoteStatus = ({ status }) => status && <span className={'badge note-status ' + (status === 'approved' ? 'confirmed' : 'pending')}>{status === 'approved' ? 'Parent can see it' : 'Waiting for admin approval'}</span>;
 /* why a lesson needs a coach: the one it was for has another lesson then */
@@ -80,7 +80,7 @@ export function BookingDialog({ booking: b, coaches = [], step: firstStep = 'vie
     <dialog ref={ref} className={'bd' + (step === 'report' || step === 'history' ? ' is-report' : '')} aria-labelledby="bd-title" onClose={onClose} onClick={e => { if (e.target === ref.current) onClose(); }}>
       <form className="bd-body" onSubmit={submit}>
         <header className="bd-head">
-          <h2 id="bd-title">{step === 'confirm' && isConfirmed ? 'Change coach' : step === 'confirm' && isCancelled ? 'Reopen booking' : step === 'report' && !isDone ? 'Mark as done' : TITLES[step]}</h2>
+          <h2 id="bd-title">{step === 'confirm' && isConfirmed ? 'Change coach' : step === 'confirm' && isCancelled ? 'Reopen booking' : step === 'report' && !isDone ? 'Finish lesson' : TITLES[step]}</h2>
           <button type="button" className="bd-close" aria-label="Close" onClick={onClose}><CloseIcon /></button>
         </header>
 
@@ -171,7 +171,7 @@ export function BookingDialog({ booking: b, coaches = [], step: firstStep = 'vie
               <button type="button" className="d-btn" onClick={() => setStep('confirm')}>Reopen</button>
             </>}
             {step === 'view' && isDone && <>
-              {isAdmin && <button type="button" className="d-btn ghost" disabled={busy || !b.coach} onClick={() => save({ status: 'confirmed', coach: b.coach })}>Not done</button>}
+              {isAdmin && <button type="button" className="d-btn ghost" disabled={busy || !b.coach} onClick={() => save({ status: 'confirmed', coach: b.coach })}>Not finished</button>}
               <button type="button" className="d-btn" onClick={() => setStep('report')}>{isAdmin && b.noteStatus === 'waiting' ? 'Review note' : b.reportNote || b.reportPhotos.length ? 'Edit report' : 'Add report'}</button>
             </>}
             {step === 'view' && isOpen && <>
@@ -179,14 +179,14 @@ export function BookingDialog({ booking: b, coaches = [], step: firstStep = 'vie
               <button type="button" className="d-btn ghost danger" onClick={() => setStep('cancel')}>Cancel booking</button>
               <button type="button" className="d-btn ghost" onClick={() => setStep('schedule')}>Reschedule</button>
               {isAdmin && <button type="button" className={'d-btn' + (isConfirmed ? ' ghost' : '')} onClick={() => setStep('confirm')}>{isConfirmed ? 'Change coach' : 'Choose a coach'}</button>}
-              {finish && <button type="button" className="d-btn" onClick={() => setStep('report')}>Mark as done</button>}
+              {finish && <button type="button" className="d-btn" onClick={() => setStep('report')}>Finish</button>}
             </>}
             {step !== 'view' && <button type="button" className="d-btn ghost" onClick={back}>{step === 'history' && firstStep === 'history' ? 'Close' : 'Back'}</button>}
             {step === 'confirm' && <button type="submit" className="d-btn" disabled={busy || !coach}>{isCancelled ? 'Reopen booking' : 'Save coach'}</button>}
             {step === 'schedule' && <button type="submit" className="d-btn" disabled={busy || (day === b.date && start === b.start)}>Move lesson</button>}
             {step === 'location' && <button type="submit" className="d-btn" disabled={busy}>Save location</button>}
             {step === 'report' && canApprove && isApproved && <button type="button" className="d-btn ghost" disabled={busy} onClick={() => sendReport(false)}>Hide from parent</button>}
-            {step === 'report' && <button type="submit" className={'d-btn' + (canApprove && !isApproved ? ' ghost' : '')} disabled={busy}>{busy ? 'Saving…' : !isAdmin && b.customerId && note.trim() && note !== b.reportNote ? 'Send to admin' : isDone ? 'Save report' : 'Mark as done'}</button>}
+            {step === 'report' && <button type="submit" className={'d-btn' + (canApprove && !isApproved ? ' ghost' : '')} disabled={busy}>{busy ? 'Saving…' : !isAdmin && b.customerId && note.trim() && note !== b.reportNote ? 'Send to admin' : isDone ? 'Save report' : 'Finish lesson'}</button>}
             {step === 'report' && canApprove && !isApproved && <button type="button" className="d-btn" disabled={busy} onClick={() => sendReport(true)}>Approve for parent</button>}
             {step === 'cancel' && <button type="submit" className="d-btn ghost danger" disabled={busy}>Cancel booking</button>}
           </footer>

@@ -6,7 +6,7 @@ import { BookingDialog, canFinish, NoteStatus, statusLabel, whoLabel } from '@/c
 import { NewBookingDialog } from '@/components/dashboard/new-booking-dialog';
 import { fmtDay, Pager } from '@/components/dashboard/fields';
 
-const TABS = [['upcoming', 'Upcoming'], ['pending', 'Needs a coach'], ['confirmed', 'Confirmed'], ['done', 'Done'], ['notes', 'Notes to approve'], ['cancelled', 'Cancelled'], ['all', 'All']];
+const TABS = [['upcoming', 'Upcoming'], ['pending', 'Needs a coach'], ['done', 'Finished'], ['notes', 'Notes to approve'], ['cancelled', 'Cancelled'], ['all', 'All']];
 
 function Row({ b, open }) {
   return (
@@ -24,7 +24,7 @@ function Row({ b, open }) {
       <td className="right nowrap bk-actions">
         {b.status === 'pending' && <><button type="button" className="d-btn small" onClick={() => open(b, 'confirm')}>Choose coach</button>{' '}</>}
         {b.noteStatus === 'waiting' && <><button type="button" className="d-btn small" onClick={() => open(b, 'report')}>Review note</button>{' '}</>}
-        {canFinish(b) && <><button type="button" className="d-btn small" onClick={() => open(b, 'report')}>Mark as done</button>{' '}</>}
+        {canFinish(b) && <><button type="button" className="d-btn small" onClick={() => open(b, 'report')}>Finish</button>{' '}</>}
         {(b.status === 'pending' || b.status === 'confirmed') && <><button type="button" className="d-btn ghost small danger" onClick={() => open(b, 'cancel')}>Cancel</button>{' '}</>}
         <button type="button" className="d-btn ghost small" onClick={() => open(b, 'view')}>Details</button>
       </td>

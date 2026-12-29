@@ -55,10 +55,10 @@ function Session({ b, onReport, onView, children }) {
         {b.reportNote && <p className="ac-note">{b.reportNote}</p>}
         <NoteStatus status={b.noteStatus} />
         {b.reportPhotos.length > 0 && <div className="bd-photos">{b.reportPhotos.map((src, i) => <a key={src} href={src} target="_blank" rel="noopener"><img src={src} alt={'Lesson photo ' + (i + 1)} /></a>)}</div>}
-        {!isWritten && <p className="ac-none">{{ done: 'No coach note', pending: 'Had no coach' }[b.status] || 'Not marked as done yet'}</p>}
+        {!isWritten && <p className="ac-none">{{ done: 'No coach note', pending: 'Had no coach' }[b.status] || 'Not finished yet'}</p>}
         {children}
       </div>
-      {b.status !== 'pending' && <button type="button" className={'d-btn small' + (isWritten && !review ? ' ghost' : '')} onClick={() => onReport(b)}>{review ? 'Review note' : isWritten ? 'Edit note' : b.status === 'done' ? 'Add note' : 'Mark as done'}</button>}
+      {b.status !== 'pending' && <button type="button" className={'d-btn small' + (isWritten && !review ? ' ghost' : '')} onClick={() => onReport(b)}>{review ? 'Review note' : isWritten ? 'Edit note' : b.status === 'done' ? 'Add note' : 'Finish'}</button>}
       {b.status === 'pending' && <button type="button" className="d-btn ghost small" onClick={() => onView(b)}>Details</button>}
     </li>
   );
@@ -136,7 +136,7 @@ export default function Customer({ customer: c, sessions, levels, coaches, lesso
           {form === 'edit' ? <SwimmerForm key={swimmer.id} {...formProps} swimmer={swimmer} /> : (
             <>
               <header className="sw-head">
-                <div><h2>{swimmer.name}</h2><p className="muted sw-details"><span>{swimmer.is_owner ? 'Account owner' : 'Child'}</span>{swimmer.age !== null && <span>Age {swimmer.age}</span>}<span>{done.length + (done.length === 1 ? ' lesson done' : ' lessons done')}</span></p></div>
+                <div><h2>{swimmer.name}</h2><p className="muted sw-details"><span>{swimmer.is_owner ? 'Account owner' : 'Child'}</span>{swimmer.age !== null && <span>Age {swimmer.age}</span>}<span>{done.length + (done.length === 1 ? ' lesson finished' : ' lessons finished')}</span></p></div>
                 <div className="sw-actions">
                   <button type="button" className="d-btn small" onClick={() => setBooking(true)}>+ Book lesson</button>
                   <button type="button" className="d-btn ghost small" onClick={() => setForm('edit')}>Edit</button>

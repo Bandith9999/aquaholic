@@ -43,7 +43,7 @@ export function RateDialog({ coach, onClose }) {
         ))}
       </div>
       {form.errors.rates && <small className="df-error">{form.errors.rates}</small>}
-      <p className="bd-tip">{coach.withoutRate > 0 ? `Also used for ${coach.withoutRate} done session${coach.withoutRate > 1 ? 's' : ''} without a rate.` : hasRate(coach) ? 'The new rates start today. Earlier sessions keep the old rates.' : 'Used for every done session from now on.'}</p>
+      <p className="bd-tip">{coach.withoutRate > 0 ? `Also used for ${coach.withoutRate} finished session${coach.withoutRate > 1 ? 's' : ''} without a rate.` : hasRate(coach) ? 'The new rates start today. Earlier sessions keep the old rates.' : 'Used for every finished session from now on.'}</p>
       <footer className="bd-foot">
         <button type="button" className="d-btn ghost" onClick={onClose}>Close</button>
         <button type="submit" className="d-btn" disabled={form.processing}>{form.processing ? 'Saving…' : 'Save rates'}</button>

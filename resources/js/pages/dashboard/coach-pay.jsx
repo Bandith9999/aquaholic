@@ -51,7 +51,7 @@ export default function CoachPay({ coach, earnedThisMonth, today, rateHistory, l
       </div>
 
       <div className="panel">
-        <h2>Done sessions</h2>
+        <h2>Finished sessions</h2>
         {lessons.data.length ? (
           <table className="d-table ov-table">
             <thead><tr><th>When</th><th>Session</th><th>Swimmer</th><th>Pay</th></tr></thead>
@@ -62,7 +62,7 @@ export default function CoachPay({ coach, earnedThisMonth, today, rateHistory, l
               </tr>
             ))}</tbody>
           </table>
-        ) : <p className="muted">No done sessions yet.</p>}
+        ) : <p className="muted">No finished sessions yet.</p>}
         <Pager links={lessons.links} />
       </div>
       {rateHistory.length > 1 && (

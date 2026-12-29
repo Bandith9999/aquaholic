@@ -21,7 +21,7 @@ export default function Pay({ coaches, today }) {
           <tbody>{coaches.map(c => (
             <tr key={c.slug}>
               <td><Link className="row-person" href={`/dashboard/pay/${c.slug}`}><CoachAvatar person={c} />{c.name}</Link></td>
-              <td>{hasRate(c) ? <Rates coach={c} /> : <span className="muted">Not set</span>}{c.withoutRate > 0 && <><br /><span className="badge pending pay-note">{c.withoutRate} done session{c.withoutRate > 1 && 's'} not priced</span></>}</td>
+              <td>{hasRate(c) ? <Rates coach={c} /> : <span className="muted">Not set</span>}{c.withoutRate > 0 && <><br /><span className="badge pending pay-note">{c.withoutRate} finished session{c.withoutRate > 1 && 's'} not priced</span></>}</td>
               <td data-label="Earned">{money(c.earned)}</td>
               <td data-label="Paid">{money(c.paid)}</td>
               <td data-label="Balance"><b className="pay-balance">{money(c.balance)}</b></td>

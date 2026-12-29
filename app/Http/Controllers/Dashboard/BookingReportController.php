@@ -77,7 +77,7 @@ class BookingReportController extends Controller
         return back()->with('success', match (true) {
             $request->boolean('approve') && $booking->noteStatus() === 'approved' => 'Note approved. The parent can see it now.',
             $previousStatus === 'done' => 'Report saved.',
-            default => 'Booking '.$booking->ref.' marked as done.',
+            default => 'Booking '.$booking->ref.' finished.',
         });
     }
 

@@ -10,8 +10,8 @@ import { CalendarIcon, ListIcon } from '@/components/icons';
 const COACH_CARDS = [
   ['today', 'Lessons today', 'Lessons today', 'No lessons today.'],
   ['week', 'Lessons this week', 'Lessons this week', 'No lessons this week.'],
-  ['finish', 'Lessons to mark as done', 'Lessons to mark as done', 'Every lesson is marked as done.'],
-  ['month', 'Lessons done this month', 'Lessons done this month', 'No lessons done this month yet.'],
+  ['finish', 'Lessons to finish', 'Lessons to finish', 'Every lesson is finished.'],
+  ['month', 'Lessons finished this month', 'Lessons finished this month', 'No lessons finished this month yet.'],
 ];
 
 export default function Overview({ coach, lessons, coaches, stats, coachStats, show }) {

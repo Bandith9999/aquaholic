@@ -49,8 +49,8 @@ class Notify
 
         [$kind, $title] = match (true) {
             $booking->status === 'cancelled' => ['cancelled', 'Lesson cancelled'],
-            $booking->status === 'done' => ['done', 'Lesson done'],
-            $previousStatus === 'done' => ['new', 'Lesson no longer marked as done'],
+            $booking->status === 'done' => ['done', 'Lesson finished'],
+            $previousStatus === 'done' => ['new', 'Lesson no longer finished'],
             default => ['confirmed', 'Lesson confirmed'],
         };
         self::send($coaches->except($actor->id), $kind, $title, $booking);

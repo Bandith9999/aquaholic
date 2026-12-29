@@ -30,7 +30,7 @@ export function SwimmerHistory({ bookingId }) {
           </div>
         </li>
       ))}</ul>
-      {!history.lessons.length && <p className="muted">No lessons done yet.</p>}
+      {!history.lessons.length && <p className="muted">No finished lessons yet.</p>}
     </div>
   );
 }

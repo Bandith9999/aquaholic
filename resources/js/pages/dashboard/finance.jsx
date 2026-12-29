@@ -23,7 +23,7 @@ function MoneyTable({ title, first, rows, name }) {
             <tr key={i}><td>{name(r)}</td><td data-label="Sessions">{r.sessions}</td><td data-label="Earned">{money(r.earned)}</td><td data-label="Coach pay">{money(r.coachPay)}</td><td data-label="Club keeps"><b className="pay-balance">{money(r.kept)}</b></td></tr>
           ))}</tbody>
         </table>
-      ) : <p className="muted">No done sessions yet.</p>}
+      ) : <p className="muted">No finished sessions yet.</p>}
     </div>
   );
 }
@@ -61,8 +61,8 @@ export default function Finance({ view, month, thisMonth, totals, periods, coach
         <div className="stat-card"><b>{money(totals.paidOut)}</b><span>{label('Paid to coaches')}</span></div>
         <Link className={'stat-card' + (totals.toPay > 0 ? ' is-todo' : '')} href="/dashboard/pay"><b>{money(totals.toPay)}</b><span>Still to pay coaches</span></Link>
       </div>
-      {totals.withoutRate > 0 && <p className="fin-note"><b>{totals.withoutRate} done session{totals.withoutRate > 1 ? 's have' : ' has'} no coach rate yet,</b> so coach pay is too low here. <Link href="/dashboard/pay">Set rates</Link></p>}
-      {totals.withoutPrice > 0 && <p className="fin-note"><b>{totals.withoutPrice} done session{totals.withoutPrice > 1 ? 's have' : ' has'} no price,</b> so earnings are too low here.</p>}
+      {totals.withoutRate > 0 && <p className="fin-note"><b>{totals.withoutRate} finished session{totals.withoutRate > 1 ? 's have' : ' has'} no coach rate yet,</b> so coach pay is too low here. <Link href="/dashboard/pay">Set rates</Link></p>}
+      {totals.withoutPrice > 0 && <p className="fin-note"><b>{totals.withoutPrice} finished session{totals.withoutPrice > 1 ? 's have' : ' has'} no price,</b> so earnings are too low here.</p>}
 
       <MoneyTable title="By coach" first="Coach" rows={coaches} name={r => (r.coach
         ? <Link className="row-person" href={`/dashboard/pay/${r.coach.slug}`}><CoachAvatar person={r.coach} />{r.coach.name}</Link>

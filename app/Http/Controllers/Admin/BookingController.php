@@ -28,7 +28,8 @@ class BookingController extends Controller
         $status = $request->query('status', 'upcoming');
 
         $bookings = Booking::with(['lessonType', 'coach', 'handledBy', 'swimmer', 'customer.swimmers'])
-            ->when($status === 'upcoming', fn ($q) => $q->whereIn('status', ['pending', 'confirmed'])->whereDate('date', '>=', today()))
+            // earlier lessons stay in the list until they are finished
+            ->when($status === 'upcoming', fn ($q) => $q->where(fn ($q) => $q->where('status', 'confirmed')->orWhere(fn ($q) => $q->needsCoach())))
             ->when($status === 'notes', fn ($q) => $q->noteWaiting())
             ->when($status === 'pending', fn ($q) => $q->needsCoach())
             ->when(in_array($status, ['confirmed', 'done', 'cancelled'], true), fn ($q) => $q->where('status', $status))

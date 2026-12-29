@@ -240,6 +240,18 @@ class BookingProcessTest extends TestCase
         $this->assertCount(0, $this->admin->notifications);
     }
 
+    public function test_upcoming_keeps_earlier_lessons_until_they_are_finished(): void
+    {
+        $this->travelTo('2030-01-15');
+        $this->booking('NEXT', ['status' => 'confirmed', 'date' => '2030-01-20']);
+        $this->booking('UNFINISHED', ['status' => 'confirmed', 'date' => '2030-01-10']);
+        $this->booking('FINISHED', ['status' => 'done', 'date' => '2030-01-10']);
+        $this->booking('OLD REQUEST', ['date' => '2030-01-10']);
+
+        $this->actingAs($this->admin)->get('/dashboard/bookings')->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('bookings.data', fn ($rows) => $rows->pluck('ref')->all() === ['UNFINISHED', 'NEXT']));
+    }
+
     public function test_coach_cannot_double_book_themselves(): void
     {
         $this->booking('A', ['status' => 'confirmed']);

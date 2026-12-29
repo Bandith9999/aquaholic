@@ -126,7 +126,7 @@ export default function SiteLayout({ children }) {
             })}
             {isSignedIn
               ? <div className="nav-account-text"><AccountLinks {...account} /></div>
-              : <Link className={'nav-account-text' + (path === '/sign-in' ? ' active' : '')} href="/sign-in">Sign Up</Link>}
+              : <Link className={'nav-account-text' + (path === '/sign-in' ? ' active' : '')} href="/sign-in">Log in</Link>}
           </nav>
           <div className="nav-actions">
             <Link className="navcta" href="/book">Book a lesson</Link>
@@ -136,7 +136,7 @@ export default function SiteLayout({ children }) {
             </div>
             {isSignedIn
               ? <AccountMenu {...account} />
-              : <Link className="nav-signup" href="/sign-in">Sign Up</Link>}
+              : <Link className="nav-signup" href="/sign-in">Log in</Link>}
             <button className="burger" type="button" aria-label={menuOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={menuOpen} aria-controls="navlinks" onClick={() => setMenuOpen(o => !o)}><span /><span /><span /></button>
           </div>
         </div>

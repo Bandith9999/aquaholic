@@ -1902,7 +1902,6 @@ html[lang="km"] .en-only{display:none !important}
   html body .nav-actions{gap:5px}
 }
 
-@media(max-width:340px){html body .brand-logo{height:32px}} /* the smallest phones: room for the language menu */
 /* Coach cover on phones: the photo fills the band (no blurred strips) */
 @media(max-width:640px){
   html body .cm-cover.has-photo img.cm-cover-img{object-fit:cover}
@@ -1985,7 +1984,6 @@ html body .staff-links a:hover{color:#fff;text-decoration-color:#fff}
 html body .nav-signup{flex:none;padding:9px 18px;border:2.5px solid var(--outline);border-radius:var(--wobble-s);background:var(--outline);color:#fff;box-shadow:2px 3px 0 #8fdcff;font:600 1rem/1.3 Fredoka,'Kantumruy Pro',sans-serif;white-space:nowrap;transition:background .2s,color .2s}
 html body .nav-signup:hover{background:#fff;color:var(--outline)}
 html body .nav-signup:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
-html body .navlinks .nav-account-text{display:none}
 @media(min-width:1021px) and (max-width:1100px){
   html body .nav{column-gap:8px}
   html body .navlinks a{padding:10px 6px 12px!important;font-size:.9rem}
@@ -1993,11 +1991,32 @@ html body .navlinks .nav-account-text{display:none}
   html body .navcta{padding:9px 12px;font-size:.88rem}
   html body .nav-signup{padding:8px 13px;font-size:.92rem}
 }
-/* phones: the header is full, so the link is in the menu */
-@media(max-width:600px){html body :is(.nav-profile,.nav-signup){display:none}html body .navlinks .nav-account-text{display:block}
-  div.nav-account-text{margin-top:6px;padding-top:8px;border-top:2px solid #d5e9f6}
-  div.nav-account-text .dh-who{border:0;margin:0}
-  html body .navlinks div.nav-account-text>:is(a,button){display:block;width:100%;padding:11px 12px;border:0;background:none;color:var(--outline);font:600 1.05rem/1.4 Fredoka,'Kantumruy Pro',sans-serif;text-align:left;cursor:pointer}}
+/* phones: one row for the logo, Book a lesson, Log in or the profile photo, the language and the menu */
+@media(max-width:600px){
+  html body .nav{column-gap:8px}
+  html body .nav-signup{padding:7px 10px;box-shadow:2px 2px 0 #8fdcff;font-size:.76rem}
+  html body .nav-profile .dh-button{min-width:0;padding:0}
+  html body .nav-profile .dh-button>svg{display:none}
+  html body .nav-profile .own-avatar.small{width:36px;height:36px;border-width:2.5px}
+  html body .nav-profile{position:static}
+  html body .nav-profile .dh-panel{top:calc(100% + 4px);right:17px}
+}
+@media(max-width:400px){
+  html body .nav-actions{gap:5px}
+  html body .lang-switch .dh-button svg{display:none}
+  html body .lang-switch .dh-button{padding:0 9px}
+}
+@media(max-width:380px){
+  html body .nav-signup{padding:6px 7px;font-size:.72rem}
+  html body .nav-actions .burger{padding:6px 2px}
+}
+@media(max-width:340px){
+  html body .brand-logo{height:28px}
+  html body .nav{column-gap:5px}
+  html body .nav-actions{gap:4px}
+  html body :is(.navcta,.nav-signup){padding:6px 5px;font-size:.68rem}
+  html body .lang-switch .dh-button{padding:0 6px;font-size:.72rem}
+}
 html body .section.acc-sec{min-height:60vh;padding:64px 0 90px;background:#f2fbff}
 .acc-card{width:min(420px,calc(100% - 34px));margin:0 auto;padding:34px;border:2.5px solid var(--outline);border-radius:var(--wobble);background:#fff;box-shadow:6px 7px 0 var(--outline);text-align:center}
 .acc-card h1{margin:0 0 20px;font-size:1.9rem}

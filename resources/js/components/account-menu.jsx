@@ -1,5 +1,4 @@
-/* Website header, after signing in: the profile photo opens a menu with what this account can do.
-   On phones the same links are in the burger menu (AccountLinks). */
+/* Website header, after signing in: the profile photo opens a menu with what this account can do. */
 import { Link } from '@inertiajs/react';
 import { CoachAvatar } from '@/components/dashboard/coach-avatar';
 import { Menu } from '@/components/dashboard/header-menus';
@@ -10,7 +9,7 @@ function Who({ customer, user }) {
   return <div className="dh-who"><b data-no-i18n>{(customer || user).name}</b><small>{customer ? customer.role : user.role === 'admin' ? 'Admin' : 'Coach'}</small></div>;
 }
 
-export function AccountLinks({ customer, user, onPassword, onPhone }) {
+function AccountLinks({ customer, user, onPassword, onPhone }) {
   return (
     <>
       <Who customer={customer} user={user} />

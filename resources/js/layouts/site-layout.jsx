@@ -2,7 +2,7 @@ import { Link, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import { setTelegramLink } from '@/lib/site';
 import { SPLASH_LEAD, playSplashTap, prepareSplash, splashAt } from '@/lib/splash';
-import { AccountLinks, AccountMenu } from '@/components/account-menu';
+import { AccountMenu } from '@/components/account-menu';
 import { PhoneDialog } from '@/components/phone-dialog';
 import { PasswordDialog } from '@/components/dashboard/password-dialog';
 import { Menu } from '@/components/dashboard/header-menus';
@@ -127,9 +127,6 @@ export default function SiteLayout({ children }) {
               const active = href === '/' ? path === '/' : path.startsWith(href);
               return <Link key={href} href={href} className={active ? 'active' : undefined} aria-current={active ? 'page' : undefined}>{label}</Link>;
             })}
-            {isSignedIn
-              ? <div className="nav-account-text"><AccountLinks {...account} /></div>
-              : <Link className={'nav-account-text' + (path === '/sign-in' ? ' active' : '')} href="/sign-in">Log in</Link>}
           </nav>
           <div className="nav-actions">
             <Link className="navcta" href="/book">Book a lesson</Link>

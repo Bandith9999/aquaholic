@@ -127,6 +127,10 @@ export default function SiteLayout({ children }) {
               const active = href === '/' ? path === '/' : path.startsWith(href);
               return <Link key={href} href={href} className={active ? 'active' : undefined} aria-current={active ? 'page' : undefined}>{label}</Link>;
             })}
+            {/* phones only; wider screens have the language menu in the header */}
+            <div className="nav-lang" role="group" aria-label="Language" data-no-i18n>
+              {Object.entries(LANGUAGES).map(([code, name]) => <button key={code} type="button" lang={code} aria-pressed={lang === code} onClick={() => setLang(code)}>{name}</button>)}
+            </div>
           </nav>
           <div className="nav-actions">
             <Link className="navcta" href="/book">Book a lesson</Link>

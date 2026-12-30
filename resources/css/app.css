@@ -1866,7 +1866,6 @@ html body .lang-switch .dh-panel button:is(:hover,[aria-pressed="true"]){backgro
 html body .lang-switch .dh-panel svg{width:18px;height:18px}
 /* wide screens have room beside the menu: the very right of the window */
 @media(min-width:1400px){html body .lang-switch{position:absolute;right:18px;top:50%;transform:translateY(-50%)}}
-@media(max-width:600px){html body .nav-actions{gap:8px}}
 
 /* Khmer: Khmer font everywhere, no letter-spacing (it breaks Khmer letters), more line height */
 html.km-pending body{visibility:hidden}
@@ -1887,20 +1886,6 @@ html body .section .mission-grid .feature h3{margin:0}
 
 /* Text shown in English only (hidden when the site is in Khmer) */
 html[lang="km"] .en-only{display:none !important}
-
-/* Phones: keep the header on one tidy row */
-@media(max-width:600px){
-  html body .lang-switch .dh-button{min-height:38px;min-width:0;gap:3px;padding:0 7px 0 10px;box-shadow:2px 2px 0 var(--outline);font-size:.8rem}
-  html body .nav-actions{gap:7px}
-  html body .navcta{padding:7px 10px;font-size:.76rem;white-space:nowrap}
-  html body .brand-logo{height:42px}
-}
-@media(max-width:380px){
-  html body .lang-switch .dh-button{padding:0 5px 0 8px}
-  html body .navcta{padding:6px 8px;font-size:.72rem}
-  html body .brand-logo{height:36px}
-  html body .nav-actions{gap:5px}
-}
 
 /* Coach cover on phones: the photo fills the band (no blurred strips) */
 @media(max-width:640px){
@@ -1991,31 +1976,30 @@ html body .nav-signup:focus-visible{outline:3px solid var(--sky);outline-offset:
   html body .navcta{padding:9px 12px;font-size:.88rem}
   html body .nav-signup{padding:8px 13px;font-size:.92rem}
 }
-/* phones: one row for the logo, Book a lesson, Log in or the profile photo, the language and the menu */
+.nav-lang{display:none}
+/* phones: one row for the logo, Book a lesson, Log in or the profile photo, and the menu; the language is in the menu */
 @media(max-width:600px){
   html body .nav{column-gap:8px}
-  html body .nav-signup{padding:7px 10px;box-shadow:2px 2px 0 #8fdcff;font-size:.76rem}
+  html body .nav-actions{gap:8px}
+  html body .brand-logo{height:42px}
+  html body :is(.navcta,.nav-signup){padding:8px 12px;font-size:.84rem;white-space:nowrap}
+  html body .nav-signup{box-shadow:3px 3px 0 #8fdcff}
   html body .nav-profile .dh-button{min-width:0;padding:0}
   html body .nav-profile .dh-button>svg{display:none}
-  html body .nav-profile .own-avatar.small{width:36px;height:36px;border-width:2.5px}
+  html body .nav-profile :is(.own-avatar.small,.cal-avatar){width:48px;height:48px;font-size:1.3rem}
   html body .nav-profile{position:static}
   html body .nav-profile .dh-panel{top:calc(100% + 4px);right:17px}
+  html body .lang-switch{display:none}
+  .nav-lang{display:flex;gap:10px;margin-top:8px;padding-top:14px;border-top:2px solid #d5e9f6}
+  .nav-lang button{flex:1;min-height:46px;border:2.5px solid var(--outline);border-radius:14px;background:#fff;color:var(--outline);font:600 1rem/1.3 Fredoka,'Kantumruy Pro',sans-serif;cursor:pointer}
+  .nav-lang button[aria-pressed="true"]{background:#8fdcff}
+  .nav-lang button:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
 }
-@media(max-width:400px){
-  html body .nav-actions{gap:5px}
-  html body .lang-switch .dh-button svg{display:none}
-  html body .lang-switch .dh-button{padding:0 9px}
-}
-@media(max-width:380px){
-  html body .nav-signup{padding:6px 7px;font-size:.72rem}
-  html body .nav-actions .burger{padding:6px 2px}
-}
-@media(max-width:340px){
-  html body .brand-logo{height:28px}
-  html body .nav{column-gap:5px}
-  html body .nav-actions{gap:4px}
-  html body :is(.navcta,.nav-signup){padding:6px 5px;font-size:.68rem}
-  html body .lang-switch .dh-button{padding:0 6px;font-size:.72rem}
+@media(max-width:350px){
+  html body .nav-actions{gap:6px}
+  html body .brand-logo{height:34px}
+  html body :is(.navcta,.nav-signup){padding:7px;font-size:.76rem}
+  html body .nav-profile :is(.own-avatar.small,.cal-avatar){width:44px;height:44px}
 }
 html body .section.acc-sec{min-height:60vh;padding:64px 0 90px;background:#f2fbff}
 .acc-card{width:min(420px,calc(100% - 34px));margin:0 auto;padding:34px;border:2.5px solid var(--outline);border-radius:var(--wobble);background:#fff;box-shadow:6px 7px 0 var(--outline);text-align:center}

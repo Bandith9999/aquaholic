@@ -45,7 +45,6 @@ function Row({ b, open, onReceipt, onSend }) {
         {b.status === 'pending' && <><button type="button" className="d-btn small" onClick={() => open(b, 'confirm')}>Choose coach</button>{' '}</>}
         {b.noteStatus === 'waiting' && <><button type="button" className="d-btn small" onClick={() => open(b, 'report')}>Review note</button>{' '}</>}
         {canFinish(b) && <><button type="button" className="d-btn small" onClick={() => open(b, 'report')}>Finish</button>{' '}</>}
-        {(b.status === 'pending' || b.status === 'confirmed') && <><button type="button" className="d-btn ghost small danger" onClick={() => open(b, 'cancel')}>Cancel</button>{' '}</>}
         {canSend(b) && b.payment?.status === 'approved' && <><button type="button" className="d-btn ghost small" onClick={() => onSend(b)}>Receipt</button>{' '}</>}
         {b.payment?.status === 'review' && b.payment.receipt && <><button type="button" className="d-btn ghost small" onClick={() => onReceipt(b)}>Receipt</button>{' '}</>}
         <button type="button" className="d-btn ghost small" onClick={() => open(b, 'view')}>Details</button>

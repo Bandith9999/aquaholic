@@ -66,6 +66,16 @@ class SiteContent
     }
 
     /**
+     * The note under the prices, which parents also see when they book and on their receipt.
+     *
+     * @return array{en: string, km: string}
+     */
+    public static function lessonNote(): array
+    {
+        return self::editorValues('pricing')['prices']['note'];
+    }
+
+    /**
      * Save the editor form. New pictures go to public/uploads/pages/<page>; replaced ones are deleted.
      *
      * @throws ValidationException

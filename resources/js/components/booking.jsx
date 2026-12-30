@@ -25,6 +25,7 @@ const swimmers = ratio => { const n = ratio.split(':')[1]; return '1 coach : ' +
 
 export default function Booking({ settings, lessons, lengths, coaches: allCoaches, availability, bookings, timeOff }) {
   const { account, swimmers: mySwimmers = [], places: previousPlaces } = usePage().props;
+  const lessonNote = usePage().props.lessonNote?.en; // Dashboard → Website pages → Pricing
   const customer = account?.customer; // only signed-in users can send a request
   const S = { step: 30, daysAhead: 42, minNoticeHours: 12, ...settings };
   const coaches = allCoaches.filter(c => availability[c.id]);
@@ -283,6 +284,7 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
                 <PreviousPlaces places={previousPlaces} onPick={location => { const input = formRef.current.elements.Location; input.value = location; input.focus(); }} /></div>
               <div className="field"><label htmlFor="bkNotes">Notes</label><textarea id="bkNotes" name="Notes" rows="3" placeholder="Level, goals or questions" /></div>
             </div>
+            {lessonNote && !done && <p className="lesson-note">{lessonNote}</p>}
             <button className="btn bk-send" type="submit" disabled={!complete || isSending || !!done}>{isSending ? 'Sending…' : 'Book this lesson'}</button>
             {failed && time != null && <p className="bk-note bk-failed" role="alert">{failed}</p>}
             <p className="bk-note">Next you pay by ABA or any bank app. Your lesson is confirmed after that.</p>
@@ -294,6 +296,7 @@ export default function Booking({ settings, lessons, lengths, coaches: allCoache
             <p>{done?.status === 'unpaid' ? 'We keep this time for you only after you pay. You can also pay later in My lessons.' : 'You can see it in My lessons.'}</p>
             {done?.status === 'unpaid' && <button type="button" className="btn bk-send bk-pay" onClick={payAgain}>Pay to book</button>}
             <dl className="bk-summary"><div><dt>Ref</dt><dd data-done="ref">{done?.ref}</dd></div><div><dt>When</dt><dd data-done="when">{done?.when}</dd></div></dl>
+            {lessonNote && <p className="lesson-note">{lessonNote}</p>}
             <Link className="btn bk-send" href="/account">My lessons</Link>
           </div>
         </aside>

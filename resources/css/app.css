@@ -1454,8 +1454,10 @@ html body .cm-head::after{display:none}
 /* body */
 html body .cm-main{display:grid;gap:28px;padding:30px 40px 8px}
 html body .cm-block{margin:0}
-html body .cm-telegram{justify-self:start;display:inline-flex;align-items:center;gap:9px}
-html body .cm-telegram svg{width:18px;height:18px}
+html body .cm-actions{display:flex;flex-wrap:wrap;gap:12px}
+html body .cm-telegram,html body .cm-share{display:inline-flex;align-items:center;gap:9px}
+html body .cm-share{background:#fff}
+html body .cm-telegram svg,html body .cm-share svg{width:18px;height:18px}
 html body .cm-h{display:flex;align-items:center;gap:10px;margin:0 0 14px;font:700 .78rem/1.2 'DM Sans',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--navy)}
 html body .cm-count{margin-left:2px;padding:2px 8px;border-radius:999px;background:#d4f3ff;color:var(--outline);letter-spacing:0;font-size:.75rem}
 html body .cm-about p{margin:0 0 10px;font-size:1.02rem;line-height:1.7;max-width:70ch}
@@ -1791,6 +1793,7 @@ html body .cm-avatar{border:5px solid #fff;box-shadow:0 0 0 2.5px var(--outline)
 @media(max-width:640px){
   html body .cm-cover.has-photo{height:170px}
   html body .cm-id{display:flex;flex-direction:column-reverse;align-items:center;padding:4px 0 0}
+  html body .cm-actions{justify-content:center}
   html body .cm-name{margin:0 0 8px}
 }
 

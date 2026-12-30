@@ -1,7 +1,7 @@
 /* Coaches page: cards + profile pop-up (portfolio) + full-size image viewer.
    A profile can be opened from a shared link: /coaches#coach-<slug> */
 import { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, CloseIcon, TelegramIcon } from '@/components/icons';
+import { ChevronLeft, ChevronRight, CloseIcon, ShareIcon, TelegramIcon } from '@/components/icons';
 import { telegramWithText } from '@/lib/site';
 
 const Svg = ({ d }) => (
@@ -69,6 +69,20 @@ function Cover({ c }) {
       </>}
     </div>
   );
+}
+
+/* the link that opens this profile: the share menu on a phone or tablet, copied on a computer */
+function ShareProfile({ c }) {
+  const [label, setLabel] = useState('Share profile');
+  const url = location.origin + '/coaches#coach-' + encodeURIComponent(c.id);
+  const share = async () => {
+    if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+      try { await navigator.share({ title: c.name + ', ' + c.role, url }); return; } catch (e) { if (e.name === 'AbortError') return; } // closed without choosing an app
+    }
+    try { await navigator.clipboard.writeText(url); setLabel('Link copied'); } catch (e) { setLabel('Copy the address bar link'); }
+    setTimeout(() => setLabel('Share profile'), 2500);
+  };
+  return <button type="button" className="btn cm-share" onClick={share}><ShareIcon /><span aria-live="polite">{label}</span></button>;
 }
 
 export function CoachGrid({ coaches = [] }) {
@@ -145,7 +159,10 @@ export function CoachGrid({ coaches = [] }) {
           <div className="cm-id"><span className="cm-role">{c.role}</span><h3 className="cm-name" id="coachModalName">{c.name}</h3></div>
         </header>
         <div className="cm-main">
-          {c.telegram && <a className="btn cm-telegram" href={telegramWithText(c.telegram, `Hi Coach ${c.name}! I'm interested in Aquaholic Swim Club!`)} target="_blank" rel="noopener"><TelegramIcon /><span>Message on Telegram</span></a>}
+          <div className="cm-actions">
+            {c.telegram && <a className="btn cm-telegram" href={telegramWithText(c.telegram, `Hi Coach ${c.name}! I'm interested in Aquaholic Swim Club!`)} target="_blank" rel="noopener"><TelegramIcon /><span>Message on Telegram</span></a>}
+            <ShareProfile key={c.id} c={c} />
+          </div>
           {bio.length > 0 && <section className="cm-block cm-about"><Heading icon="about" title="About" />{bio.map((p, i) => <p key={i}>{p}</p>)}</section>}
           {panels.length > 0 && <div className="cm-info-grid">{panels}</div>}
           {certs.length > 0 && <section className="cm-block"><Heading icon="certificate" title="Certificates" count={certs.length} />

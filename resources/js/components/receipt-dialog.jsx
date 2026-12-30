@@ -1,4 +1,5 @@
 /* The club's receipt for one lesson, the same for the parent and admins. The picture from the bank is small under it; tap it to see all of it. */
+import { usePage } from '@inertiajs/react';
 import { useEffect, useRef } from 'react';
 import { CheckIcon, CloseIcon } from '@/components/icons';
 import { endTime, fmtDate } from '@/lib/lessons';
@@ -6,6 +7,7 @@ import { endTime, fmtDate } from '@/lib/lessons';
 /* payment: amount, paidAt ("2026-12-29 17:17"), number, image. lesson: as the page has it, with paidBy and swimmer; isMe is a parent's own lesson. */
 export function ReceiptDialog({ payment: p, lesson: b, isPaid = true, onClose }) {
   const ref = useRef(null);
+  const note = usePage().props.lessonNote?.en;
   useEffect(() => { ref.current.showModal(); }, []);
   return (
     <dialog ref={ref} className="bd rc" aria-labelledby="rc-title" onClose={onClose} onClick={e => { if (e.target === ref.current) onClose(); }}>
@@ -30,6 +32,7 @@ export function ReceiptDialog({ payment: p, lesson: b, isPaid = true, onClose })
           <div><dt>Date</dt><dd><span>{fmtDate(b.date)}</span> · {b.start + ' – ' + endTime(b.start, b.length)}</dd></div>
           {b.coach && <div><dt>Coach</dt><dd>{b.coach}</dd></div>}
         </dl>
+        {note && <p className="lesson-note">{note}</p>}
         <footer className="rc-foot">
           {p.image && <a href={p.image} target="_blank" rel="noopener"><img src={p.image} alt="" /><span>Bank transaction</span></a>}
           <button type="button" className="d-btn ghost" onClick={onClose}>Close</button>

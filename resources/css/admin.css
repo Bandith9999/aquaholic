@@ -595,6 +595,8 @@ html body .cal-avatar{flex:none;width:40px;height:40px;border-radius:50%;border:
 .rc-amount .badge{display:inline-flex;align-items:center;gap:5px}
 .rc-amount .badge svg{width:14px;height:14px}
 .rc .bd-list{margin:0;padding:10px 0;border-bottom:2px dashed #cfe5f4}
+.lesson-note{margin:14px 0 0;padding:10px 14px;border-radius:12px;background:#f1f9fe;color:var(--muted,#4b5d78);font-size:.86rem;line-height:1.5}
+.lesson-note+.btn{margin-top:14px}
 .rc-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:16px}
 .rc-foot .d-btn{margin-left:auto}
 .rc-foot a{display:flex;align-items:center;gap:10px;color:var(--navy);font-size:.9rem;font-weight:700}

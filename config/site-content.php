@@ -288,7 +288,7 @@ return [
                     'title' => $text('Heading', 'Lesson prices'),
                     'text' => $text('Text under the heading'),
                     'package_note' => $text('Note shown with package prices', 'Packages are valid for three months.'),
-                    'note' => $text('Note under the prices', 'Coach, pool and group are confirmed before you buy. Venue fees may vary.'),
+                    'note' => $text('Note under the prices, also on bookings and receipts', 'Coach, pool and group are confirmed before you buy. Venue fees may vary.'),
                 ],
             ],
             'banner' => $banner('Need help choosing?', 'Ask us which option suits your swimmer.', 'Ask about pricing'),

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Customer;
 use App\Models\SitePage;
 use App\Models\User;
 use App\Support\SiteContent;
@@ -102,6 +103,24 @@ class SitePageTest extends TestCase
             ->where('content.facts.items.4.title', 'Small groups')
             ->where('translations', fn ($translations) => $translations['Swim with us.'] === 'ហែលទឹកជាមួយយើង'
                 && $translations['Second point'] === 'ចំណុចទីពីរ'));
+    }
+
+    public function test_the_note_under_the_prices_is_also_on_bookings_and_receipts(): void
+    {
+        $content = $this->formContent('pricing');
+        $content['prices']['note'] = $note = ['en' => 'You pay the pool entry fees.', 'km' => 'អ្នកបង់ថ្លៃអាងហែលទឹក។'];
+        $this->actingAs($admin = $this->admin())->put('/dashboard/website/pricing', ['content' => $content])->assertSessionHasNoErrors();
+
+        $this->get('/dashboard/bookings')->assertInertia(fn (AssertableInertia $page) => $page->where('lessonNote', $note)); // for the pictures they send
+        auth('web')->logout();
+        $this->actingAs(Customer::factory()->create(), 'customer');
+        foreach (['/book', '/account'] as $url) {
+            $this->get($url)->assertInertia(fn (AssertableInertia $page) => $page->where('lessonNote', $note));
+        }
+
+        $content['prices']['note'] = ['en' => '', 'km' => ''];
+        $this->actingAs($admin, 'web')->put('/dashboard/website/pricing', ['content' => $content])->assertSessionHasNoErrors();
+        $this->get('/book')->assertInertia(fn (AssertableInertia $page) => $page->where('lessonNote.en', '')); // nothing to show
     }
 
     public function test_slideshow_pictures_can_be_uploaded_and_removed(): void

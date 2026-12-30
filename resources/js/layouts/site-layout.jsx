@@ -42,7 +42,7 @@ export default function SiteLayout({ children }) {
   const socialCount = activeNetworks(social).length;
   setTelegramLink(social.telegram);
   // Khmer typed in the dashboard, for the language switch (public/assets/js/i18n.js)
-  if (typeof window !== 'undefined' && window.AQUA_ADD_KM) window.AQUA_ADD_KM({ ...(props.site?.translations || {}), ...(props.translations || {}) });
+  if (typeof window !== 'undefined' && window.AQUA_ADD_KM) window.AQUA_ADD_KM({ ...(props.site?.translations || {}), ...(props.translations || {}), ...(props.lessonNote ? { [props.lessonNote.en]: props.lessonNote.km } : {}) });
   useEffect(() => { window.AQUA_RETRANSLATE?.(); }, [url]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);

@@ -22,8 +22,8 @@ function wrap(ctx, text, width) {
   return [...lines, line.trim()].filter(Boolean);
 }
 
-/* title, code: at the top. big, small, badge: in the blue band. groups: lists of [label, value], with a line between them. */
-export async function drawLessonImage({ title, code, big, small, badge, groups }) {
+/* title, code: at the top. big, small, badge: in the blue band. groups: lists of [label, value], with a line between them. note: small text at the end. */
+export async function drawLessonImage({ title, code, big, small, badge, groups, note }) {
   await Promise.allSettled([font(600, 60, 'Fredoka'), font(600, 36), font(800, 36)].map(f => document.fonts.load(f)));
   const logo = await loadImage('/assets/images/logo.png');
   const canvas = document.createElement('canvas');
@@ -31,9 +31,12 @@ export async function drawLessonImage({ title, code, big, small, badge, groups }
   ctx.font = font(700, 36);
   const rows = groups.map(rows => rows.filter(([, value]) => value).map(([label, value]) => [label, wrap(ctx, value, W - 2 * PAD - LABEL)]));
   const rowHeight = lines => lines.length * 48 + 26;
+  ctx.font = font(600, 30);
+  const noteLines = note ? wrap(ctx, note, W - 2 * PAD) : [];
+  const noteHeight = noteLines.length ? noteLines.length * 42 + 50 : 0;
   const top = 640;
   canvas.width = W;
-  canvas.height = top + rows.reduce((sum, group) => sum + 40 + group.reduce((s, [, lines]) => s + rowHeight(lines), 0), 0) + 40;
+  canvas.height = top + rows.reduce((sum, group) => sum + 40 + group.reduce((s, [, lines]) => s + rowHeight(lines), 0), 0) + noteHeight + 40;
 
   const text = (value, x, y, style, color, align = 'left') => { ctx.font = style; ctx.fillStyle = color; ctx.textAlign = align; ctx.fillText(value, x, y); };
   ctx.fillStyle = '#fff';
@@ -66,5 +69,10 @@ export async function drawLessonImage({ title, code, big, small, badge, groups }
       y += rowHeight(lines);
     }
   });
+  if (noteLines.length) {
+    ctx.fillStyle = LINE;
+    ctx.fillRect(PAD, y + 6, W - 2 * PAD, 3);
+    noteLines.forEach((line, n) => text(line, W / 2, y + 68 + n * 42, font(600, 30), MUTED, 'center'));
+  }
   return new Promise((resolve, reject) => canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('No picture'))), 'image/png'));
 }

@@ -70,6 +70,8 @@ class HandleInertiaRequests extends Middleware
                 'providers' => SocialSignIn::ready(),
             ],
             'site' => fn () => $request->is('dashboard', 'dashboard/*') ? null : SiteContent::forSite('site'),
+            // for the booking form, the receipt, and the pictures admins send
+            'lessonNote' => fn () => $request->is('book', 'account') || $request->user('web')?->isAdmin() ? SiteContent::lessonNote() : null,
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
             ],

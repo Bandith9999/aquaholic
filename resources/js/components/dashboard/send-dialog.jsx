@@ -1,5 +1,6 @@
 /* A lesson as a picture for the parent, to send by hand, e.g. on Telegram: a booking confirmation, or with the box ticked a receipt.
    A lesson paid on the website has its real payment; for the others the admin fills in the amount and day. */
+import { usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import { CloseIcon } from '@/components/icons';
 import { Field } from '@/components/dashboard/fields';
@@ -26,6 +27,7 @@ function content(b, isReceipt, amount, paidOn) {
 
 export function SendDialog({ booking: b, onClose }) {
   const ref = useRef(null);
+  const note = usePage().props.lessonNote?.en;
   const paid = b.payment?.status === 'approved' ? b.payment : null;
   const [isReceipt, setIsReceipt] = useState(!!paid);
   const [amount, setAmount] = useState(String(paid?.amount ?? b.total ?? ''));
@@ -36,13 +38,13 @@ export function SendDialog({ booking: b, onClose }) {
   useEffect(() => {
     let isOld = false, url;
     setMessage('');
-    drawLessonImage(content(b, isReceipt, amount, paidOn)).then(blob => {
+    drawLessonImage({ ...content(b, isReceipt, amount, paidOn), note }).then(blob => {
       if (isOld) return;
       url = URL.createObjectURL(blob);
       setImage({ url, file: new File([blob], `${isReceipt ? 'receipt' : 'booking'}-${b.ref}.png`, { type: 'image/png' }) });
     }).catch(() => { if (!isOld) { setImage(null); setMessage('The picture could not be made. Please try again.'); } });
     return () => { isOld = true; if (url) URL.revokeObjectURL(url); };
-  }, [b, isReceipt, amount, paidOn]);
+  }, [b, isReceipt, amount, paidOn, note]);
 
   const isMissing = isReceipt && !(Number(amount) > 0 && (paid || paidOn));
   const canShare = !!image && matchMedia('(pointer:coarse)').matches && navigator.canShare?.({ files: [image.file] });

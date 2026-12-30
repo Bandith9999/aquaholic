@@ -2,7 +2,9 @@
 let telegramLink = '';
 export const setTelegramLink = link => { telegramLink = link || ''; };
 export const hasTelegram = () => telegramLink !== '';
-export const telegramUrl = text => telegramLink + (telegramLink.includes('?') ? '&' : '?') + 'text=' + encodeURIComponent(text);
+/* a t.me link that opens the chat with this message written already; the visitor sends it */
+export const telegramWithText = (link, text) => link + (link.includes('?') ? '&' : '?') + 'text=' + encodeURIComponent(text);
+export const telegramUrl = text => telegramWithText(telegramLink, text);
 export const telegramHi = () => telegramUrl("Hi! I'm interested in Aquaholic Swim Club!");
 /* "@name" for a t.me/name link; other Telegram links (invites, phone numbers) have no name to show */
 export const telegramHandle = link => {

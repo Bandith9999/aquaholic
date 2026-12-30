@@ -1,6 +1,7 @@
 import { Head, router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import { hasTelegram, postJson, telegramHi, telegramName } from '@/lib/site';
+import { CheckIcon } from '@/components/icons';
 import { asLines } from '@/components/page-parts';
 import SiteLayout from '@/layouts/site-layout';
 import { PageHero } from '@/components/page-parts';
@@ -8,10 +9,25 @@ import { PageHero } from '@/components/page-parts';
 const TYPED = 'aqua-question'; // what a visitor wrote, kept while they sign in
 const FIRST = 6; // community questions shown before "Show all questions"
 const NOTICE = {
-  sent: 'Thank you. We have your question.',
   wait: 'Too many tries. Please try again later.',
   failed: 'Your question could not be sent. Please try again.',
 };
+
+/* shown after a question is sent */
+function SentDialog({ onClose }) {
+  const ref = useRef(null);
+  useEffect(() => { ref.current.showModal(); }, []);
+  return (
+    <dialog ref={ref} className="bd q-sent" aria-labelledby="q-sent-title" aria-describedby="q-sent-text" onClose={onClose} onClick={e => { if (e.target === ref.current) ref.current.close(); }}>
+      <div className="bd-body">
+        <span className="q-sent-icon"><CheckIcon /></span>
+        <h2 id="q-sent-title">Your question is submitted</h2>
+        <p id="q-sent-text">Our team will review and answer it. Thank you!</p>
+        <button type="button" className="d-btn" onClick={() => ref.current.close()}>OK</button>
+      </div>
+    </dialog>
+  );
+}
 
 /* Questions an admin answered and published; who asked is not shown. */
 function CommunityQuestions({ questions }) {
@@ -76,6 +92,7 @@ export default function Contact({ content, questions }) {
       <div className="field"><label htmlFor="message">Your question</label><textarea id="message" rows="6" maxLength={2000} required placeholder="What would you like to know?" value={message} onChange={e => { setMessage(e.target.value); setStatus(null); }}></textarea></div>
       <div className="form-foot"><button className="btn" type="submit" disabled={status === 'sending'}>Send question</button><p className="notice" role="status">{NOTICE[status] || 'We may show it below with our answer, never with your name.'}</p></div>
       </form></div></section>
+      {status === 'sent' && <SentDialog onClose={() => setStatus(null)} />}
       {questions.length > 0 && <CommunityQuestions questions={questions} />}
     </>
   );

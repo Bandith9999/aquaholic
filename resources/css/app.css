@@ -1457,6 +1457,14 @@ html body .cm-block{margin:0}
 html body .cm-actions{display:flex;flex-wrap:wrap;gap:12px}
 html body .cm-telegram,html body .cm-share{display:inline-flex;align-items:center;gap:9px}
 html body .cm-share{background:#fff}
+/* contact page: the question is sent */
+.bd.q-sent{width:min(400px,calc(100vw - 32px));text-align:center}
+.q-sent .bd-body{padding:30px 26px 28px}
+.q-sent-icon{display:grid;place-items:center;width:64px;height:64px;margin:0 auto 16px;border:2.5px solid var(--outline);border-radius:50%;background:#8fdcff;color:var(--outline)}
+.q-sent-icon svg{width:32px;height:32px}
+.q-sent h2{margin:0 0 8px;font-size:1.4rem}
+.q-sent p{margin:0 0 20px}
+.q-sent .d-btn{min-width:130px;min-height:46px}
 .cm-share-pop{width:min(440px,calc(100vw - 32px))}
 .cm-share-pop input{width:100%;min-height:46px;padding:10px 14px;border:2px solid #b7d7ee;border-radius:12px;background:#f4fbff;color:var(--navy);font:inherit;font-size:.95rem;text-overflow:ellipsis}
 .cm-share-buttons{display:flex;gap:12px;margin-top:14px}

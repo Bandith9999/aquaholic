@@ -114,7 +114,6 @@ class Coach extends Model
             'id' => $this->slug,
             'name' => $this->name,
             'role' => $this->role,
-            'telegram' => $this->telegram,
             'photo' => $this->photo,
             'face' => $this->face,
             'cover' => $this->cover,

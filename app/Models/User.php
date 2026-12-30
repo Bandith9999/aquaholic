@@ -46,22 +46,14 @@ class User extends Authenticatable
         return $this->role === 'admin';
     }
 
-    /** A coach's own Telegram name is also the link on their website profile, until they hide it. */
     public function connectTelegram(int $chatId, ?string $username): void
     {
         $this->update(['telegram_chat_id' => $chatId, 'telegram_username' => $username, 'telegram_connected_at' => now(), 'telegram_stopped' => false]);
-        $this->showTelegram(true);
     }
 
     public function disconnectTelegram(): void
     {
-        $this->showTelegram(false);
         $this->update(['telegram_chat_id' => null, 'telegram_username' => null, 'telegram_connected_at' => null]);
-    }
-
-    public function showTelegram(bool $isShown): void
-    {
-        $this->coach?->update(['telegram' => $isShown && $this->telegram_username ? 'https://t.me/'.$this->telegram_username : null]);
     }
 
     /** Admins manage every coach; a coach manages only their own profile. */

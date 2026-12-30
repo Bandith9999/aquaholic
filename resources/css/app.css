@@ -1457,6 +1457,11 @@ html body .cm-block{margin:0}
 html body .cm-actions{display:flex;flex-wrap:wrap;gap:12px}
 html body .cm-telegram,html body .cm-share{display:inline-flex;align-items:center;gap:9px}
 html body .cm-share{background:#fff}
+.cm-share-pop{width:min(440px,calc(100vw - 32px))}
+.cm-share-pop input{width:100%;min-height:46px;padding:10px 14px;border:2px solid #b7d7ee;border-radius:12px;background:#f4fbff;color:var(--navy);font:inherit;font-size:.95rem;text-overflow:ellipsis}
+.cm-share-buttons{display:flex;gap:12px;margin-top:14px}
+.cm-share-buttons .d-btn{flex:1;min-height:46px}
+.cm-share-buttons svg{width:18px;height:18px}
 html body .cm-telegram svg,html body .cm-share svg{width:18px;height:18px}
 html body .cm-h{display:flex;align-items:center;gap:10px;margin:0 0 14px;font:700 .78rem/1.2 'DM Sans',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--navy)}
 html body .cm-count{margin-left:2px;padding:2px 8px;border-radius:999px;background:#d4f3ff;color:var(--outline);letter-spacing:0;font-size:.75rem}

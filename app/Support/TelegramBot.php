@@ -88,6 +88,12 @@ class TelegramBot
         return collect([Customer::firstWhere('telegram_chat_id', $chatId), User::firstWhere('telegram_chat_id', $chatId)])->filter()->values();
     }
 
+    /** A username as Telegram gives it, or null when there is none. */
+    public static function name(mixed $username): ?string
+    {
+        return is_string($username) && preg_match('/^\w{4,64}$/', $username) ? $username : null;
+    }
+
     /** Telegram sends this along with every update, so nobody else can post to the webhook. */
     public static function webhookSecret(): string
     {

@@ -48,6 +48,7 @@
     'Back to top': 'ត្រឡប់ទៅខាងលើ',
     'Message on Telegram': 'ផ្ញើសារតាម Telegram',
     'Share profile': 'ចែករំលែកប្រវត្តិរូប',
+    'Share': 'ចែករំលែក',
     'More than swimming. A life skill.': 'លើសពីការហែលទឹក ជាជំនាញជីវិត',
     'Explore': 'ស្វែងយល់',
     'About us': 'អំពីយើង',

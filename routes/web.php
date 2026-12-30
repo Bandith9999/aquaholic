@@ -103,7 +103,6 @@ Route::middleware(['auth:web', 'auth.session'])->prefix('dashboard')->name('dash
     Route::put('/password', [PasswordController::class, 'update'])->middleware('throttle:password')->name('password');
     Route::controller(TelegramController::class)->prefix('/telegram')->name('telegram')->group(function () {
         Route::get('/', 'connect');
-        Route::put('/', 'update')->name('.update');
         Route::delete('/', 'destroy')->name('.destroy');
     });
     Route::post('/notifications/read', [NotificationController::class, 'readAll'])->name('notifications.read');

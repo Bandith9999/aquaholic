@@ -87,6 +87,10 @@ class CustomerSignInController extends Controller
         }
 
         if ($provider === 'telegram' && $staff = $this->staff($claims)) {
+            if ($name = TelegramBot::name($claims['preferred_username'] ?? null)) {
+                $staff->update(['telegram_username' => $name]);
+            }
+
             return $this->welcomeStaff($request, $staff);
         }
 

@@ -51,11 +51,6 @@ class StaffTelegramTest extends TestCase
         return $this->write('/start '.explode('=', $url)[1], $username, $chat);
     }
 
-    private function publicLink(): ?string
-    {
-        return Coach::firstWhere('slug', 'puch')->telegram;
-    }
-
     private function lesson(): Booking
     {
         return Booking::create(['ref' => 'A', 'lesson_type_id' => LessonType::value('id'), 'coach_id' => $this->coach->coach_id, 'date' => '2030-01-15',
@@ -67,27 +62,29 @@ class StaffTelegramTest extends TestCase
         $this->connect($this->coach)->assertOk()->assertSee('Connected')->assertSee('Puch');
 
         $this->assertSame([555, 'coach_puch'], [$this->coach->refresh()->telegram_chat_id, $this->coach->telegram_username]);
-        $this->assertSame('https://t.me/coach_puch', $this->publicLink());
         $this->get('/dashboard')->assertInertia(fn (AssertableInertia $page) => $page
-            ->where('auth.user.telegram', ['isConnected' => true, 'isOn' => true, 'username' => 'coach_puch', 'isShown' => true]));
-
-        // hidden on the website, but still connected
-        $this->put(self::URL, ['show' => false])->assertSessionHasNoErrors();
-        $this->assertNull($this->publicLink());
-        $this->assertTrue($this->coach->refresh()->getsTelegram());
-        $this->put(self::URL, ['show' => true]);
-        $this->assertSame('https://t.me/coach_puch', $this->publicLink());
+            ->where('auth.user.telegram', ['isConnected' => true, 'isOn' => true]));
 
         $this->delete(self::URL)->assertRedirect();
-        $this->assertSame([null, null, null], [$this->coach->refresh()->telegram_chat_id, $this->coach->telegram_username, $this->publicLink()]);
+        $this->assertSame([null, null], [$this->coach->refresh()->telegram_chat_id, $this->coach->telegram_username]);
     }
 
-    public function test_telegram_without_a_username_connects_without_a_website_link(): void
+    public function test_a_username_added_later_shows_without_connecting_again(): void
     {
         $this->connect($this->coach, null);
+        $this->assertSame([true, null], [$this->coach->refresh()->getsTelegram(), $this->coach->telegram_username]);
 
-        $this->assertTrue($this->coach->refresh()->getsTelegram());
-        $this->assertNull($this->publicLink());
+        $this->write('/start', 'puch_new');
+        $this->assertSame('puch_new', $this->coach->refresh()->telegram_username);
+    }
+
+    public function test_the_website_never_gives_a_coachs_own_telegram(): void
+    {
+        $this->connect($this->coach);
+        Coach::firstWhere('slug', 'puch')->update(['telegram' => 'https://t.me/coach_puch']); // saved before the club's link was used for everyone
+
+        $this->get('/coaches')->assertOk()->assertDontSee('coach_puch');
+        $this->get('/book')->assertOk()->assertDontSee('coach_puch');
     }
 
     public function test_a_connected_coach_gets_their_notifications_in_telegram(): void
@@ -147,11 +144,6 @@ class StaffTelegramTest extends TestCase
     {
         $this->get(self::URL)->assertRedirect('/login');
         $this->actingAs(Customer::factory()->create(), 'customer')->get(self::URL)->assertRedirect('/login');
-
-        // the link on the website profile is no longer typed
-        $admin = User::factory()->create(['role' => 'admin']);
-        $this->actingAs($admin, 'web')->post('/dashboard/coaches/puch/profile', ['name' => 'Puch', 'role' => 'Swimming coach', 'telegram' => 'https://t.me/someone'])->assertSessionHasNoErrors();
-        $this->assertNull($this->publicLink());
     }
 
     public function test_admins_see_which_staff_are_connected(): void

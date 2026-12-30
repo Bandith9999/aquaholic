@@ -50,7 +50,6 @@ class HandleInertiaRequests extends Middleware
                     'role' => $request->user('web')->role,
                     'telegram' => TelegramBot::isReady() ? [
                         'isConnected' => $request->user('web')->telegram_chat_id !== null, 'isOn' => ! $request->user('web')->telegram_stopped,
-                        'username' => $request->user('web')->telegram_username, 'isShown' => $request->user('web')->coach?->telegram !== null,
                     ] : null,
                     'coach' => $request->user('web')->coach?->only(['slug', 'name', 'role', 'photo', 'face']),
                 ] : null,

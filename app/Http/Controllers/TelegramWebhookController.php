@@ -26,9 +26,7 @@ class TelegramWebhookController extends Controller
         }
         $chatId = $request->integer('message.chat.id');
 
-        $username = $request->input('message.from.username');
-
-        return response()->json(['method' => 'sendMessage', ...$this->reply($chatId, trim($text), is_string($username) && preg_match('/^\w{4,64}$/', $username) ? $username : null)]);
+        return response()->json(['method' => 'sendMessage', ...$this->reply($chatId, trim($text), TelegramBot::name($request->input('message.from.username')))]);
     }
 
     /** @return array<string, mixed> */
@@ -49,6 +47,7 @@ class TelegramWebhookController extends Controller
         if ($accounts->isEmpty()) {
             return TelegramBot::message($chatId, 'To get messages here, log in on our website and press Connect Telegram.');
         }
+        $accounts->whereInstanceOf(User::class)->each->update(['telegram_username' => $username]);
         if (in_array($text, ['/start', '/stop'], true)) {
             $accounts->each->update(['telegram_stopped' => $text === '/stop']);
         }

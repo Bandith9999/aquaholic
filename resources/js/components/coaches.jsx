@@ -1,8 +1,8 @@
 /* Coaches page: cards + profile pop-up (portfolio) + full-size image viewer.
    A profile can be opened from a shared link: /coaches#coach-<slug> */
 import { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, CloseIcon, ShareIcon, TelegramIcon } from '@/components/icons';
-import { telegramWithText } from '@/lib/site';
+import { CheckIcon, ChevronLeft, ChevronRight, CloseIcon, ShareIcon, TelegramIcon } from '@/components/icons';
+import { hasTelegram, telegramUrl } from '@/lib/site';
 
 const Svg = ({ d }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" dangerouslySetInnerHTML={{ __html: d }} />
@@ -71,23 +71,45 @@ function Cover({ c }) {
   );
 }
 
-/* the link that opens this profile: the share menu on a phone or tablet, copied on a computer */
-function ShareProfile({ c }) {
-  const [label, setLabel] = useState('Share profile');
+/* the link that opens this profile, to copy; phones and tablets also have their own share menu */
+function ShareDialog({ c, onClose }) {
+  const ref = useRef(null);
+  const input = useRef(null);
+  const copyButton = useRef(null);
+  const [label, setLabel] = useState('Copy link');
+  useEffect(() => { ref.current.showModal(); copyButton.current.focus(); }, []);
   const url = location.origin + '/coaches#coach-' + encodeURIComponent(c.id);
-  const share = async () => {
-    if (navigator.share && matchMedia('(pointer: coarse)').matches) {
-      try { await navigator.share({ title: c.name + ', ' + c.role, url }); return; } catch (e) { if (e.name === 'AbortError') return; } // closed without choosing an app
-    }
-    try { await navigator.clipboard.writeText(url); setLabel('Link copied'); } catch (e) { setLabel('Copy the address bar link'); }
-    setTimeout(() => setLabel('Share profile'), 2500);
+  const canShare = !!navigator.share && matchMedia('(pointer: coarse)').matches;
+  const copy = async () => {
+    input.current.select();
+    try { await navigator.clipboard.writeText(url); setLabel('Link copied'); } catch (e) { if (document.execCommand('copy')) setLabel('Link copied'); } // otherwise it is selected, to copy by hand
   };
-  return <button type="button" className="btn cm-share" onClick={share}><ShareIcon /><span aria-live="polite">{label}</span></button>;
+  const onKey = e => {
+    e.stopPropagation(); // the arrow keys must not change the profile behind
+    if (e.key === 'Escape') { e.preventDefault(); ref.current.close(); } // closes this pop-up only
+  };
+  const share = () => navigator.share({ title: c.name + ', ' + c.role, url }).catch(() => {}); // closed without choosing an app
+  return (
+    <dialog ref={ref} className="bd cm-share-pop" aria-labelledby="cm-share-title" onClose={e => { e.stopPropagation(); onClose(); }} onCancel={e => e.stopPropagation()} onKeyDown={onKey} onClick={e => { if (e.target === ref.current) ref.current.close(); }}>
+      <div className="bd-body">
+        <header className="bd-head">
+          <h2 id="cm-share-title">Share profile</h2>
+          <button type="button" className="bd-close" aria-label="Close" onClick={() => ref.current.close()}><CloseIcon /></button>
+        </header>
+        <input ref={input} readOnly value={url} aria-label="Profile link" onFocus={e => e.target.select()} data-no-i18n />
+        <div className="cm-share-buttons">
+          <button type="button" className="d-btn" ref={copyButton} onClick={copy}>{label === 'Link copied' && <CheckIcon />}<span aria-live="polite">{label}</span></button>
+          {canShare && <button type="button" className="d-btn ghost" onClick={share}><ShareIcon /><span>Share</span></button>}
+        </div>
+      </div>
+    </dialog>
+  );
 }
 
 export function CoachGrid({ coaches = [] }) {
   const [current, setCurrent] = useState(-1);
   const [viewer, setViewer] = useState(null); // { items, index }
+  const [isSharing, setIsSharing] = useState(false);
   const dlg = useRef(null);
   const scroller = useRef(null);
   const cards = useRef([]);
@@ -160,8 +182,9 @@ export function CoachGrid({ coaches = [] }) {
         </header>
         <div className="cm-main">
           <div className="cm-actions">
-            {c.telegram && <a className="btn cm-telegram" href={telegramWithText(c.telegram, `Hi Coach ${c.name}! I'm interested in Aquaholic Swim Club!`)} target="_blank" rel="noopener"><TelegramIcon /><span>Message on Telegram</span></a>}
-            <ShareProfile key={c.id} c={c} />
+            {hasTelegram() && <a className="btn cm-telegram" href={telegramUrl(`Hi! I'm interested in swimming lessons with Coach ${c.name}!`)} target="_blank" rel="noopener"><TelegramIcon /><span>Message on Telegram</span></a>}
+            <button type="button" className="btn cm-share" onClick={() => setIsSharing(true)}><ShareIcon /><span>Share profile</span></button>
+            {isSharing && <ShareDialog c={c} onClose={() => setIsSharing(false)} />}
           </div>
           {bio.length > 0 && <section className="cm-block cm-about"><Heading icon="about" title="About" />{bio.map((p, i) => <p key={i}>{p}</p>)}</section>}
           {panels.length > 0 && <div className="cm-info-grid">{panels}</div>}

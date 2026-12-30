@@ -18,15 +18,6 @@ class TelegramController extends Controller
         return redirect()->away(TelegramBot::connectUrl($request->user()));
     }
 
-    /** Whether visitors can message this coach from the website. */
-    public function update(Request $request): RedirectResponse
-    {
-        $request->validate(['show' => ['required', 'boolean']]);
-        $request->user()->showTelegram($request->boolean('show'));
-
-        return back();
-    }
-
     public function destroy(Request $request): RedirectResponse
     {
         $request->user()->disconnectTelegram();

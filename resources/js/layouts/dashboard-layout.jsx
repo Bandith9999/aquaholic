@@ -51,6 +51,7 @@ export default function DashboardLayout({ title, actions, children }) {
     ['Bookings', [
       ['/dashboard/calendar', 'Calendar'],
       ['/dashboard/bookings', 'All bookings'],
+      ['/dashboard/bookings/transport', 'Transportation fee'],
       ['/dashboard/enquiries', 'Questions'],
     ], CalendarIcon],
     ['Accounting', [

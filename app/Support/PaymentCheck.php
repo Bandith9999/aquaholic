@@ -58,6 +58,9 @@ class PaymentCheck
             || Payment::whereRelation('booking', 'customer_id', $booking->customer_id)->where('created_at', '>', now()->subDay())->count() > self::READS_A_DAY
             || Payment::where('created_at', '>', now()->subDay())->count() > self::CLUB_READS_A_DAY;
         $reading = $isTooMany ? null : ReceiptReader::read($image, $file->getMimeType());
+        if (! $isTooMany && ReceiptReader::isReady() && ($reading === null || self::isSuspicious($payment, $reading))) {
+            $reading = ReceiptReader::read($image, $file->getMimeType(), isSecondLook: true) ?? $reading;
+        }
         if ($reading) {
             self::decide($payment, $reading);
         } elseif ($isTooMany) {
@@ -68,6 +71,18 @@ class PaymentCheck
         }
 
         return $payment;
+    }
+
+    /**
+     * Whether the stronger model should look again before this is decided. Not when the picture is no payment at all, or
+     * when an admin has to decide anyway.
+     *
+     * @param  array<string, mixed>  $reading
+     */
+    private static function isSuspicious(Payment $payment, array $reading): bool
+    {
+        return $reading['is_receipt'] && $reading['is_completed'] && ! $payment->booking->startsAt()->isPast()
+            && (self::whySendBack($payment, $reading) ?? self::whyDoubt($payment, $reading, self::numbers($reading))) !== null;
     }
 
     /** @param  array<string, mixed>  $reading */

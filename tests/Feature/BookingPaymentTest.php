@@ -183,6 +183,59 @@ class BookingPaymentTest extends TestCase
         $this->assertSame('unpaid', $second->refresh()->status);
     }
 
+    /** @param  array<string, mixed>|null  ...$readings  one for each look, null for a refusal */
+    private function looks(?array ...$readings): void
+    {
+        $good = ['is_receipt' => true, 'is_completed' => true, 'amount' => 30, 'currency' => 'USD', 'receiver_name' => PaymentSetting::current()->name, 'receiver_account' => PaymentSetting::current()->account,
+            'transaction_numbers' => ['55'.fake()->unique()->numerify('########')], 'paid_at' => '2030-01-10 07:05', 'editing_signs' => []];
+        Http::swap(new Factory);
+        Http::preventStrayRequests();
+        $sequence = Http::fakeSequence('api.anthropic.com/*');
+        foreach ($readings as $reading) {
+            $sequence->push($reading === null ? ['stop_reason' => 'refusal', 'content' => []]
+                : ['stop_reason' => 'end_turn', 'content' => [['type' => 'text', 'text' => json_encode([...$good, ...$reading])]]]);
+        }
+    }
+
+    /** @return list<string> */
+    private function modelsAsked(): array
+    {
+        return Http::recorded()->map(fn (array $pair) => $pair[0]['model'])->all();
+    }
+
+    public function test_the_low_cost_model_reads_and_a_stronger_one_looks_again_when_something_is_suspicious(): void
+    {
+        [$haiku, $sonnet] = ['claude-haiku-5-5', 'claude-sonnet-5-6'];
+        $check = function (array $looks, string $status, array $models) {
+            $this->travel(2)->minutes(); // see SecurityLimitTest
+            Payment::query()->delete();
+            Booking::query()->delete();
+            $this->looks(...$looks);
+            $this->send($this->unpaid(['created_at' => '2030-01-09 23:00:00']))->assertJson(['status' => $status]);
+            $this->assertSame($models, $this->modelsAsked());
+        };
+
+        $check([[]], 'approved', [$haiku]);
+        $check([['is_receipt' => false]], 'rejected', [$haiku]); // no payment at all
+        $check([['editing_signs' => ['The 3 is bolder.']], []], 'approved', [$haiku, $sonnet]); // the second one sees nothing wrong
+        $check([['editing_signs' => ['The 3 is bolder.']], ['editing_signs' => ['The 3 is pasted.']]], 'review', [$haiku, $sonnet]);
+        $check([['amount' => 80], []], 'approved', [$haiku, $sonnet]); // read wrong at first
+        $check([['amount' => 3], ['amount' => 3]], 'rejected', [$haiku, $sonnet]);
+        $check([['editing_signs' => ['The 3 is bolder.']], null], 'review', [$haiku, $sonnet]); // no second answer: an admin decides
+        $check([null, []], 'approved', [$haiku, $sonnet]);
+    }
+
+    public function test_the_model_can_be_changed_and_haiku_is_not_asked_for_a_fallback(): void
+    {
+        $this->aiReads(['is_receipt' => false]);
+        foreach (['claude-haiku-5-5' => false, 'claude-sonnet-5-6' => true] as $model => $hasFallback) {
+            config(['services.anthropic.model' => $model]);
+            $this->send($this->unpaid())->assertJson(['status' => 'rejected']);
+            Http::assertSent(fn (Request $request) => $request['model'] === $model && isset($request['fallbacks']) === $hasFallback
+                && $request->hasHeader('anthropic-beta') === $hasFallback);
+        }
+    }
+
     public function test_an_admin_checks_when_the_ai_gives_no_answer_or_after_many_tries(): void
     {
         config(['services.anthropic.key' => null]);

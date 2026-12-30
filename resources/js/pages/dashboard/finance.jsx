@@ -18,9 +18,9 @@ function MoneyTable({ title, first, rows, name }) {
       <h2>{title}</h2>
       {rows.length ? (
         <table className="d-table ov-table fin-table">
-          <thead><tr><th>{first}</th><th>Sessions</th><th>Earned</th><th>Coach pay</th><th>Club keeps</th></tr></thead>
+          <thead><tr><th>{first}</th><th>Sessions</th><th>Earned</th><th>Coach pay</th><th>Transportation</th><th>Club keeps</th></tr></thead>
           <tbody>{rows.map((r, i) => (
-            <tr key={i}><td>{name(r)}</td><td data-label="Sessions">{r.sessions}</td><td data-label="Earned">{money(r.earned)}</td><td data-label="Coach pay">{money(r.coachPay)}</td><td data-label="Club keeps"><b className="pay-balance">{money(r.kept)}</b></td></tr>
+            <tr key={i}><td>{name(r)}</td><td data-label="Sessions">{r.sessions}</td><td data-label="Earned">{money(r.earned)}</td><td data-label="Coach pay">{money(r.coachPay)}</td><td data-label="Transportation">{money(r.transport)}</td><td data-label="Club keeps"><b className="pay-balance">{money(r.kept)}</b></td></tr>
           ))}</tbody>
         </table>
       ) : <p className="muted">No finished sessions yet.</p>}
@@ -54,9 +54,10 @@ export default function Finance({ view, month, thisMonth, totals, periods, coach
         </nav>
       </div>
 
-      <div className="stat-grid">
+      <div className="stat-grid fin-stats">
         <div className="stat-card"><b>{money(totals.earned)}</b><span>{label('Earned')}</span></div>
         <div className="stat-card"><b>{money(totals.coachPay)}</b><span>Coach pay</span></div>
+        <div className="stat-card"><b>{money(totals.transport)}</b><span>Transportation</span></div>
         <div className="stat-card active"><b>{money(totals.kept)}</b><span>Club keeps</span></div>
         <div className="stat-card"><b>{money(totals.paidOut)}</b><span>{label('Paid to coaches')}</span></div>
         <Link className={'stat-card' + (totals.toPay > 0 ? ' is-todo' : '')} href="/dashboard/pay"><b>{money(totals.toPay)}</b><span>Still to pay coaches</span></Link>

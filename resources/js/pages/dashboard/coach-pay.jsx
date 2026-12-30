@@ -54,11 +54,12 @@ export default function CoachPay({ coach, earnedThisMonth, today, rateHistory, l
         <h2>Finished sessions</h2>
         {lessons.data.length ? (
           <table className="d-table ov-table">
-            <thead><tr><th>When</th><th>Session</th><th>Swimmer</th><th>Pay</th></tr></thead>
+            <thead><tr><th>When</th><th>Session</th><th>Swimmer</th><th>Pay</th><th>Transportation</th></tr></thead>
             <tbody>{lessons.data.map(l => (
               <tr key={l.id}>
                 <td>{fmtDate(l.date)}, {l.start} · {l.length} min</td><td>{l.lesson}</td><td>{l.swimmer}</td>
-                <td>{l.pay === null ? <span className="muted">No rate yet</span> : l.pay === 0 && coach.rates.some(r => r.minutes === l.length && r.amount > 0) ? <span className="muted">Same group session</span> : <b className="pay-balance">{money(l.pay)}</b>}</td>
+                <td data-label="Pay">{l.pay === null ? <span className="muted">No rate yet</span> : l.pay === 0 && coach.rates.some(r => r.minutes === l.length && r.amount > 0) ? <span className="muted">Same group session</span> : <b className="pay-balance">{money(l.pay)}</b>}</td>
+                <td data-label="Transportation">{l.transport ? <b className="pay-balance">{money(l.transport)}</b> : <span className="muted">—</span>}</td>
               </tr>
             ))}</tbody>
           </table>

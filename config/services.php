@@ -45,7 +45,8 @@ return [
     // reads the payment receipts parents send (app/Support/ReceiptReader.php); without a key an admin checks them
     'anthropic' => [
         'key' => env('ANTHROPIC_API_KEY'),
-        'model' => env('ANTHROPIC_MODEL', 'claude-opus-5-6'),
+        'model' => env('ANTHROPIC_MODEL', 'claude-haiku-5-5'), // reads every one, at a small cost
+        'verify_model' => env('ANTHROPIC_VERIFY_MODEL', 'claude-sonnet-5-6'), // only looks again when something is suspicious
     ],
 
     'slack' => [

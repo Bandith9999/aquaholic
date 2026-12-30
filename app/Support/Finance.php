@@ -9,7 +9,8 @@ use Illuminate\Support\Collection;
 
 /**
  * The club's money from done lessons. Earned: the full price of each booked lesson, for all its swimmers.
- * Coach pay: what the coaches earned for the same lessons, paid out or not. Kept: what is left for the club.
+ * Coach pay: what the coaches earned for the same lessons, paid out or not. Transport: their transportation fees.
+ * Kept: what is left for the club.
  */
 class Finance
 {
@@ -19,17 +20,18 @@ class Finance
         return Booking::query()->toBase()->where('status', 'done')
             ->when($from, fn ($q) => $q->whereDate('date', '>=', $from->toDateString()))
             ->when($to, fn ($q) => $q->whereDate('date', '<=', $to->toDateString()))
-            ->get(['date', 'start_time', 'length', 'lesson_type_id', 'coach_id', 'price', 'coach_pay']);
+            ->get(['date', 'start_time', 'length', 'lesson_type_id', 'coach_id', 'price', 'coach_pay', 'transport_fee']);
     }
 
     /**
      * Swimmers in the same group lesson are one session, and its full price is counted once.
      *
      * @param  Collection<int, object>  $lessons
-     * @return array{sessions: int, earned: float, coachPay: float, kept: float, withoutPrice: int, withoutRate: int}
+     * @return array{sessions: int, earned: float, coachPay: float, transport: float, kept: float, withoutPrice: int, withoutRate: int}
      */
     public static function totals(Collection $lessons): array
     {
+        $transport = (float) $lessons->whereNotNull('coach_id')->sum('transport_fee');
         $sessions = $lessons->groupBy(fn (object $l) => implode('|', [$l->coach_id, $l->date, $l->start_time, $l->length, $l->lesson_type_id]));
         [$earned, $coachPay] = [round((float) $sessions->sum(fn (Collection $swimmers) => (float) $swimmers->max('price')), 2), round((float) $lessons->sum('coach_pay'), 2)];
 
@@ -37,7 +39,8 @@ class Finance
             'sessions' => $sessions->count(),
             'earned' => $earned,
             'coachPay' => $coachPay,
-            'kept' => round($earned - $coachPay, 2),
+            'transport' => $transport,
+            'kept' => round($earned - $coachPay - $transport, 2),
             'withoutPrice' => $lessons->whereNull('price')->count(),
             'withoutRate' => $lessons->whereNull('coach_pay')->whereNotNull('coach_id')->count(),
         ];

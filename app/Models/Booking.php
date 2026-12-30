@@ -23,7 +23,7 @@ use Illuminate\Support\Str;
 #[Fillable(['ref', 'weekly_booking_id', 'lesson_type_id', 'coach_id', 'customer_id', 'swimmer_id', 'date', 'start_time', 'length', 'location', 'status',
     'cancelled_by', 'cancel_reason', 'handled_by_id', 'handled_at',
     'customer_name', 'contact', 'swimmer_name', 'swimmer_age', 'notes', 'report_note', 'report_photos', 'report_approved_at'])]
-#[Hidden(['coach_pay', 'price'])] // confidential: only shown through CoachPayController and FinanceController
+#[Hidden(['coach_pay', 'price', 'transport_fee'])] // confidential: only shown through CoachPayController, FinanceController and TransportFeeController
 class Booking extends Model
 {
     public const STATUSES = ['unpaid', 'pending', 'confirmed', 'done', 'cancelled'];
@@ -32,6 +32,9 @@ class Booking extends Model
     public const TIMEZONE = 'Asia/Phnom_Penh';
 
     public const CANCELLED_BY = ['swimmer', 'coach', 'club'];
+
+    /** Dollars for the coach's way to a lesson; 0 is no fee. */
+    public const TRANSPORT_FEES = [1, 2, 0];
 
     /**
      * Set by findConflicts() on a request that is at the same time as another lesson of its coach.
@@ -68,7 +71,7 @@ class Booking extends Model
 
     protected function casts(): array
     {
-        return ['coach_pay' => 'decimal:2', 'price' => 'decimal:2', 'date' => 'date:Y-m-d', 'handled_at' => 'datetime', 'report_photos' => 'array', 'report_approved_at' => 'datetime'];
+        return ['coach_pay' => 'decimal:2', 'price' => 'decimal:2', 'transport_fee' => 'integer', 'date' => 'date:Y-m-d', 'handled_at' => 'datetime', 'report_photos' => 'array', 'report_approved_at' => 'datetime'];
     }
 
     public function coach(): BelongsTo
@@ -210,6 +213,17 @@ class Booking extends Model
     protected function needsCoach(Builder $query): void
     {
         $query->where('status', 'pending')->whereDate('date', '>=', now(self::TIMEZONE)->toDateString());
+    }
+
+    /**
+     * Finished lessons of a coach. Their transportation fee is in the coach's balance.
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function withTransport(Builder $query): void
+    {
+        $query->where('status', 'done')->whereNotNull('coach_id');
     }
 
     /** Receipts an admin has to check. */

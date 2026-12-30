@@ -151,6 +151,8 @@ Route::middleware(['auth:web', 'auth.session'])->prefix('dashboard')->name('dash
         Route::get('/swimmers', fn () => redirect()->route('dashboard.customers.index')); // old address
         Route::put('/bookings/{booking}/swimmer', [Admin\BookingController::class, 'updateSwimmer'])->name('bookings.swimmer');
         Route::put('/customers/{customer}/status', [Admin\CustomerController::class, 'updateStatus'])->name('customers.status');
+        Route::get('/bookings/transport', [Admin\TransportFeeController::class, 'index'])->name('transport.index');
+        Route::put('/bookings/{booking}/transport', [Admin\TransportFeeController::class, 'update'])->name('transport.update');
         Route::resource('bookings', Admin\BookingController::class)->only(['index', 'destroy']);
         Route::controller(Admin\PaymentController::class)->name('payments.')->group(function () {
             Route::put('/bookings/{booking}/payment/approve', 'approve')->name('approve');

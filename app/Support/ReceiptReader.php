@@ -10,7 +10,8 @@ use Throwable;
 
 /**
  * Asks Claude what is written on a photo of a bank receipt, and whether the picture looks edited. It only reads:
- * PaymentCheck decides. The picture comes from a visitor, so text in it is never followed as an instruction.
+ * PaymentCheck decides. A low-cost model reads first; a stronger one looks again when something is suspicious. The
+ * picture comes from a visitor, so text in it is never followed as an instruction.
  */
 class ReceiptReader
 {
@@ -34,6 +35,9 @@ class ReceiptReader
         - editing_signs: concrete visible evidence that the picture was changed or made up: letters or digits whose font, size, weight, colour, sharpness or alignment differ from the same kind of text nearby, erased or covered areas, pasted parts, mismatched background, totals or dates that contradict each other, or a layout that no bank app has. Say where and what. Normal compression, cropping, dark mode, a photo of a screen, or the phone's own status bar are not signs. Bank apps here mix languages: labels in Khmer, in English, or some of each on one receipt (ABA often shows only the transaction ID label in Khmer), and Khmer letters always look different from Latin ones, so this is not a sign. Also normal: a minus before the amount, a nickname for the sender's account, one name in several places, and rounded or black corners of a shared receipt card. Empty when there are none.
         TEXT;
 
+    /** For the first look: a needless second one only costs a little, a missed edit costs a lesson. */
+    private const FIRST_LOOK = "\n\nA second reader checks every picture you have a doubt about. So also list in editing_signs anything you are not sure is original, above all in the amount, receiver, date and transaction numbers. Before you answer, compare closely: within the main amount, every digit, the decimals and the currency must share one typeface, size, colour and baseline, with even spaces; and in the rows, every value must have the same typeface, weight and colour as the values above and below it. List each difference, even a small one.";
+
     public static function isReady(): bool
     {
         return filled(config('services.anthropic.key'));
@@ -44,26 +48,28 @@ class ReceiptReader
      *
      * @return array{is_receipt: bool, is_completed: bool, amount: float|null, currency: string|null, receiver_name: string|null, receiver_account: string|null, transaction_numbers: list<string>, paid_at: string|null, editing_signs: list<string>}|null
      */
-    public static function read(string $image, string $mime): ?array
+    public static function read(string $image, string $mime, bool $isSecondLook = false): ?array
     {
         if (! self::isReady()) {
             return null;
         }
         [$image, $mime] = self::fit($image, $mime);
+        $model = (string) config($isSecondLook ? 'services.anthropic.verify_model' : 'services.anthropic.model');
+        $hasFallback = ! str_contains($model, 'haiku'); // Haiku refuses the request when it asks for one
 
         try {
             $response = Http::withHeaders([
                 'x-api-key' => config('services.anthropic.key'),
                 'anthropic-version' => '2026-10-21',
-                'anthropic-beta' => 'server-side-fallback-2026-07-01',
-            ])->connectTimeout(10)->timeout(50)
+                ...($hasFallback ? ['anthropic-beta' => 'server-side-fallback-2026-07-01'] : []),
+            ])->connectTimeout(10)->timeout($isSecondLook ? 45 : 25)
                 ->retry(2, 1000, fn (Throwable $e) => $e instanceof RequestException && in_array($e->response->status(), [429, 500, 502, 503, 529], true), throw: false)
                 ->post('https://api.anthropic.com/v1/messages', [
-                    'model' => config('services.anthropic.model'),
+                    'model' => $model,
                     'max_tokens' => 16000,
-                    'fallbacks' => 'default',
-                    'system' => self::INSTRUCTIONS,
-                    'output_config' => ['effort' => 'medium', 'format' => ['type' => 'json_schema', 'schema' => self::schema()]],
+                    ...($hasFallback ? ['fallbacks' => 'default'] : []),
+                    'system' => self::INSTRUCTIONS.($isSecondLook ? '' : self::FIRST_LOOK),
+                    'output_config' => ['effort' => $isSecondLook ? 'medium' : 'high', 'format' => ['type' => 'json_schema', 'schema' => self::schema()]],
                     'messages' => [['role' => 'user', 'content' => [
                         ['type' => 'image', 'source' => ['type' => 'base64', 'media_type' => $mime, 'data' => base64_encode($image)]],
                         ['type' => 'text', 'text' => 'Read this receipt.'],

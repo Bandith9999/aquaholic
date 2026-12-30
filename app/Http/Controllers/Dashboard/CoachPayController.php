@@ -43,7 +43,7 @@ class CoachPayController extends Controller
         return Inertia::render('dashboard/coach-pay', [
             'coach' => [...$this->coachData($coach), ...CoachPay::totals([$coach->id])[$coach->id]],
             'earnedThisMonth' => round((float) (clone $done)->whereDate('date', '>=', $today->copy()->startOfMonth()->toDateString())
-                ->whereDate('date', '<=', $today->copy()->endOfMonth()->toDateString())->sum('coach_pay'), 2),
+                ->whereDate('date', '<=', $today->copy()->endOfMonth()->toDateString())->sum(DB::raw('coalesce(coach_pay, 0) + coalesce(transport_fee, 0)')), 2),
             'today' => $today->toDateString(),
             'rateHistory' => $coach->rates->reverse()->values()->map(fn (CoachRate $rate) => [
                 'from' => $rate->starts_on->format('Y-m-d'),
@@ -52,7 +52,7 @@ class CoachPayController extends Controller
             'lessons' => $lessons->through(fn (Booking $b) => [
                 'id' => $b->id, 'date' => $b->date->format('Y-m-d'), 'start' => substr($b->start_time, 0, 5), 'length' => $b->length,
                 'lesson' => trim($b->lessonType?->name.' '.$b->lessonType?->ratio), 'swimmer' => $b->swimmerName(),
-                'pay' => $b->coach_pay === null ? null : (float) $b->coach_pay,
+                'pay' => $b->coach_pay === null ? null : (float) $b->coach_pay, 'transport' => $b->transport_fee,
             ]),
             'payments' => $coach->payments()->with('paidBy')->get()->map(fn (CoachPayment $p) => [
                 'id' => $p->id, 'amount' => (float) $p->amount, 'date' => $p->paid_on->format('Y-m-d'), 'reference' => $p->reference,

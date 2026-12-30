@@ -54,7 +54,7 @@ class FinanceTest extends TestCase
 
         // $20 private + the group lesson once, at $14 x 5 swimmers; the coach gets $6 + $10 once for the group
         $this->actingAs($this->admin)->get('/dashboard/finance')->assertInertia(fn (AssertableInertia $page) => $page->component('dashboard/finance')
-            ->where('totals', ['sessions' => 2, 'earned' => 90, 'coachPay' => 16, 'kept' => 74, 'withoutPrice' => 0, 'withoutRate' => 0, 'paidOut' => 5, 'toPay' => 17])
+            ->where('totals', ['sessions' => 2, 'earned' => 90, 'coachPay' => 16, 'transport' => 0, 'kept' => 74, 'withoutPrice' => 0, 'withoutRate' => 0, 'paidOut' => 5, 'toPay' => 17])
             ->has('coaches', 1)->where('coaches.0.coach.slug', 'puch')->has('lessonTypes', 2)
             ->where('periods', fn ($rows) => $rows->pluck('earned', 'period')->all() === ['2030-03' => 90, '2030-02' => 20]));
         $this->get('/dashboard/finance?month=2030-02')->assertInertia(fn (AssertableInertia $page) => $page->where('totals.earned', 20)->where('totals.paidOut', 6));

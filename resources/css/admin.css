@@ -552,7 +552,13 @@ html body .cal-avatar{flex:none;width:40px;height:40px;border-radius:50%;border:
 .pay-inline .pay-rates{display:flex;flex-wrap:wrap;gap:2px 18px}
 
 /* finance */
-.fin-table th:not(:first-child){width:15%}
+.fin-table th:not(:first-child){width:13%}
+@media(min-width:1101px){.fin-stats{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.tr-fees{display:flex;gap:8px}
+.tr-fees button{min-width:52px;min-height:38px;padding:6px 12px;border:2px solid var(--outline);border-radius:999px;background:#fff;color:var(--navy);font:inherit;font-weight:800;cursor:pointer}
+.tr-fees button:hover{background:#eaf8ff}
+.tr-fees button.is-on{background:#8fdcff}
+.tr-fees button:disabled{opacity:.6;cursor:default}
 .fin-table td a{color:var(--navy);font-weight:800}
 .fin-note{margin:0;padding:12px 16px;border-left:4px solid #d97706;border-radius:10px;background:#fff7e0}
 .fin-note a{font-weight:800}

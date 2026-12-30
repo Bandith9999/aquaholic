@@ -8,7 +8,7 @@ use App\Models\CoachPayment;
 use App\Models\SessionLength;
 use Illuminate\Support\Collection;
 
-/** What coaches earn. Balance = the pay of their done lessons minus the payments made to them. */
+/** What coaches earn. Balance = the pay of their done lessons and their transportation fees, minus the payments made to them. */
 class CoachPay
 {
     /**
@@ -72,13 +72,14 @@ class CoachPay
     {
         $lessons = Booking::whereIn('coach_id', $coachIds)->where('status', 'done');
         $earned = (clone $lessons)->groupBy('coach_id')->selectRaw('coach_id, sum(coach_pay) as total')->pluck('total', 'coach_id');
+        $transport = Booking::withTransport()->whereIn('coach_id', $coachIds)->groupBy('coach_id')->selectRaw('coach_id, sum(transport_fee) as total')->pluck('total', 'coach_id');
         $withoutRate = (clone $lessons)->whereNull('coach_pay')->groupBy('coach_id')->selectRaw('coach_id, count(*) as total')->pluck('total', 'coach_id');
         $paid = CoachPayment::whereIn('coach_id', $coachIds)->whereNull('cancelled_at')->groupBy('coach_id')->selectRaw('coach_id, sum(amount) as total')->pluck('total', 'coach_id');
 
         return collect($coachIds)->mapWithKeys(fn (int $id) => [$id => [
-            'earned' => round((float) ($earned[$id] ?? 0), 2),
+            'earned' => round(($earned[$id] ?? 0) + ($transport[$id] ?? 0), 2),
             'paid' => round((float) ($paid[$id] ?? 0), 2),
-            'balance' => round(($earned[$id] ?? 0) - ($paid[$id] ?? 0), 2),
+            'balance' => round(($earned[$id] ?? 0) + ($transport[$id] ?? 0) - ($paid[$id] ?? 0), 2),
             'withoutRate' => (int) ($withoutRate[$id] ?? 0),
         ]]);
     }

@@ -1,8 +1,8 @@
 /* Coaches page: cards + profile pop-up (portfolio) + full-size image viewer.
    A profile can be opened from a shared link: /coaches#coach-<slug> */
 import { useEffect, useRef, useState } from 'react';
-import { CheckIcon, ChevronLeft, ChevronRight, CloseIcon, ShareIcon, TelegramIcon } from '@/components/icons';
-import { hasTelegram, telegramUrl } from '@/lib/site';
+import { CheckIcon, ChevronLeft, ChevronRight, CloseIcon, EyeIcon, ShareIcon, TelegramIcon } from '@/components/icons';
+import { hasTelegram, postJson, telegramUrl } from '@/lib/site';
 
 const Svg = ({ d }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" dangerouslySetInnerHTML={{ __html: d }} />
@@ -110,6 +110,7 @@ export function CoachGrid({ coaches = [] }) {
   const [current, setCurrent] = useState(-1);
   const [viewer, setViewer] = useState(null); // { items, index }
   const [isSharing, setIsSharing] = useState(false);
+  const [views, setViews] = useState({}); // by coach, once their profile is opened
   const dlg = useRef(null);
   const scroller = useRef(null);
   const cards = useRef([]);
@@ -137,6 +138,12 @@ export function CoachGrid({ coaches = [] }) {
     addEventListener('hashchange', fromHash);
     return () => removeEventListener('hashchange', fromHash);
   }, [coaches]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const openId = coaches[current]?.id;
+  useEffect(() => {
+    if (!openId) return;
+    postJson(`/coaches/${encodeURIComponent(openId)}/view`, {}).then(r => (r.ok ? r.json() : null)).then(d => d && setViews(v => ({ ...v, [openId]: d.views }))).catch(() => {}); // the profile works without it
+  }, [openId]);
 
   useEffect(() => { if (viewer) lbClose.current?.focus(); }, [viewer?.items]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -179,13 +186,14 @@ export function CoachGrid({ coaches = [] }) {
         <header className="cm-top">
           <CoachPhoto key={c.id} c={c} className="coach-photo cm-avatar" />
           <div className="cm-id"><span className="cm-role">{c.role}</span><h3 className="cm-name" id="coachModalName">{c.name}</h3></div>
-        </header>
-        <div className="cm-main">
           <div className="cm-actions">
             {hasTelegram() && <a className="btn cm-telegram" href={telegramUrl(`Hi! I'm interested in swimming lessons with Coach ${c.name}!`)} target="_blank" rel="noopener"><TelegramIcon /><span>Message on Telegram</span></a>}
             <button type="button" className="btn cm-share" onClick={() => setIsSharing(true)}><ShareIcon /><span>Share profile</span></button>
+            {views[c.id] > 0 && <span className="cm-views"><EyeIcon /><b data-no-i18n>{views[c.id].toLocaleString('en')}</b> <span>{views[c.id] === 1 ? 'view' : 'views'}</span></span>}
             {isSharing && <ShareDialog c={c} onClose={() => setIsSharing(false)} />}
           </div>
+        </header>
+        <div className="cm-main">
           {bio.length > 0 && <section className="cm-block cm-about"><Heading icon="about" title="About" />{bio.map((p, i) => <p key={i}>{p}</p>)}</section>}
           {panels.length > 0 && <div className="cm-info-grid">{panels}</div>}
           {certs.length > 0 && <section className="cm-block"><Heading icon="certificate" title="Certificates" count={certs.length} />

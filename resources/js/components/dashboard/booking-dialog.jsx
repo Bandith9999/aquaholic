@@ -8,7 +8,7 @@ import { SwimmerHistory } from '@/components/dashboard/swimmer-history';
 import { Field, fmtDay, PhotoGrid } from '@/components/dashboard/fields';
 import { StepChoice } from '@/components/dashboard/step-choice';
 import { Place } from '@/components/dashboard/place';
-import { endTime } from '@/lib/lessons';
+import { endTime, money } from '@/lib/lessons';
 
 const WHO = [['swimmer', 'Swimmer'], ['coach', 'Coach'], ['club', 'Club']];
 const REASONS = {
@@ -18,14 +18,14 @@ const REASONS = {
 };
 /* ready sentences for the note: tap to add, tap again to take out */
 const NOTES = ['Good lesson today.', 'Practised floating and breathing.', 'Practised kicking and arm strokes.', 'More confident in the water.', 'Needs more practice with breathing.', 'A little tired today, so we kept it easy.', 'Ready for the next step.'];
-const TITLES = { view: 'Booking', confirm: 'Choose a coach', cancel: 'Cancel booking', location: 'Lesson location', schedule: 'Reschedule', report: 'Lesson report', history: 'History', reject: 'Send receipt back' };
+const TITLES = { view: 'Booking', confirm: 'Choose a coach', cancel: 'Cancel booking', location: 'Lesson location', price: 'Change price', schedule: 'Reschedule', report: 'Lesson report', history: 'History', reject: 'Send receipt back' };
 const PAYMENT = { review: 'Receipt to check', approved: 'Paid', rejected: 'Receipt sent back' };
 const REJECT = ['We did not receive this money.', 'The amount is not right.', 'The picture is not clear.', 'This receipt was already used.'];
 /* only admins get b.payment */
 function Payment({ b }) {
   const p = b.payment;
   return (
-    <div><dt>Payment</dt><dd>${p?.amount ?? b.price} · {PAYMENT[p?.status] || 'Not paid'}
+    <div><dt>Payment</dt><dd>{p && money(p.amount) + ' · '}{PAYMENT[p?.status] || 'Not paid'}
       {p?.checkedBy && <span className="bd-pay-note">Checked by {p.checkedBy}</span>}
       {p?.receipt && <a className="bd-receipt" href={p.receipt} target="_blank" rel="noopener"><img src={p.receipt} alt="Receipt" /></a>}
     </dd></div>
@@ -33,8 +33,8 @@ function Payment({ b }) {
 }
 
 export const whoLabel = who => WHO.find(([k]) => k === who)?.[1];
-/* lessons are confirmed when they are booked; pending is left only for one that no coach could take */
-export const statusLabel = status => ({ unpaid: 'Not paid', pending: 'Needs a coach', done: 'Finished' }[status] || status);
+/* staff see an unpaid lesson only while its receipt waits for them; lessons are confirmed when they are booked; pending is left only for one that no coach could take */
+export const statusLabel = status => ({ unpaid: 'Payment to check', pending: 'Needs a coach', done: 'Finished' }[status] || status);
 /* where a coach's note is on its way to the parent; nothing when there is no note or no parent account */
 export const NoteStatus = ({ status }) => status && <span className={'badge note-status ' + (status === 'approved' ? 'confirmed' : 'pending')}>{status === 'approved' ? 'Parent can see it' : 'Waiting for admin approval'}</span>;
 /* why a lesson needs a coach: the one it was for has another lesson then */
@@ -56,6 +56,7 @@ export function BookingDialog({ booking: b, coaches = [], step: firstStep = 'vie
   const [step, setStep] = useState(firstStep);
   const [coach, setCoach] = useState(b.conflict ? '' : b.coach || '');
   const [location, setLocation] = useState(b.location || '');
+  const [price, setPrice] = useState(String(b.total ?? ''));
   const [day, setDay] = useState(b.date);
   const [start, setStart] = useState(b.start);
   const [who, setWho] = useState('');
@@ -78,6 +79,7 @@ export function BookingDialog({ booking: b, coaches = [], step: firstStep = 'vie
     e.preventDefault();
     if (step === 'confirm') save({ status: 'confirmed', coach: coach || null });
     if (step === 'location') { setErrors({}); router.put(`/dashboard/bookings/${b.id}/location`, { location }, options); }
+    if (step === 'price') { setErrors({}); router.put(`/dashboard/bookings/${b.id}/price`, { price }, options); }
     if (step === 'schedule') { setErrors({}); router.put(`/dashboard/bookings/${b.id}/schedule`, { date: day, start }, options); }
     if (step === 'report') sendReport(isApproved);
     if (step === 'reject') { setErrors({}); router.put(`/dashboard/bookings/${b.id}/payment/reject`, { reason }, options); }
@@ -116,6 +118,8 @@ export function BookingDialog({ booking: b, coaches = [], step: firstStep = 'vie
           {b.contact && <div><dt>Contact</dt><dd>{b.contact}</dd></div>}
           <div><dt>Lesson</dt><dd>{b.lesson} · {b.length} min</dd></div>
           {step !== 'confirm' && <div><dt>Coach</dt><dd>{b.coachName || 'No coach yet'}</dd></div>}
+          {isAdmin && step !== 'price' && <div><dt>Price</dt><dd>{b.total === null ? <span className="bd-unset">Not set</span> : money(b.total)}
+            {step === 'view' && !isCancelled && !isUnpaid && <button type="button" className="bd-edit" onClick={() => setStep('price')}>{b.total === null ? 'Add' : 'Change'}</button>}</dd></div>}
           {isAdmin && (isUnpaid || b.payment) && <Payment b={b} />}
           {step !== 'location' && <div><dt>Location</dt><dd><Place location={b.location} name={b.placeName} empty={<span className="bd-unset">Not set</span>} />
             {step === 'view' && isOpen && <button type="button" className="bd-edit" onClick={() => setStep('location')}>{b.location ? 'Change' : 'Add'}</button>}</dd></div>}
@@ -156,6 +160,12 @@ export function BookingDialog({ booking: b, coaches = [], step: firstStep = 'vie
         {step === 'location' && (
           <Field label="Location (optional)" error={errors.location}>
             <input value={location} onChange={e => setLocation(e.target.value)} maxLength={1000} placeholder="Pool name or Google Maps link" autoFocus />
+          </Field>
+        )}
+
+        {step === 'price' && (
+          <Field label={b.isWeekly ? 'Price of each weekly lesson ($)' : 'Price of this lesson ($)'} error={errors.price} hint={b.isWeekly ? 'All the weekly lessons get this price. Finished ones keep theirs.' : 'The club income uses this price.'}>
+            <input type="number" min="0" max="10000" step="0.01" value={price} onChange={e => setPrice(e.target.value)} required autoFocus />
           </Field>
         )}
 
@@ -226,6 +236,7 @@ export function BookingDialog({ booking: b, coaches = [], step: firstStep = 'vie
             {step !== 'view' && <button type="button" className="d-btn ghost" onClick={back}>{step === 'history' && firstStep === 'history' ? 'Close' : 'Back'}</button>}
             {step === 'confirm' && <button type="submit" className="d-btn" disabled={busy || !coach}>{isCancelled ? 'Reopen booking' : 'Save coach'}</button>}
             {step === 'schedule' && <button type="submit" className="d-btn" disabled={busy || (day === b.date && start === b.start)}>Move lesson</button>}
+            {step === 'price' && <button type="submit" className="d-btn" disabled={busy || price === '' || Number(price) === b.total}>Save price</button>}
             {step === 'location' && <button type="submit" className="d-btn" disabled={busy}>Save location</button>}
             {step === 'report' && canApprove && isApproved && <button type="button" className="d-btn ghost" disabled={busy} onClick={() => sendReport(false)}>Hide from parent</button>}
             {step === 'report' && <button type="submit" className={'d-btn' + (canApprove && !isApproved ? ' ghost' : '')} disabled={busy}>{busy ? 'Saving…' : !isAdmin && b.customerId && note.trim() && note !== b.reportNote ? 'Send to admin' : isDone ? 'Save report' : 'Finish lesson'}</button>}

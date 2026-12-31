@@ -6,6 +6,7 @@ import { CloseIcon } from '@/components/icons';
 import { Field, TextInput } from '@/components/dashboard/fields';
 import { SwimmerSuggest } from '@/components/dashboard/swimmer-suggest';
 import { PreviousPlaces } from '@/components/previous-places';
+import { money } from '@/lib/lessons';
 
 const weekday = date => new Date(date + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'long' });
 
@@ -16,7 +17,7 @@ export function NewBookingDialog({ lessonTypes, lengths, coaches = [], coach = '
   const ref = useRef(null);
   const form = useForm({
     name: swimmer?.name || '', contact: contact || '', swimmer_age: String(swimmer?.age ?? ''), swimmer: swimmer?.id ?? null, lesson_type: lessonTypes[0]?.slug ?? '', length: lengths[0], date, start: '',
-    coach: isAdmin ? coach : '', location: '', notes: '', more: [],
+    coach: isAdmin ? coach : '', location: '', notes: '', more: [], price: null, // null: the price on the price list
   });
   const { data, setData, errors } = form;
   const [isWeekly, setIsWeekly] = useState(false);
@@ -40,6 +41,11 @@ export function NewBookingDialog({ lessonTypes, lengths, coaches = [], coach = '
   const removeDay = i => { form.clearErrors(); setData('more', data.more.filter((_, j) => j !== i)); };
   const weekdays = [...new Set([data, ...data.more].filter(d => d.date).map(d => weekday(d.date)))];
   form.transform(d => ({ ...d, weekly: isWeekly }));
+  const lessonType = lessonTypes.find(l => l.slug === data.lesson_type);
+  const listPrice = lessonType?.totals[data.length] ?? null;
+  const swimmers = Number(lessonType?.ratio.split(':')[1]) || 1;
+  const isChanged = data.price !== null && Number(data.price) !== listPrice;
+  const priceHint = [swimmers > 1 && `Total for ${swimmers} swimmers`, (data.more.length > 0 || isWeekly) && 'For each lesson'].filter(Boolean).join('. ');
   const submit = e => { e.preventDefault(); form.post('/dashboard/bookings', { preserveScroll: true, onSuccess: onClose }); };
 
   return (
@@ -56,15 +62,22 @@ export function NewBookingDialog({ lessonTypes, lengths, coaches = [], coach = '
           </div>
           <Field label="Phone / Telegram" error={errors.contact}><TextInput form={form} name="contact" required maxLength={120} /></Field>
           <Field label="Lesson" error={errors.lesson_type}>
-            <select value={data.lesson_type} onChange={e => setData('lesson_type', e.target.value)} required>
+            <select value={data.lesson_type} onChange={e => setData(d => ({ ...d, lesson_type: e.target.value, price: null }))} required>
               {lessonTypes.map(l => <option key={l.slug} value={l.slug}>{l.name} {l.ratio}</option>)}
             </select>
           </Field>
           <Field label="Length" error={errors.length}>
-            <select value={data.length} onChange={e => setData('length', Number(e.target.value))}>
+            <select value={data.length} onChange={e => setData(d => ({ ...d, length: Number(e.target.value), price: null }))}>
               {lengths.map(n => <option key={n} value={n}>{n} minutes</option>)}
             </select>
           </Field>
+          <div>
+            <Field label="Price ($)" error={errors.price} hint={priceHint || undefined}>
+              <input type="number" min="0" max="10000" step="0.01" value={data.price ?? listPrice ?? ''} onChange={e => setData('price', e.target.value)} readOnly={!isAdmin} placeholder="No price set" required={isAdmin && listPrice !== null} />
+            </Field>
+            {isAdmin && isChanged && listPrice !== null && <button type="button" className="bd-edit nb-reset" onClick={() => setData('price', null)}>{'Back to ' + money(listPrice)}</button>}
+          </div>
+          <Field label="Swimmer's age (optional)" error={errors.swimmer_age}><TextInput form={form} name="swimmer_age" maxLength={60} /></Field>
           <Field label="Date" error={errors.date}><TextInput form={form} name="date" type="date" required /></Field>
           <Field label="Start time" error={errors.start}><TextInput form={form} name="start" type="time" required /></Field>
           {data.more.map((d, i) => (
@@ -87,7 +100,6 @@ export function NewBookingDialog({ lessonTypes, lengths, coaches = [], coach = '
             <Field label="Location (optional)" error={errors.location}><TextInput form={form} name="location" maxLength={1000} placeholder="Pool name or Google Maps link" /></Field>
             <PreviousPlaces places={places} onPick={location => setData('location', location)} />
           </div>
-          <Field label="Swimmer's age (optional)" error={errors.swimmer_age}><TextInput form={form} name="swimmer_age" maxLength={60} /></Field>
         </div>
         <div className="nb-weekly">
           <label className="df-check"><input type="checkbox" checked={isWeekly} onChange={e => setIsWeekly(e.target.checked)} /> Book every week</label>

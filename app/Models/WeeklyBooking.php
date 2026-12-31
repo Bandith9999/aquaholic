@@ -14,7 +14,8 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * A lesson at the same day and time every week, without an end. Its lessons are booked some weeks ahead, and every night
- * the next ones are added (lessons:repeat), until an admin or the coach stops it.
+ * the next ones are added (lessons:repeat), until an admin or the coach stops it. They all keep the price it was booked for,
+ * also when the price list changes, until an admin changes it.
  */
 #[Fillable(['coach_id', 'start_time', 'next_date'])]
 class WeeklyBooking extends Model
@@ -72,10 +73,13 @@ class WeeklyBooking extends Model
 
                 return [$added, $leftOut];
             }
+            $price = $last->price ?? $last->lessonType?->totalFor((int) $last->length);
+            $weekly->bookings()->whereIn('status', ['pending', 'confirmed'])->whereNull('price')->update(['price' => $price]);
             $until = now(Booking::TIMEZONE)->addWeeks(self::WEEKS_AHEAD)->toDateString();
             for ($date = $weekly->next_date->copy(); $date->toDateString() <= $until; $date->addWeek()) {
                 $lesson = new Booking([...$last->only(self::SAME), 'weekly_booking_id' => $weekly->id, 'coach_id' => $coach->id, 'ref' => Booking::newRef($date->toDateString()),
                     'date' => $date->toDateString(), 'start_time' => $weekly->start_time, 'status' => 'confirmed', 'handled_at' => now()]);
+                $lesson->price = $price;
                 if ($lesson->startsAt()->isPast() || $lesson->clashFor($coach) !== null) {
                     $leftOut->push($lesson);
 
@@ -88,6 +92,14 @@ class WeeklyBooking extends Model
 
             return [$added, $leftOut];
         }, attempts: 3);
+    }
+
+    /** The new price for all its lessons, also the ones booked later. Finished lessons keep the price they were counted with. */
+    public function changePrice(float $price): void
+    {
+        self::whereKey($this->id)->lockForUpdate()->first();
+        $this->bookings()->whereIn('status', ['pending', 'confirmed'])->get()->each(fn (Booking $lesson) => $lesson->changePrice($price));
+        $this->bookings()->where('status', 'cancelled')->update(['price' => $price]); // the last one passes its price on
     }
 
     /** No more lessons after this one. The later ones that were booked already are removed; cancelled and finished ones stay. */

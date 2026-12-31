@@ -505,6 +505,11 @@ html body .cal-avatar{flex:none;width:40px;height:40px;border-radius:50%;border:
 .ac-next .note-status{margin:0}
 
 /* reschedule */
+.bd-edit.nb-reset{display:block;margin:-8px 0 16px}
+.df-grid input[type=number][readonly]{background:#f1f7fb}
+/* prices are typed: no up and down arrows */
+.money input[type=number],input[type=number][step="0.01"]{appearance:textfield;-moz-appearance:textfield}
+.money input[type=number]::-webkit-inner-spin-button,.money input[type=number]::-webkit-outer-spin-button,input[type=number][step="0.01"]::-webkit-inner-spin-button,input[type=number][step="0.01"]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 .bd-two{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
 .bd-tip{margin:0 0 16px;color:var(--muted);font-size:.9rem}
 @media(max-width:480px){.bd-two{grid-template-columns:1fr}}

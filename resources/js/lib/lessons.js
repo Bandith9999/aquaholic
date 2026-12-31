@@ -6,3 +6,6 @@ export const endTime = (start, length) => {
   const end = h * 60 + m + length;
   return String(Math.floor(end / 60)).padStart(2, '0') + ':' + String(end % 60).padStart(2, '0');
 };
+
+/* $30, or $22.50 */
+export const money = amount => '$' + (Number.isInteger(amount) ? amount : amount.toFixed(2));

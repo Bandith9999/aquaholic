@@ -1457,6 +1457,8 @@ html body .cm-block{margin:0}
 html body .cm-actions{display:flex;flex-wrap:wrap;gap:12px}
 html body .cm-telegram,html body .cm-share{display:inline-flex;align-items:center;gap:9px}
 html body .cm-share{background:#fff}
+.cm-views{display:inline-flex;align-items:center;gap:6px;padding:0 6px;color:var(--muted,#4b5d78)}
+.cm-views svg{width:20px;height:20px}
 /* contact page: the question is sent */
 .bd.q-sent{width:min(400px,calc(100vw - 32px));text-align:center}
 .q-sent .bd-body{padding:30px 26px 28px}
@@ -1803,10 +1805,20 @@ html body .cm-avatar{border:5px solid #fff;box-shadow:0 0 0 2.5px var(--outline)
   html body .cm-id{display:flex;flex-direction:column-reverse;align-items:flex-start;padding:0;margin-top:90px}
   html body .cm-name{margin:0 0 8px;line-height:1.05}
 }
+/* the buttons and views: at the right of the name; under it when there is no room */
+@media(min-width:641px) and (max-width:940px){
+  html body .cm-top{flex-wrap:wrap}
+  html body .cm-actions{flex-basis:100%}
+}
+@media(min-width:941px){
+  html body .cm-actions{flex-wrap:nowrap;justify-content:flex-end;margin:84px 0 0 auto}
+  html body .cm-actions .btn{padding:8px 14px;font-size:.9rem;white-space:nowrap}
+  .cm-views{white-space:nowrap}
+}
 @media(max-width:640px){
   html body .cm-cover.has-photo{height:170px}
   html body .cm-id{display:flex;flex-direction:column-reverse;align-items:center;padding:4px 0 0}
-  html body .cm-actions{justify-content:center}
+  html body .cm-actions{justify-content:center;margin-top:8px}
   html body .cm-name{margin:0 0 8px}
 }
 

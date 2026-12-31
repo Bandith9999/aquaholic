@@ -31,21 +31,26 @@ use Inertia\Response;
 /** Bookings: admins manage all, coaches their own. A lesson is confirmed as soon as it is booked; pending is only one that still needs a coach. */
 class BookingController extends Controller
 {
+    private const LISTS = ['upcoming', 'payments', 'pending', 'confirmed', 'done', 'notes', 'cancelled', 'all'];
+
     /** How many days one new booking can have. */
     private const MAX_DAYS = 7;
 
+    /** For the whole lesson, in US$. */
+    private const PRICE = ['numeric', 'decimal:0,2', 'min:0', 'max:10000'];
+
     public function index(Request $request): Response
     {
-        $status = $request->query('status', 'upcoming');
+        $status = in_array($request->query('status'), self::LISTS, true) ? $request->query('status') : 'upcoming';
         $week = $status === 'upcoming' ? $this->week($request->query('date')) : null;
 
-        $bookings = Booking::with(['lessonType', 'coach', 'handledBy', 'swimmer', 'customer.swimmers'])
+        $bookings = Booking::forStaff()->with(['lessonType', 'coach', 'handledBy', 'swimmer', 'customer.swimmers'])
             // earlier lessons stay in the list until they are finished
             ->when($week, fn ($q) => $this->upcoming($q)->whereDate('date', '<=', $week['to'])->when(! $week['isNow'], fn ($q) => $q->whereDate('date', '>=', $week['from'])))
             ->when($status === 'notes', fn ($q) => $q->noteWaiting())
             ->when($status === 'pending', fn ($q) => $q->needsCoach())
             ->when($status === 'payments', fn ($q) => $q->paymentWaiting())
-            ->when(in_array($status, ['unpaid', 'confirmed', 'done', 'cancelled'], true), fn ($q) => $q->where('status', $status))
+            ->when(in_array($status, ['confirmed', 'done', 'cancelled'], true), fn ($q) => $q->where('status', $status))
             ->orderBy('date', in_array($status, ['upcoming', 'pending'], true) ? 'asc' : 'desc')->orderBy('start_time')
             ->paginate($week ? 200 : 25)->withQueryString();
         Booking::prepareForDashboard($bookings->getCollection());
@@ -61,7 +66,6 @@ class BookingController extends Controller
             'openNote' => $request->integer('note') ?: null, // from a notification
             'needsCoach' => Booking::needsCoach()->count(),
             'paymentsWaiting' => Booking::paymentWaiting()->count(),
-            'unpaid' => Booking::where('status', 'unpaid')->count(),
             'notesWaiting' => Booking::noteWaiting()->count(),
             'coaches' => Coach::orderBy('name')->get(['slug', 'name']),
             ...LessonType::bookingChoices(),
@@ -103,7 +107,7 @@ class BookingController extends Controller
     /** @return array<string, mixed>|null one booking to open at once, when it still has this status */
     private function opened(int $id, ?string $status = null): ?array
     {
-        $found = Booking::with(['lessonType', 'coach', 'handledBy', 'swimmer', 'customer.swimmers'])->whereKey($id)->when($status, fn ($q) => $q->where('status', $status))->get();
+        $found = Booking::forStaff()->with(['lessonType', 'coach', 'handledBy', 'swimmer', 'customer.swimmers'])->whereKey($id)->when($status, fn ($q) => $q->where('status', $status))->get();
         Booking::prepareForDashboard($found);
 
         return $found->first()?->toDashboardArray(forAdmin: true);
@@ -158,6 +162,7 @@ class BookingController extends Controller
             'more' => ['nullable', 'array', 'max:'.(self::MAX_DAYS - 1)], // other days of the same lesson
             'more.*.date' => ['required', 'date_format:Y-m-d', 'after_or_equal:today'],
             'more.*.start' => ['required', 'date_format:H:i'],
+            'price' => ['nullable', ...self::PRICE],
         ], ['coach.required' => 'Choose a coach.', 'more.*.date.required' => 'Choose a date.', 'more.*.date.after_or_equal' => 'Choose a day from today.', 'more.*.start.required' => 'Choose a time.']);
         $isWeekly = $request->boolean('weekly');
         $this->refuseSameDays($data, $isWeekly);
@@ -166,11 +171,12 @@ class BookingController extends Controller
         $swimmer = isset($data['swimmer']) ? Swimmer::with('customer')->findOrFail($data['swimmer']) : null;
 
         $coach = $isAdmin ? Coach::where('slug', $data['coach'] ?? null)->first() : $request->user()->coach;
+        $lessonType = LessonType::firstWhere('slug', $data['lesson_type']);
         $booking = new Booking([
             'customer_id' => $swimmer?->customer_id,
             'swimmer_id' => $swimmer?->id,
             'ref' => Booking::newRef($data['date']),
-            'lesson_type_id' => LessonType::where('slug', $data['lesson_type'])->value('id'),
+            'lesson_type_id' => $lessonType->id,
             'coach_id' => $coach?->id,
             'date' => $data['date'],
             'start_time' => $data['start'],
@@ -184,6 +190,9 @@ class BookingController extends Controller
             'swimmer_age' => $data['swimmer_age'] ?? null,
             'notes' => $data['notes'] ?? null,
         ]);
+        if ($isAdmin && isset($data['price']) && (float) $data['price'] !== $lessonType->totalFor((int) $data['length'])) {
+            $booking->price = $data['price']; // else it follows the price list until the lesson is finished; weekly lessons keep it (bookAhead)
+        }
         $phone = CambodianPhone::normalize($data['contact']);
         if (! $swimmer?->customer_id && $phone && $customer = Customer::firstWhere('phone', $phone)) {
             $booking->assignToAccount($customer);
@@ -345,6 +354,26 @@ class BookingController extends Controller
         $booking->update($request->validate(['location' => ['present', 'nullable', 'string', 'max:1000']]));
 
         return back()->with('success', 'Location saved.');
+    }
+
+    /** Another price than the one on the price list, for this lesson and all weekly ones with it that are not finished. The club's income follows. */
+    public function updatePrice(Request $request, Booking $booking): RedirectResponse
+    {
+        $data = $request->validate(['price' => ['required', ...self::PRICE]]);
+        $problem = match (true) {
+            $booking->status === 'cancelled' => 'This lesson is cancelled.',
+            $booking->status === 'unpaid' => 'Check the payment of this lesson first.',
+            default => null,
+        };
+        if ($problem) {
+            throw ValidationException::withMessages(['price' => $problem]);
+        }
+        DB::transaction(function () use ($booking, $data) {
+            $booking->weeklyBooking?->changePrice((float) $data['price']);
+            $booking->changePrice((float) $data['price']);
+        }, attempts: 3);
+
+        return back()->with('success', $booking->weeklyBooking ? 'Price saved for all the weekly lessons.' : 'Price saved.');
     }
 
     /** Which of the user's swimmers the lesson was for, so it shows on their record. */

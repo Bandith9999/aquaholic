@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\CountVisit;
 use App\Http\Middleware\EndOldCustomerSessions;
 use App\Http\Middleware\EnsureCustomerIsSetUp;
 use App\Http\Middleware\HandleInertiaRequests;
@@ -22,7 +23,7 @@ return Application::configure(basePath: dirname(__DIR__))
             EndOldCustomerSessions::class,
             HandleInertiaRequests::class,
         ]);
-        $middleware->alias(['customer.setup' => EnsureCustomerIsSetUp::class]);
+        $middleware->alias(['customer.setup' => EnsureCustomerIsSetUp::class, 'count.visit' => CountVisit::class]);
         $middleware->redirectGuestsTo('/login');
         $middleware->redirectUsersTo('/dashboard');
     })

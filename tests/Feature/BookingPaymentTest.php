@@ -313,7 +313,7 @@ class BookingPaymentTest extends TestCase
         $booking = $this->unpaid();
         $this->send($booking);
         $this->actingAs($this->admin, 'web');
-        $this->get('/dashboard/bookings?status=payments')->assertInertia(fn (AssertableInertia $page) => $page->where('paymentsWaiting', 1)->where('unpaid', 1)
+        $this->get('/dashboard/bookings?status=payments')->assertInertia(fn (AssertableInertia $page) => $page->where('paymentsWaiting', 1)->missing('unpaid')
             ->where('bookings.data.0.payment.number', '100200300400'));
         $this->get('/dashboard/payments/'.$booking->payment->id.'/receipt')->assertOk();
 
@@ -335,6 +335,26 @@ class BookingPaymentTest extends TestCase
         $this->actingAs($this->admin, 'web')->put("/dashboard/bookings/{$booking->id}/payment/approve")->assertSessionHasNoErrors();
 
         $this->assertSame('confirmed', $booking->refresh()->status);
+    }
+
+    public function test_staff_see_a_lesson_only_after_the_parent_sent_a_receipt(): void
+    {
+        $this->aiReads(['paid_at' => null]);
+        $booking = $this->unpaid();
+        $refs = fn (string $url) => collect($this->actingAs($this->admin, 'web')->get($url)->assertOk()->viewData('page')['props']['bookings']['data'])->pluck('ref')->all();
+
+        foreach (['', '?status=all', '?status=unpaid', '?status=payments'] as $list) {
+            $this->assertSame([], $refs('/dashboard/bookings'.$list));
+        }
+        $this->get('/dashboard/bookings?booking='.$booking->id)->assertInertia(fn (AssertableInertia $page) => $page->where('openBooking', null));
+        $this->get('/dashboard/customers')->assertInertia(fn (AssertableInertia $page) => $page->where('customers.data.0.bookings', 0));
+        $this->assertSame([[], []], [$this->titles($this->admin), $this->titles($this->coach)]);
+
+        $this->send($booking)->assertJson(['status' => 'review']);
+        $this->assertSame([$booking->ref], $refs('/dashboard/bookings?status=all'));
+        $this->get('/dashboard/bookings?booking='.$booking->id)->assertInertia(fn (AssertableInertia $page) => $page->where('openBooking.ref', $booking->ref));
+        $this->assertCount(1, $this->titles($this->admin));
+        $this->assertSame([], $this->titles($this->coach));
     }
 
     public function test_coaches_do_not_see_unpaid_lessons_or_money(): void

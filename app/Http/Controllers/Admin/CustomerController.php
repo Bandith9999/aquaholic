@@ -35,7 +35,7 @@ class CustomerController extends Controller
         $disabled = (clone $found)->whereNotNull('disabled_at')->count();
 
         return Inertia::render('dashboard/customers', [
-            'customers' => $found->withCount('bookings')
+            'customers' => $found->withCount(['bookings' => fn ($bookings) => $bookings->forStaff()])
                 ->with(['swimmers' => fn ($q) => $q->orderByDesc('is_owner')->orderBy('name')])
                 ->when($show === 'with', fn (Builder $q) => $q->has('swimmers'))
                 ->when($show === 'without', fn (Builder $q) => $q->doesntHave('swimmers'))
@@ -56,7 +56,7 @@ class CustomerController extends Controller
     {
         return Inertia::render('dashboard/customer', [
             'customer' => [
-                ...$this->details($customer->loadCount('bookings')),
+                ...$this->details($customer->loadCount(['bookings' => fn ($bookings) => $bookings->forStaff()])),
                 'swimmers' => $customer->swimmers()->orderByDesc('is_owner')->orderBy('name')->get()->map->toFormArray(),
             ],
             'sessions' => $this->sessions($customer),

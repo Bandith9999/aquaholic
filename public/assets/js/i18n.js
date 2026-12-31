@@ -49,6 +49,8 @@
     'Message on Telegram': 'ផ្ញើសារតាម Telegram',
     'Share profile': 'ចែករំលែកប្រវត្តិរូប',
     'Share': 'ចែករំលែក',
+    'view': 'អ្នកមើល',
+    'views': 'អ្នកមើល',
     'More than swimming. A life skill.': 'លើសពីការហែលទឹក ជាជំនាញជីវិត',
     'Explore': 'ស្វែងយល់',
     'About us': 'អំពីយើង',

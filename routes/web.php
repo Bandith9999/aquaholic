@@ -22,6 +22,7 @@ use App\Http\Controllers\Site\AccountSwimmerController;
 use App\Http\Controllers\Site\AccountTelegramController;
 use App\Http\Controllers\Site\BookingPaymentController;
 use App\Http\Controllers\Site\BookingRequestController;
+use App\Http\Controllers\Site\CoachViewController;
 use App\Http\Controllers\Site\EnquiryController;
 use App\Http\Controllers\Site\PageController;
 use App\Http\Controllers\TelegramWebhookController;
@@ -30,7 +31,7 @@ use Illuminate\Support\Facades\Route;
 /*
 | Public website
 */
-Route::controller(PageController::class)->middleware('customer.setup')->group(function () {
+Route::controller(PageController::class)->middleware(['customer.setup', 'count.visit'])->group(function () {
     Route::get('/', 'home')->name('home');
     Route::get('/about', 'about')->name('about');
     Route::get('/programmes', 'programmes')->name('programmes');
@@ -40,6 +41,8 @@ Route::controller(PageController::class)->middleware('customer.setup')->group(fu
     Route::get('/contact', 'contact')->name('contact');
     Route::get('/book', 'book')->name('book');
 });
+
+Route::post('/coaches/{coach:slug}/view', CoachViewController::class)->name('coaches.view');
 
 // anyone can look around; sending something needs a user account
 Route::middleware(['auth:customer', 'customer.setup'])->group(function () {
@@ -148,6 +151,7 @@ Route::middleware(['auth:web', 'auth.session'])->prefix('dashboard')->name('dash
         Route::put('/swimmers/{swimmer}/account', [SwimmerController::class, 'join'])->name('swimmers.join');
         Route::put('/swimmers/{swimmer}/step', [SwimmerController::class, 'step'])->name('swimmers.step');
         Route::get('/swimmers', fn () => redirect()->route('dashboard.customers.index')); // old address
+        Route::put('/bookings/{booking}/price', [Admin\BookingController::class, 'updatePrice'])->name('bookings.price');
         Route::put('/bookings/{booking}/swimmer', [Admin\BookingController::class, 'updateSwimmer'])->name('bookings.swimmer');
         Route::put('/customers/{customer}/status', [Admin\CustomerController::class, 'updateStatus'])->name('customers.status');
         Route::get('/bookings/transport', [Admin\TransportFeeController::class, 'index'])->name('transport.index');

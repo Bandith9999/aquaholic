@@ -50,7 +50,7 @@ class Booking extends Model
     /** The coach's pay follows the lesson: added when it is done, taken off when it is reopened. */
     protected static function booted(): void
     {
-        // the price is fixed when a parent books on the website, or else when the lesson is done, so new prices never change past earnings
+        // the price is fixed when a parent books on the website or an admin changes it, or else when the lesson is done, so new prices never change past earnings
         static::saving(function (self $booking) {
             if ($booking->status === 'done' && $booking->isDirty('status') && $booking->price === null) {
                 $booking->price = $booking->lessonType?->totalFor((int) $booking->length);
@@ -128,6 +128,21 @@ class Booking extends Model
         return ['ref' => $this->ref, 'amount' => $amount, ...$settings->for($amount),
             'name' => $settings->name, 'account' => $settings->account, 'isTaken' => $this->isTimeTaken($this->coach),
             'status' => $this->payment?->status, 'reason' => $this->payment?->status === 'rejected' ? $this->payment->reason : null];
+    }
+
+    /**
+     * An admin's own price for this lesson. Swimmers who share a group lesson are one session with one price (Finance), so they
+     * all get it, except those who are booked for nothing because another one carries the price.
+     */
+    public function changePrice(float $price): void
+    {
+        $this->forceFill(['price' => $price])->save();
+
+        if ($this->coach_id !== null) {
+            self::where('coach_id', $this->coach_id)->whereDate('date', $this->date)->where('start_time', $this->start_time)->where('length', $this->length)
+                ->where('lesson_type_id', $this->lesson_type_id)->whereIn('status', ['confirmed', 'done'])->whereKeyNot($this->id)
+                ->where(fn (Builder $q) => $q->whereNull('price')->orWhere('price', '>', 0))->update(['price' => $price]);
+        }
     }
 
     /** Whether this coach can no longer give the lesson. */
@@ -224,6 +239,17 @@ class Booking extends Model
     protected function withTransport(Builder $query): void
     {
         $query->where('status', 'done')->whereNotNull('coach_id');
+    }
+
+    /**
+     * What staff see. A lesson a parent has not paid yet is nothing for them: it shows once there is a receipt to check.
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function forStaff(Builder $query): void
+    {
+        $query->where(fn (Builder $q) => $q->where('status', '!=', 'unpaid')->orWhere(fn (Builder $q) => $q->paymentWaiting()));
     }
 
     /** Receipts an admin has to check. */

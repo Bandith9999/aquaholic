@@ -21,13 +21,16 @@ class LessonType extends Model
     /**
      * Choices for the dashboard's new booking form.
      *
-     * @return array{lessonTypes: Collection<int, array<string, string>>, lengths: list<int>}
+     * @return array{lessonTypes: Collection<int, array{slug: string, name: string, ratio: string, totals: array<int, float|null>}>, lengths: list<int>}
      */
     public static function bookingChoices(): array
     {
+        $lengths = SessionLength::minutes();
+
         return [
-            'lessonTypes' => self::orderBy('sort_order')->get()->map->only(['slug', 'name', 'ratio']),
-            'lengths' => SessionLength::minutes(),
+            'lessonTypes' => self::orderBy('sort_order')->get()->map(fn (self $lesson) => [...$lesson->only(['slug', 'name', 'ratio']),
+                'totals' => collect($lengths)->mapWithKeys(fn (int $minutes) => [$minutes => $lesson->totalFor($minutes)])->all()]),
+            'lengths' => $lengths,
         ];
     }
 

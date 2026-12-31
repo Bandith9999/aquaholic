@@ -7,7 +7,7 @@ import { NewBookingDialog } from '@/components/dashboard/new-booking-dialog';
 import { fmtDay, Pager } from '@/components/dashboard/fields';
 import { ChevronLeft, ChevronRight } from '@/components/icons';
 
-const TABS = [['upcoming', 'Upcoming'], ['payments', 'Payments to check'], ['unpaid', 'Not paid'], ['pending', 'Needs a coach'], ['done', 'Finished'], ['notes', 'Notes to approve'], ['cancelled', 'Cancelled'], ['all', 'All']];
+const TABS = [['upcoming', 'Upcoming'], ['payments', 'Payments to check'], ['pending', 'Needs a coach'], ['done', 'Finished'], ['notes', 'Notes to approve'], ['cancelled', 'Cancelled'], ['all', 'All']];
 
 const shortDay = d => new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
@@ -49,8 +49,8 @@ function Row({ b, open }) {
   );
 }
 
-export default function Bookings({ bookings, status, week, notesWaiting, needsCoach, paymentsWaiting, unpaid, openNote, assign, openBooking, coaches, lessonTypes, lengths }) {
-  const counts = { payments: paymentsWaiting, unpaid, pending: needsCoach }; // these tabs only show when there is something in them
+export default function Bookings({ bookings, status, week, notesWaiting, needsCoach, paymentsWaiting, openNote, assign, openBooking, coaches, lessonTypes, lengths }) {
+  const counts = { payments: paymentsWaiting, pending: needsCoach }; // these tabs only show when there is something in them
   const [adding, setAdding] = useState(false);
   const [dialog, setDialog] = useState(() => {
     if (assign) return { booking: assign, step: 'confirm' };
